@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="dsh-atlas-profile-body" x1="4" y1="4" x2="24" y2="26" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8FA4F6"/>
+      <stop offset="1" stop-color="#4E56D4"/>
+    </linearGradient>
+    <linearGradient id="dsh-atlas-profile-compass" x1="33" y1="19.5" x2="20.5" y2="33.5" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#8FD3FF"/>
+      <stop offset="1" stop-color="#4B62E1"/>
+    </linearGradient>
+    <mask id="dsh-atlas-profile-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="36" height="36">
+      <rect width="36" height="36" fill="white"/>
+      <circle cx="26.5" cy="26.5" r="9.25" fill="black"/>
+    </mask>
+  </defs>
+  <g mask="url(#dsh-atlas-profile-cut)">
+    <rect x="3" y="4" width="22" height="22" rx="6" fill="url(#dsh-atlas-profile-body)"/>
+    <rect x="3.75" y="4.75" width="20.5" height="20.5" rx="5.25" stroke="#FFFFFF" stroke-opacity="0.2"/>
+    <rect x="7.5" y="9.25" width="13" height="4.5" rx="2.25" fill="#FFFFFF" fill-opacity="0.32"/>
+    <circle cx="18.25" cy="11.5" r="2.25" fill="#FFFFFF"/>
+    <rect x="7.5" y="16.25" width="13" height="4.5" rx="2.25" fill="#FFFFFF" fill-opacity="0.32"/>
+    <circle cx="9.75" cy="18.5" r="2.25" fill="#FFFFFF"/>
+  </g>
+  <circle cx="26.5" cy="26.5" r="7.5" fill="url(#dsh-atlas-profile-compass)"/>
+  <circle cx="26.5" cy="26.5" r="5.6" stroke="#FFFFFF" stroke-opacity="0.22"/>
+  <g transform="rotate(45 26.5 26.5)">
+    <path d="M26.5 20.9l1.75 4.2-1.75 1.4-1.75-1.4Z" fill="#FFFFFF"/>
+    <path d="M26.5 32.1l1.75-4.2-1.75-1.4-1.75 1.4Z" fill="#FFFFFF" fill-opacity="0.45"/>
+  </g>
+  <circle cx="26.5" cy="26.5" r="1.1" fill="#FFFFFF"/>
+</svg>

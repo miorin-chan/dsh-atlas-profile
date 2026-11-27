@@ -1,0 +1,5 @@
+# Activates the bundle. The Host half is inert; the Client half ships through
+# package.json `dsh.client` and mounts the Modular Improvement Plan section in native Settings.
+- insert:
+    - id: dsh-atlas-profile
+      name: '@miorin/dsh-atlas-profile'

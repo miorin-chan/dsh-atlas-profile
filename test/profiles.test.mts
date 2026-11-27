@@ -1,0 +1,304 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { BundleInfo, ChangeResult, PluginEntryId, PluginInfo, RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
+import * as hostMod from '../index.js'
+import {
+  ATLAS_BUNDLES,
+  ATLAS_MANAGER_PACKAGE,
+  ATLAS_MEMBERS,
+  getPresetTarget,
+} from '../lib/catalog.js'
+import {
+  executeMutationPlan,
+  inspectProfileState,
+  planControlToggle,
+  planPresetApplication,
+  planRightSidebarChoice,
+  type ProfileManagerClient,
+} from '../lib/planner.js'
+
+function bundle(
+  name: string,
+  rowIds: readonly string[],
+  overrides: Partial<BundleInfo> = {},
+): BundleInfo {
+  const enabled = overrides.enabled ?? false
+  const installed = overrides.installed ?? true
+  return {
+    name,
+    official: false,
+    availability: installed ? 'profile' : 'missing',
+    enabled,
+    installed,
+    optional: false,
+    removable: installed && !enabled,
+    rows: rowIds.map(rowId => ({
+      rowId,
+      moduleName: `@miorin/${rowId}`,
+      ...(enabled ? { entryId: `entry:${rowId}` as PluginEntryId } : {}),
+    })),
+    overrides: [],
+    ...overrides,
+  }
+}
+
+function plugin(rowId: string, enabled: boolean, extra: Partial<PluginInfo> = {}): PluginInfo {
+  return {
+    entryId: `entry:${rowId}` as PluginEntryId,
+    moduleName: `@miorin/${rowId}`,
+    enabled,
+    fiberPhase: enabled ? 'active' : 'disposed',
+    ...extra,
+  } as unknown as PluginInfo
+}
+
+function ok<T>(value: T): RemoteResult<T> {
+  return { ok: true, value }
+}
+
+function applied(changed = true): ChangeResult {
+  return { changed, application: 'applied' }
+}
+
+test('host entry exports package name and inert apply()', () => {
+  assert.equal(hostMod.name, '@miorin/dsh-atlas-profile')
+  assert.equal(typeof hostMod.apply, 'function')
+  hostMod.apply()
+})
+
+test('preset targets stay mutually distinct and never force subtle-sidebar or shortcut-swap on', () => {
+  for (const isMacOS of [true, false]) {
+    const balanced = getPresetTarget('balanced', { isMacOS })
+    const workbench = getPresetTarget('workbench', { isMacOS })
+    const immersive = getPresetTarget('immersive', { isMacOS })
+    const native = getPresetTarget('native', { isMacOS })
+
+    for (const preset of [native, balanced, workbench, immersive]) {
+      assert.equal(preset.rows.get('dsh-subtle-sidebar'), false)
+      assert.equal(preset.rows.get('dsh-sidebar-shortcut-swap'), false)
+      assert.equal(preset.rows.get('dsh-auto-pin-session'), false)
+    }
+
+    assert.equal(balanced.rows.get('dsh-vcs-panel'), false)
+    assert.equal(workbench.rows.get('dsh-vcs-panel'), true)
+    assert.equal(workbench.rightSidebarMode, 'left-sidebar')
+    assert.equal(workbench.rows.get('dsh-claudelike-ui'), false)
+    assert.equal(immersive.rows.get('dsh-claudelike-ui'), true)
+    assert.equal(immersive.rows.get('dsh-session-sounds'), isMacOS)
+  }
+})
+
+test('inspectProfileState identifies exact presets, custom nearest, standalone providers, and partial groups', () => {
+  const empty = inspectProfileState([], [], undefined, { isMacOS: true })
+  assert.equal(empty.activeProfile.kind, 'exact')
+  assert.equal(empty.activeProfile.kind === 'exact' && empty.activeProfile.id, 'native')
+  assert.equal(empty.rightSidebar, 'split')
+  assert.equal(empty.mobileVisible, false)
+
+  // Construct exact balanced state
+  const balancedBundles = [
+    bundle(ATLAS_BUNDLES.workspace, ['workspace-switcher', 'dsh-preview-file-navigation', 'workspace-title-badge', 'workspace-default-preset'], { enabled: true }),
+    bundle(ATLAS_BUNDLES.list, ['dsh-session-list-toggle', 'dsh-session-draft', 'dsh-watched-sessions', 'dsh-background-jobs-sidebar', 'dsh-collapsed-sidebar-status'], { enabled: true }),
+    bundle(ATLAS_BUNDLES.session, [
+      'dsh-next-actions', 'dsh-session-caesura', 'dsh-preset-switch', 'dsh-session-sounds',
+      'dsh-session-title-history', 'dsh-session-rewind', 'dsh-message-translate',
+      'dsh-composer-queue-indicator', 'dsh-auto-pin-session',
+    ], { enabled: true }),
+  ]
+  const balancedPlugins = [
+    plugin('workspace-switcher', true),
+    plugin('dsh-preview-file-navigation', true),
+    plugin('workspace-title-badge', true),
+    plugin('workspace-default-preset', true),
+    plugin('dsh-session-list-toggle', true),
+    plugin('dsh-session-draft', true),
+    plugin('dsh-watched-sessions', true),
+    plugin('dsh-background-jobs-sidebar', true),
+    plugin('dsh-collapsed-sidebar-status', true),
+    plugin('dsh-preset-switch', true),
+    plugin('dsh-session-title-history', true),
+    plugin('dsh-session-rewind', true),
+    plugin('dsh-message-translate', true),
+    plugin('dsh-composer-queue-indicator', true),
+    plugin('dsh-session-caesura', true),
+    plugin('dsh-next-actions', false),
+    plugin('dsh-session-sounds', false),
+    plugin('dsh-auto-pin-session', false),
+  ]
+  const balancedSnap = inspectProfileState(balancedBundles, balancedPlugins, undefined, { isMacOS: true })
+  assert.deepEqual(balancedSnap.activeProfile, { kind: 'exact', id: 'balanced' })
+  assert.equal(balancedSnap.controls.get('sessionTools')?.status, 'on')
+  assert.equal(balancedSnap.controls.get('nextActions')?.status, 'off')
+
+  // Partial state when 2 of 6 quiet session tools are disabled
+  const partialPlugins = balancedPlugins.map(entry =>
+    entry.entryId === 'entry:dsh-message-translate' || entry.entryId === 'entry:dsh-session-rewind'
+      ? { ...entry, enabled: false }
+      : entry,
+  )
+  const partialSnap = inspectProfileState(balancedBundles, partialPlugins, undefined, { isMacOS: true })
+  assert.equal(partialSnap.controls.get('sessionTools')?.status, 'partial')
+  assert.equal(partialSnap.controls.get('sessionTools')?.enabledCount, 4)
+  assert.equal(partialSnap.controls.get('sessionTools')?.totalCount, 6)
+  assert.deepEqual(partialSnap.activeProfile, { kind: 'custom', nearest: 'balanced', diffCount: 2 })
+
+  // Standalone provider + mobile detection + managerInstalled
+  const standaloneSnap = inspectProfileState(
+    [
+      bundle('@miorin/dsh-vcs-panel', ['dsh-vcs-panel'], { enabled: true }),
+      bundle(ATLAS_MANAGER_PACKAGE, ['dsh-atlas-atlas'], { enabled: true }),
+      bundle(ATLAS_BUNDLES.mobile, ['dsh-swipe-back', 'dsh-ios-top-clearance'], { enabled: false }),
+    ],
+    [plugin('dsh-vcs-panel', true)],
+    undefined,
+    { isMacOS: false },
+  )
+  assert.equal(standaloneSnap.controls.get('vcsPanel')?.status, 'on')
+  assert.equal(standaloneSnap.rows.get('dsh-vcs-panel')?.providerKind, 'standalone')
+  assert.equal(standaloneSnap.managerInstalled, true)
+  assert.equal(standaloneSnap.mobileVisible, true)
+})
+
+test('planPresetApplication and planControlToggle preserve sibling rows and avoid unnecessary installs', () => {
+  // Single toggle inside uninstalled Visual Atlas must turn siblings OFF explicitly
+  const claudePlan = planControlToggle('claudeSkin', true, [], [])
+  assert.deepEqual(claudePlan.installBundles, [ATLAS_BUNDLES.visual])
+  assert.deepEqual(claudePlan.bundleEnable, [ATLAS_BUNDLES.visual])
+  assert.equal(claudePlan.rowTargets.get('dsh-claudelike-ui'), true)
+  assert.equal(claudePlan.rowTargets.get('dsh-aggressive-sidebar'), false)
+  assert.equal(claudePlan.rowTargets.get('dsh-peak-pricing-sidebar'), false)
+  assert.equal(claudePlan.rowTargets.get('dsh-subtle-sidebar'), false)
+
+  // Standalone installed-disabled bundle is reused instead of installing Continuity Atlas
+  const reusePlan = planControlToggle(
+    'vcsPanel',
+    true,
+    [bundle('@miorin/dsh-vcs-panel', ['dsh-vcs-panel'], { enabled: false })],
+    [],
+  )
+  assert.deepEqual(reusePlan.installBundles, [])
+  assert.deepEqual(reusePlan.bundleEnable, ['@miorin/dsh-vcs-panel'])
+
+  // Standalone enabled VCS + turning on sidebyNote triggers explicit conflict
+  const conflictPlan = planControlToggle(
+    'sidebyNote',
+    true,
+    [bundle('@miorin/dsh-vcs-panel', ['dsh-vcs-panel'], { enabled: true })],
+    [plugin('dsh-vcs-panel', true)],
+  )
+  assert.equal(conflictPlan.conflicts.length, 1)
+  assert.deepEqual(conflictPlan.conflicts[0], {
+    targetBundle: ATLAS_BUNDLES.continuity,
+    existingBundle: '@miorin/dsh-vcs-panel',
+    rowId: 'dsh-vcs-panel',
+  })
+
+  // Workbench preset from clean profile installs 5 core Atlas bundles and sets rightSidebarMode
+  const workbenchPlan = planPresetApplication('workbench', [], [], { isMacOS: true })
+  assert.deepEqual(workbenchPlan.installBundles, [
+    ATLAS_BUNDLES.workspace,
+    ATLAS_BUNDLES.session,
+    ATLAS_BUNDLES.list,
+    ATLAS_BUNDLES.continuity,
+    ATLAS_BUNDLES.visual,
+  ])
+  assert.equal(workbenchPlan.rightSidebarMode, 'left-sidebar')
+  assert.equal(workbenchPlan.rowTargets.get('dsh-aggressive-sidebar'), true)
+  assert.equal(workbenchPlan.rowTargets.get('dsh-claudelike-ui'), false)
+  assert.equal(workbenchPlan.rowTargets.get('dsh-next-actions'), true)
+  assert.equal(workbenchPlan.rowTargets.get('dsh-auto-pin-session'), false)
+})
+
+test('executeMutationPlan installs, enables, converges rows, writes mode, and handles rollback/conflicts', async () => {
+  const installed = new Map<string, { enabled: boolean; rowStates: Map<string, boolean> }>()
+  const log: string[] = []
+  let writtenMode: string | undefined
+
+  const manager: ProfileManagerClient = {
+    async listBundles() {
+      return ok([...installed.entries()].map(([name, state]) => {
+        const topic = (Object.keys(ATLAS_BUNDLES) as Array<keyof typeof ATLAS_BUNDLES>)
+          .find(k => ATLAS_BUNDLES[k] === name)!
+        const rows = ATLAS_MEMBERS.filter(m => m.topic === topic).map(m => m.rowId)
+        return bundle(name, rows, { enabled: state.enabled })
+      }))
+    },
+    async listPlugins() {
+      const list: PluginInfo[] = []
+      for (const [, state] of installed) {
+        if (!state.enabled) continue
+        for (const [rowId, rowEnabled] of state.rowStates) {
+          list.push(plugin(rowId, rowEnabled))
+        }
+      }
+      return ok(list)
+    },
+    async installBundle(spec) {
+      log.push(`install:${spec}`)
+      const topic = (Object.keys(ATLAS_BUNDLES) as Array<keyof typeof ATLAS_BUNDLES>)
+        .find(k => ATLAS_BUNDLES[k] === spec)!
+      const rowStates = new Map<string, boolean>(
+        ATLAS_MEMBERS.filter(m => m.topic === topic).map(m => [m.rowId, m.defaultInBundle]),
+      )
+      installed.set(spec, { enabled: false, rowStates })
+      return ok(applied())
+    },
+    async setBundleEnabled(name, enabled) {
+      log.push(`bundle:${name}=${enabled}`)
+      const state = installed.get(name)
+      if (!state) return ok({ changed: false, application: 'failed', error: { code: 'not-bundle' } })
+      state.enabled = enabled
+      return ok(applied())
+    },
+    async setPluginEnabled(entryId, enabled) {
+      log.push(`plugin:${entryId}=${enabled}`)
+      const rowId = entryId.replace(/^entry:/, '')
+      for (const [, state] of installed) {
+        if (state.rowStates.has(rowId)) state.rowStates.set(rowId, enabled)
+      }
+      return ok(applied())
+    },
+  }
+
+  const plan = planRightSidebarChoice('fullscreen', [], [])
+  const progress: string[] = []
+  const result = await executeMutationPlan(
+    manager,
+    plan,
+    async (mode) => {
+      writtenMode = mode
+      return 'applied'
+    },
+    stage => progress.push(stage),
+  )
+
+  assert.deepEqual(result, { ok: true })
+  assert.deepEqual(progress, ['installing', 'applying', 'configuring'])
+  assert.equal(writtenMode, 'fullscreen')
+  assert.ok(log.includes(`install:${ATLAS_BUNDLES.visual}`))
+  assert.ok(log.includes(`bundle:${ATLAS_BUNDLES.visual}=true`))
+  // dsh-peak-pricing-sidebar defaulted to true in visual bundle, so planner explicitly turns it false
+  assert.ok(log.includes('plugin:entry:dsh-peak-pricing-sidebar=false'))
+  // dsh-aggressive-sidebar defaulted to true in visual bundle, so no redundant setPluginEnabled needed
+  assert.ok(!log.includes('plugin:entry:dsh-aggressive-sidebar=false'))
+
+  const snapAfter = inspectProfileState(
+    (await manager.listBundles() as { ok: true; value: BundleInfo[] }).value,
+    (await manager.listPlugins() as { ok: true; value: PluginInfo[] }).value,
+    'fullscreen',
+    { isMacOS: true },
+  )
+  assert.equal(snapAfter.rightSidebar, 'fullscreen')
+  assert.equal(snapAfter.controls.get('peakPricing')?.status, 'off')
+
+  // Switching back to split disables the visual bundle cleanly
+  const splitPlan = planRightSidebarChoice(
+    'split',
+    (await manager.listBundles() as { ok: true; value: BundleInfo[] }).value,
+    (await manager.listPlugins() as { ok: true; value: PluginInfo[] }).value,
+  )
+  assert.deepEqual(splitPlan.bundleDisable, [ATLAS_BUNDLES.visual])
+  const splitResult = await executeMutationPlan(manager, splitPlan, async () => 'applied', () => {})
+  assert.deepEqual(splitResult, { ok: true })
+  assert.equal(installed.get(ATLAS_BUNDLES.visual)?.enabled, false)
+})

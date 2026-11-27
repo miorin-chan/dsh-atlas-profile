@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "配置模块化改良计划",
+    "description": "在原生设置页提供「模块化改良计划」高层体验方案与常用功能开关。",
+    "detail": "docs/DETAIL.zh.md"
+  }
+}
