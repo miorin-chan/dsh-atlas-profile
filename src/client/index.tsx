@@ -146,6 +146,50 @@ function detectMobileViewport(): boolean {
   return false
 }
 
+function useIsMobileViewport(): boolean {
+  const [mobile, setMobile] = useState(detectMobileViewport)
+
+  useEffect(() => {
+    const win = globalThis as {
+      addEventListener?: (type: string, listener: () => void) => void
+      removeEventListener?: (type: string, listener: () => void) => void
+      matchMedia?: (query: string) => {
+        addEventListener?: (type: string, listener: () => void) => void
+        removeEventListener?: (type: string, listener: () => void) => void
+        addListener?: (listener: () => void) => void
+        removeListener?: (listener: () => void) => void
+      }
+    }
+    const update = () => {
+      setMobile(detectMobileViewport())
+    }
+    win.addEventListener?.('resize', update)
+    const cleanups: Array<() => void> = []
+    for (const query of ['(max-width: 767px)', '(pointer: coarse)']) {
+      try {
+        const mql = win.matchMedia?.(query)
+        if (!mql) continue
+        if (typeof mql.addEventListener === 'function') {
+          mql.addEventListener('change', update)
+          cleanups.push(() => mql.removeEventListener?.('change', update))
+        } else if (typeof mql.addListener === 'function') {
+          mql.addListener(update)
+          cleanups.push(() => mql.removeListener?.(update))
+        }
+      } catch {
+        // Ignore unsupported media queries in headless test environments.
+      }
+    }
+    update()
+    return () => {
+      win.removeEventListener?.('resize', update)
+      for (const dispose of cleanups) dispose()
+    }
+  }, [])
+
+  return mobile
+}
+
 function AtlasSectionIcon({ size }: SettingsSectionIconOwnerProps) {
   return (
     <svg
@@ -269,6 +313,8 @@ export function apply(ctx: ClientContext): void {
   }
 
   const getPluginNavigation = () => (typeof ctx.get === 'function' ? ctx.get('pluginNavigation') : undefined)
+  const subscribeSidebar = (listener: () => void) => sidebarForm.subscribe(listener)
+  const sidebarSnapshot = () => sidebarForm.getSnapshot()
   const subscribeLocale = (listener: () => void) => ctx.locale.subscribe(listener)
   const localeSnapshot = () => {
     const snap = ctx.locale.getSnapshot()
@@ -319,7 +365,7 @@ export function apply(ctx: ClientContext): void {
       subscribeStore,
       () => viewSnapshot,
     )
-    const sidebarSnap = useSyncExternalStore(sidebarForm.subscribe, sidebarForm.getSnapshot)
+    const sidebarSnap = useSyncExternalStore(subscribeSidebar, sidebarSnapshot)
     useSyncExternalStore(subscribeLocale, localeSnapshot)
 
     useEffect(() => {
@@ -332,7 +378,7 @@ export function apply(ctx: ClientContext): void {
     const nav = getPluginNavigation()
     const canNavigate = typeof nav?.openBundle === 'function' && typeof nav?.openList === 'function'
     const isMacOS = detectMacOS()
-    const isMobileViewport = detectMobileViewport()
+    const isMobileViewport = useIsMobileViewport()
 
     if (!canList) {
       return (

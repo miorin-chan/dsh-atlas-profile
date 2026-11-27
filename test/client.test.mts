@@ -210,10 +210,16 @@ function createHarness(options: {
   }
 
   const form = {
-    getSnapshot: () => formSnapshot,
-    subscribe: (listener: () => void) => {
-      formListeners.add(listener)
-      return () => { formListeners.delete(listener) }
+    store: {
+      listeners: formListeners,
+      read: () => formSnapshot,
+    },
+    getSnapshot(this: { store: { read: () => typeof formSnapshot } }) {
+      return this.store.read()
+    },
+    subscribe(this: { store: { listeners: Set<() => void> } }, listener: () => void) {
+      this.store.listeners.add(listener)
+      return () => { this.store.listeners.delete(listener) }
     },
     mutate: async () => true,
     set: async (field: string, value: unknown) => {
