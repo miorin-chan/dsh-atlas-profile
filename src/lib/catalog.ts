@@ -56,6 +56,7 @@ export const ATLAS_MEMBERS: readonly AtlasMemberSpec[] = [
   // Continuity Atlas
   { rowId: 'dsh-vcs-panel', packageName: '@miorin/dsh-vcs-panel', topic: 'continuity', defaultInBundle: true },
   { rowId: 'dsh-sideby-note', packageName: '@miorin/dsh-sideby-note', topic: 'continuity', defaultInBundle: true },
+  { rowId: 'dsh-resonance', packageName: '@miorin/dsh-resonance', topic: 'continuity', defaultInBundle: false },
 
   // Visual Atlas
   { rowId: 'dsh-claudelike-ui', packageName: '@miorin/dsh-claudelike-ui', topic: 'visual', defaultInBundle: false },
@@ -156,7 +157,7 @@ export function getPresetTarget(
   return { rows, rightSidebarMode: 'left-sidebar' }
 }
 
-export type ControlGroupId = 'appearance' | 'navigation' | 'conversation' | 'continuity' | 'mobile'
+export type ControlGroupId = 'appearance' | 'navigation' | 'conversation' | 'continuity' | 'modes' | 'mobile'
 
 export type ControlId =
   | 'claudeSkin'
@@ -173,6 +174,7 @@ export type ControlId =
   | 'autoPin'
   | 'vcsPanel'
   | 'sidebyNote'
+  | 'resonanceMode'
   | 'mobileSuite'
 
 export interface ControlSpec {
@@ -310,6 +312,18 @@ export const CONTROL_GROUPS: readonly ControlGroupSpec[] = [
         kind: 'switch',
         topic: 'continuity',
         rowIds: ['dsh-sideby-note'],
+      },
+    ],
+  },
+  {
+    id: 'modes',
+    controls: [
+      {
+        id: 'resonanceMode',
+        group: 'modes',
+        kind: 'switch',
+        topic: 'continuity',
+        rowIds: ['dsh-resonance'],
       },
     ],
   },

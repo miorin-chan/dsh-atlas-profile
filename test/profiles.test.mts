@@ -77,6 +77,7 @@ test('preset targets stay mutually distinct and never force subtle-sidebar or sh
       assert.equal(preset.rows.get('dsh-subtle-sidebar'), false)
       assert.equal(preset.rows.get('dsh-sidebar-shortcut-swap'), false)
       assert.equal(preset.rows.get('dsh-auto-pin-session'), false)
+      assert.equal(preset.rows.get('dsh-resonance'), false)
     }
 
     assert.equal(balanced.rows.get('dsh-vcs-panel'), false)
@@ -207,6 +208,39 @@ test('planPresetApplication and planControlToggle preserve sibling rows and avoi
   assert.equal(workbenchPlan.rowTargets.get('dsh-claudelike-ui'), false)
   assert.equal(workbenchPlan.rowTargets.get('dsh-next-actions'), true)
   assert.equal(workbenchPlan.rowTargets.get('dsh-auto-pin-session'), false)
+  assert.equal(workbenchPlan.rowTargets.get('dsh-resonance'), false)
+
+  // Turning on Resonance mode installs Continuity Atlas with VCS & Sideby Note kept OFF explicitly
+  const resonancePlan = planControlToggle('resonanceMode', true, [], [])
+  assert.deepEqual(resonancePlan.installBundles, [ATLAS_BUNDLES.continuity])
+  assert.deepEqual(resonancePlan.bundleEnable, [ATLAS_BUNDLES.continuity])
+  assert.equal(resonancePlan.rowTargets.get('dsh-resonance'), true)
+  assert.equal(resonancePlan.rowTargets.get('dsh-vcs-panel'), false)
+  assert.equal(resonancePlan.rowTargets.get('dsh-sideby-note'), false)
+
+  // Standalone disabled @miorin/dsh-resonance is reused instead of installing Continuity Atlas
+  const reuseResonancePlan = planControlToggle(
+    'resonanceMode',
+    true,
+    [bundle('@miorin/dsh-resonance', ['dsh-resonance'], { enabled: false })],
+    [],
+  )
+  assert.deepEqual(reuseResonancePlan.installBundles, [])
+  assert.deepEqual(reuseResonancePlan.bundleEnable, ['@miorin/dsh-resonance'])
+
+  // Standalone enabled @miorin/dsh-resonance triggers conflict when turning on another Continuity control
+  const resonanceConflictPlan = planControlToggle(
+    'vcsPanel',
+    true,
+    [bundle('@miorin/dsh-resonance', ['dsh-resonance'], { enabled: true })],
+    [plugin('dsh-resonance', true)],
+  )
+  assert.equal(resonanceConflictPlan.conflicts.length, 1)
+  assert.deepEqual(resonanceConflictPlan.conflicts[0], {
+    targetBundle: ATLAS_BUNDLES.continuity,
+    existingBundle: '@miorin/dsh-resonance',
+    rowId: 'dsh-resonance',
+  })
 })
 
 test('executeMutationPlan installs, enables, converges rows, writes mode, and handles rollback/conflicts', async () => {

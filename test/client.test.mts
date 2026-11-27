@@ -241,7 +241,7 @@ function createHarness(options: {
       'dsh-session-title-history', 'dsh-session-rewind', 'dsh-message-translate',
       'dsh-composer-queue-indicator', 'dsh-auto-pin-session',
     ],
-    '@miorin/dsh-atlas-continuity': ['dsh-vcs-panel', 'dsh-sideby-note'],
+    '@miorin/dsh-atlas-continuity': ['dsh-vcs-panel', 'dsh-sideby-note', 'dsh-resonance'],
     '@miorin/dsh-atlas-visual': [
       'dsh-claudelike-ui', 'dsh-hide-signed-in-card', 'dsh-sidebar-brand',
       'dsh-aggressive-sidebar', 'dsh-subtle-sidebar', 'dsh-sidebar-shortcut-swap', 'dsh-peak-pricing-sidebar',
@@ -333,9 +333,11 @@ function createHarness(options: {
           if (enabled) {
             for (const rowId of rowIds) {
               if (!plugins.some(p => p.entryId === `entry:${rowId}`)) {
-                const defaultOn = name !== '@miorin/dsh-atlas-visual'
-                  || rowId === 'dsh-aggressive-sidebar'
-                  || rowId === 'dsh-peak-pricing-sidebar'
+                const defaultOn = name === '@miorin/dsh-atlas-visual'
+                  ? (rowId === 'dsh-aggressive-sidebar' || rowId === 'dsh-peak-pricing-sidebar')
+                  : name === '@miorin/dsh-atlas-continuity'
+                    ? rowId !== 'dsh-resonance'
+                    : true
                 plugins.push(makePlugin(rowId, defaultOn))
               }
             }
@@ -573,6 +575,12 @@ test('shows partial count, scopes customize link to fine-tune rows, and displays
   // Only sidebarBrand has a customize link (not claudeSkin or vcsPanel)
   const detailLinks = renderer.root.findAll(node => node.props?.['data-atlas-profile-detail'] !== undefined)
   assert.deepEqual(detailLinks.map(n => n.props['data-atlas-profile-detail']), ['@miorin/dsh-atlas-visual'])
+
+  // Dedicated Modes & Workbenches group renders Resonance mode switch
+  const modesGroup = renderer.root.find(node => node.props?.['data-group'] === 'modes')
+  assert.equal(modesGroup.findByType('h3').children.join(''), '专项模式')
+  const resonanceSwitch = modesGroup.find(node => node.props?.role === 'switch' && node.props?.['aria-label'] === '共鸣模式（空间共读）')
+  assert.equal(resonanceSwitch.props['aria-checked'], false)
 
   // Turning on sidebyNote while standalone @miorin/dsh-vcs-panel is active immediately surfaces conflict banner without installing
   const sidebySwitch = renderer.root.find(node => node.props?.role === 'switch' && node.props?.['aria-label'] === '工作区边记部')

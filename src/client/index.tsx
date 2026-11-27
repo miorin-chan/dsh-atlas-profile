@@ -100,6 +100,7 @@ const GROUP_TITLE_KEYS: Readonly<Record<ControlGroupId, ProfileLabelKey>> = {
   navigation: 'groupNavigation',
   conversation: 'groupConversation',
   continuity: 'groupContinuity',
+  modes: 'groupModes',
   mobile: 'groupMobile',
 }
 
@@ -118,6 +119,7 @@ const CONTROL_COPY_KEYS: Readonly<Record<ControlId, { readonly title: ProfileLab
   autoPin: { title: 'ctrlAutoPinTitle', desc: 'ctrlAutoPinDesc' },
   vcsPanel: { title: 'ctrlVcsTitle', desc: 'ctrlVcsDesc' },
   sidebyNote: { title: 'ctrlSidebyTitle', desc: 'ctrlSidebyDesc' },
+  resonanceMode: { title: 'ctrlResonanceTitle', desc: 'ctrlResonanceDesc' },
   mobileSuite: { title: 'ctrlMobileTitle', desc: 'ctrlMobileDesc' },
 }
 
