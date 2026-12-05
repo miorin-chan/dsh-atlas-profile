@@ -65,7 +65,7 @@ export const ATLAS_MEMBERS: readonly AtlasMemberSpec[] = [
   { rowId: 'dsh-aggressive-sidebar', packageName: '@miorin/dsh-aggressive-sidebar', topic: 'visual', defaultInBundle: true },
   { rowId: 'dsh-subtle-sidebar', packageName: '@miorin/dsh-subtle-sidebar', topic: 'visual', defaultInBundle: false },
   { rowId: 'dsh-sidebar-shortcut-swap', packageName: '@miorin/dsh-sidebar-shortcut-swap', topic: 'visual', defaultInBundle: false },
-  { rowId: 'dsh-peak-pricing-sidebar', packageName: '@miorin/dsh-peak-pricing-sidebar', topic: 'visual', defaultInBundle: true },
+  { rowId: 'dsh-peak-clock', packageName: '@miorin/dsh-peak-clock', topic: 'visual', defaultInBundle: true },
 
   // Plugin Atlas
   { rowId: 'dsh-plugin-panel-toggle', packageName: '@miorin/dsh-plugin-panel-toggle', topic: 'plugin', defaultInBundle: true },
@@ -151,7 +151,7 @@ export function getPresetTarget(
   rows.set('dsh-claudelike-ui', true)
   rows.set('dsh-hide-signed-in-card', true)
   rows.set('dsh-sidebar-brand', true)
-  rows.set('dsh-peak-pricing-sidebar', true)
+  rows.set('dsh-peak-clock', true)
   rows.set('dsh-session-sounds', options.isMacOS)
 
   return { rows, rightSidebarMode: 'left-sidebar' }
@@ -231,7 +231,7 @@ export const CONTROL_GROUPS: readonly ControlGroupSpec[] = [
         group: 'appearance',
         kind: 'switch',
         topic: 'visual',
-        rowIds: ['dsh-peak-pricing-sidebar'],
+        rowIds: ['dsh-peak-clock'],
       },
       {
         id: 'subtleSidebar',

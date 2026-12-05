@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import path from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import type { BundleInfo, ChangeResult, PluginEntryId, PluginInfo, RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import * as hostMod from '../index.js'
 import {
   ATLAS_BUNDLES,
   ATLAS_MANAGER_PACKAGE,
   ATLAS_MEMBERS,
+  CONTROL_BY_ID,
+  MEMBER_BY_ROW_ID,
   getPresetTarget,
+  type AtlasTopic,
 } from '../lib/catalog.js'
 import {
   executeMutationPlan,
@@ -167,7 +173,7 @@ test('planPresetApplication and planControlToggle preserve sibling rows and avoi
   assert.deepEqual(claudePlan.bundleEnable, [ATLAS_BUNDLES.visual])
   assert.equal(claudePlan.rowTargets.get('dsh-claudelike-ui'), true)
   assert.equal(claudePlan.rowTargets.get('dsh-aggressive-sidebar'), false)
-  assert.equal(claudePlan.rowTargets.get('dsh-peak-pricing-sidebar'), false)
+  assert.equal(claudePlan.rowTargets.get('dsh-peak-clock'), false)
   assert.equal(claudePlan.rowTargets.get('dsh-subtle-sidebar'), false)
 
   // Standalone installed-disabled bundle is reused instead of installing Continuity Atlas
@@ -311,8 +317,8 @@ test('executeMutationPlan installs, enables, converges rows, writes mode, and ha
   assert.equal(writtenMode, 'fullscreen')
   assert.ok(log.includes(`install:${ATLAS_BUNDLES.visual}`))
   assert.ok(log.includes(`bundle:${ATLAS_BUNDLES.visual}=true`))
-  // dsh-peak-pricing-sidebar defaulted to true in visual bundle, so planner explicitly turns it false
-  assert.ok(log.includes('plugin:entry:dsh-peak-pricing-sidebar=false'))
+  // dsh-peak-clock defaulted to true in visual bundle, so planner explicitly turns it false
+  assert.ok(log.includes('plugin:entry:dsh-peak-clock=false'))
   // dsh-aggressive-sidebar defaulted to true in visual bundle, so no redundant setPluginEnabled needed
   assert.ok(!log.includes('plugin:entry:dsh-aggressive-sidebar=false'))
 
@@ -335,4 +341,153 @@ test('executeMutationPlan installs, enables, converges rows, writes mode, and ha
   const splitResult = await executeMutationPlan(manager, splitPlan, async () => 'applied', () => {})
   assert.deepEqual(splitResult, { ok: true })
   assert.equal(installed.get(ATLAS_BUNDLES.visual)?.enabled, false)
+})
+
+function unquoteYaml(value: string): string {
+  return value.trim().replace(/^['"]|['"]$/gu, '')
+}
+
+function parseAggregatePlugins(content: string): ReadonlyMap<string, boolean> {
+  const plugins = new Map<string, boolean>()
+  let inPlugins = false
+  let currentName: string | undefined
+  let currentEnabled = true
+
+  const flush = () => {
+    if (currentName !== undefined) {
+      plugins.set(currentName, currentEnabled)
+      currentName = undefined
+      currentEnabled = true
+    }
+  }
+
+  for (const rawLine of content.split(/\r?\n/u)) {
+    const trimmed = rawLine.trim()
+    if (trimmed === '' || trimmed.startsWith('#')) continue
+    if (!/^\s/u.test(rawLine)) {
+      flush()
+      inPlugins = trimmed === 'plugins:'
+      continue
+    }
+    if (!inPlugins) continue
+    const nameMatch = trimmed.match(/^- name:\s*(.+)$/u)
+    if (nameMatch) {
+      flush()
+      currentName = unquoteYaml(nameMatch[1]!)
+      continue
+    }
+    const enabledMatch = trimmed.match(/^enabled:\s*(true|false)$/u)
+    if (enabledMatch && currentName !== undefined) {
+      currentEnabled = enabledMatch[1] === 'true'
+    }
+  }
+  flush()
+  return plugins
+}
+
+function parsePatchInsertRows(content: string): ReadonlyMap<string, { readonly name: string; readonly disabled: boolean }> {
+  const rows = new Map<string, { readonly name: string; readonly disabled: boolean }>()
+  let currentId: string | undefined
+  let currentName = ''
+  let currentDisabled = false
+
+  const flush = () => {
+    if (currentId !== undefined) {
+      rows.set(currentId, { name: currentName, disabled: currentDisabled })
+      currentId = undefined
+      currentName = ''
+      currentDisabled = false
+    }
+  }
+
+  for (const rawLine of content.split(/\r?\n/u)) {
+    const trimmed = rawLine.trim()
+    if (trimmed === '' || trimmed.startsWith('#') || trimmed === '- insert:') continue
+    const idMatch = trimmed.match(/^- id:\s*(.+)$/u)
+    if (idMatch) {
+      flush()
+      currentId = unquoteYaml(idMatch[1]!)
+      continue
+    }
+    if (currentId === undefined) continue
+    const nameMatch = trimmed.match(/^name:\s*(.+)$/u)
+    if (nameMatch) {
+      currentName = unquoteYaml(nameMatch[1]!)
+      continue
+    }
+    const disabledMatch = trimmed.match(/^disabled:\s*(true|false)$/u)
+    if (disabledMatch) {
+      currentDisabled = disabledMatch[1] === 'true'
+    }
+  }
+  flush()
+  return rows
+}
+
+test('peakPricing targets dsh-peak-clock and ATLAS_MEMBERS stays consistent with sibling aggregate manifests', () => {
+  const peakControl = CONTROL_BY_ID.get('peakPricing')
+  assert.deepEqual(peakControl?.rowIds, ['dsh-peak-clock'])
+  const peakMember = MEMBER_BY_ROW_ID.get('dsh-peak-clock')
+  assert.deepEqual(peakMember, {
+    rowId: 'dsh-peak-clock',
+    packageName: '@miorin/dsh-peak-clock',
+    topic: 'visual',
+    defaultInBundle: true,
+  })
+  assert.equal(MEMBER_BY_ROW_ID.get('dsh-peak-pricing-sidebar'), undefined)
+
+  for (const isMacOS of [true, false]) {
+    assert.equal(getPresetTarget('immersive', { isMacOS }).rows.get('dsh-peak-clock'), true)
+    assert.equal(getPresetTarget('workbench', { isMacOS }).rows.get('dsh-peak-clock'), false)
+    assert.equal(getPresetTarget('immersive', { isMacOS }).rows.has('dsh-peak-pricing-sidebar'), false)
+  }
+
+  const packageRoot = fileURLToPath(new URL('..', import.meta.url))
+  const parsedSiblings = new Map<AtlasTopic, {
+    readonly aggregate: ReadonlyMap<string, boolean>
+    readonly patch: ReadonlyMap<string, { readonly name: string; readonly disabled: boolean }>
+  } | null>()
+
+  for (const member of ATLAS_MEMBERS) {
+    let sibling = parsedSiblings.get(member.topic)
+    if (sibling === undefined) {
+      const siblingDir = path.resolve(packageRoot, '..', `dsh-atlas-${member.topic}`)
+      const aggregatePath = path.join(siblingDir, 'aggregate.yml')
+      const patchPath = path.join(siblingDir, 'cordis.patch.yml')
+      sibling = existsSync(aggregatePath) && existsSync(patchPath)
+        ? {
+          aggregate: parseAggregatePlugins(readFileSync(aggregatePath, 'utf8')),
+          patch: parsePatchInsertRows(readFileSync(patchPath, 'utf8')),
+        }
+        : null
+      parsedSiblings.set(member.topic, sibling)
+    }
+    if (sibling === null) continue
+
+    assert.equal(
+      sibling.aggregate.has(member.packageName),
+      true,
+      `${member.packageName} must appear in ../dsh-atlas-${member.topic}/aggregate.yml`,
+    )
+    assert.equal(
+      sibling.aggregate.get(member.packageName),
+      member.defaultInBundle,
+      `${member.packageName} defaultInBundle must match aggregate.yml enabled`,
+    )
+    const patchRow = sibling.patch.get(member.rowId)
+    assert.ok(
+      patchRow !== undefined,
+      `${member.rowId} must appear in ../dsh-atlas-${member.topic}/cordis.patch.yml`,
+    )
+    assert.equal(
+      patchRow.name,
+      member.packageName,
+      `${member.rowId} in ../dsh-atlas-${member.topic}/cordis.patch.yml must reference ${member.packageName}`,
+    )
+    assert.equal(
+      patchRow.disabled,
+      !member.defaultInBundle,
+      `${member.rowId} disabled flag in cordis.patch.yml must match !defaultInBundle`,
+    )
+  }
 })

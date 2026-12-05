@@ -244,7 +244,7 @@ function createHarness(options: {
     '@miorin/dsh-atlas-continuity': ['dsh-vcs-panel', 'dsh-sideby-note', 'dsh-resonance'],
     '@miorin/dsh-atlas-visual': [
       'dsh-claudelike-ui', 'dsh-hide-signed-in-card', 'dsh-sidebar-brand',
-      'dsh-aggressive-sidebar', 'dsh-subtle-sidebar', 'dsh-sidebar-shortcut-swap', 'dsh-peak-pricing-sidebar',
+      'dsh-aggressive-sidebar', 'dsh-subtle-sidebar', 'dsh-sidebar-shortcut-swap', 'dsh-peak-clock',
     ],
   }
 
@@ -334,7 +334,7 @@ function createHarness(options: {
             for (const rowId of rowIds) {
               if (!plugins.some(p => p.entryId === `entry:${rowId}`)) {
                 const defaultOn = name === '@miorin/dsh-atlas-visual'
-                  ? (rowId === 'dsh-aggressive-sidebar' || rowId === 'dsh-peak-pricing-sidebar')
+                  ? (rowId === 'dsh-aggressive-sidebar' || rowId === 'dsh-peak-clock')
                   : name === '@miorin/dsh-atlas-continuity'
                     ? rowId !== 'dsh-resonance'
                     : true
@@ -411,6 +411,7 @@ test('declares required Cordis services and complete 8-locale parity', () => {
       assert.ok(typeof val === 'string' && val.trim() !== '', `empty label ${lang}.${key}`)
     }
   }
+  assert.equal('applyProfile' in labels.en!, false)
   assert.equal(labels.zh?.nav, '模块化改良计划')
   assert.equal(labels.en?.nav, 'Atlas')
   assert.equal(labels.zh?.title, '模块化改良计划')
@@ -537,7 +538,7 @@ test('shows partial count, scopes customize link to fine-tune rows, and displays
       bundle('@miorin/dsh-vcs-panel', ['dsh-vcs-panel'], true),
       bundle('@miorin/dsh-atlas-visual', [
         'dsh-claudelike-ui', 'dsh-hide-signed-in-card', 'dsh-sidebar-brand',
-        'dsh-aggressive-sidebar', 'dsh-subtle-sidebar', 'dsh-sidebar-shortcut-swap', 'dsh-peak-pricing-sidebar',
+        'dsh-aggressive-sidebar', 'dsh-subtle-sidebar', 'dsh-sidebar-shortcut-swap', 'dsh-peak-clock',
       ], true),
     ],
     initialPlugins: [
@@ -557,7 +558,7 @@ test('shows partial count, scopes customize link to fine-tune rows, and displays
       makePlugin('dsh-aggressive-sidebar', false),
       makePlugin('dsh-subtle-sidebar', false),
       makePlugin('dsh-sidebar-shortcut-swap', false),
-      makePlugin('dsh-peak-pricing-sidebar', false),
+      makePlugin('dsh-peak-clock', false),
     ],
   })
 
