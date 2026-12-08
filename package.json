@@ -1,7 +1,6 @@
 {
   "name": "@miorin/dsh-atlas-profile",
   "version": "0.1.0",
-  "private": true,
   "license": "MIT",
   "description": "Manage Modular Improvement Plan experience profiles and high-level preferences from native Settings.",
   "type": "module",
@@ -84,5 +83,17 @@
     "react": "18.3.1",
     "react-test-renderer": "18.3.1",
     "typescript": "5.7.3"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/miorin-chan/dsh-atlas-profile.git"
+  },
+  "homepage": "https://github.com/miorin-chan/dsh-atlas-profile#readme",
+  "bugs": {
+    "url": "https://github.com/miorin-chan/dsh-atlas-profile/issues"
   }
 }
