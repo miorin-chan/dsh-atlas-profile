@@ -7,6 +7,8 @@ import * as ReactJsxRuntime from 'react/jsx-runtime'
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 
+;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
+
 let registration: {
   id: string
   factory: (require: (id: string) => unknown) => { inject: readonly string[]; apply: (ctx: unknown) => void }
@@ -429,8 +431,12 @@ test('mounts settings.section and icon at order 5 and cleans up completely on di
   harness.setLocale('en')
   assert.equal((harness.sectionEntry.options.label as () => string)(), 'Atlas')
 
-  const iconTree = create(harness.iconEntry.render({ size: 16, active: true }) as never)
+  let iconTree!: ReactTestRenderer
+  act(() => {
+    iconTree = create(harness.iconEntry.render({ size: 16, active: true }) as never)
+  })
   assert.equal(iconTree.root.findByType('svg').props.width, 16)
+  act(() => { iconTree.unmount() })
 
   harness.dispose()
   assert.equal(harness.slots.size, 0)
