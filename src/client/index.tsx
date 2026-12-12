@@ -34,6 +34,7 @@ import {
 import {
   executeMutationPlan,
   inspectProfileState,
+  listAllBundles,
   planControlToggle,
   planPresetApplication,
   planRightSidebarChoice,
@@ -262,7 +263,7 @@ export function apply(ctx: ClientContext): void {
     const seq = ++refreshSeq
     try {
       const [bundlesRes, pluginsRes] = await Promise.all([
-        manager.listBundles(),
+        listAllBundles(manager),
         manager.listPlugins(),
       ])
       if (seq !== refreshSeq || disposed) return

@@ -23,6 +23,23 @@ export type ProfileManagerClient = Pick<
   'listBundles' | 'listPlugins' | 'installBundle' | 'setBundleEnabled' | 'setPluginEnabled'
 >
 
+/**
+ * Call Client `pluginManager.listBundles({})` for DSH 0.3.0+ strict positional arity,
+ * falling back to 0 arguments when running on legacy DSH 0.2.2/0.2.3 gateways.
+ */
+export async function listAllBundles(
+  manager: Pick<ProfileManagerClient, 'listBundles'>,
+): ReturnType<ProfileManagerClient['listBundles']> {
+  try {
+    return await manager.listBundles({})
+  } catch (error) {
+    if (error instanceof Error && /expected 0 argument/.test(error.message)) {
+      return await (manager.listBundles as () => ReturnType<ProfileManagerClient['listBundles']>)()
+    }
+    throw error
+  }
+}
+
 export interface RowSnapshot {
   readonly rowId: string
   readonly topic: AtlasTopic
@@ -577,7 +594,7 @@ export async function executeMutationPlan(
   onProgress('applying')
 
   try {
-    const currentBundles = unwrapRemote(await manager.listBundles())
+    const currentBundles = unwrapRemote(await listAllBundles(manager))
     const bundlesByName = new Map(currentBundles.map(bundle => [bundle.name, bundle]))
     const enableSet = new Set(plan.bundleEnable)
     const disableSet = new Set(plan.bundleDisable)
@@ -631,7 +648,7 @@ export async function executeMutationPlan(
 
     if (plan.rowTargets.size > 0) {
       const [latestBundles, latestPlugins] = await Promise.all([
-        manager.listBundles().then(unwrapRemote),
+        listAllBundles(manager).then(unwrapRemote),
         manager.listPlugins().then(unwrapRemote),
       ])
       const pluginByEntryId = buildPluginMap(latestPlugins)

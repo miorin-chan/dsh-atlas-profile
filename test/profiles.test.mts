@@ -17,6 +17,7 @@ import {
 import {
   executeMutationPlan,
   inspectProfileState,
+  listAllBundles,
   planControlToggle,
   planPresetApplication,
   planRightSidebarChoice,
@@ -255,7 +256,11 @@ test('executeMutationPlan installs, enables, converges rows, writes mode, and ha
   let writtenMode: string | undefined
 
   const manager: ProfileManagerClient = {
-    async listBundles() {
+    async listBundles(...args: unknown[]) {
+      if (args.length !== 1) {
+        throw new Error(`client api: pluginManager/listBundles expected 1 argument(s), got ${args.length}`)
+      }
+      assert.deepEqual(args[0], {})
       return ok([...installed.entries()].map(([name, state]) => {
         const topic = (Object.keys(ATLAS_BUNDLES) as Array<keyof typeof ATLAS_BUNDLES>)
           .find(k => ATLAS_BUNDLES[k] === name)!
@@ -323,7 +328,7 @@ test('executeMutationPlan installs, enables, converges rows, writes mode, and ha
   assert.ok(!log.includes('plugin:entry:dsh-aggressive-sidebar=false'))
 
   const snapAfter = inspectProfileState(
-    (await manager.listBundles() as { ok: true; value: BundleInfo[] }).value,
+    (await manager.listBundles({}) as { ok: true; value: BundleInfo[] }).value,
     (await manager.listPlugins() as { ok: true; value: PluginInfo[] }).value,
     'fullscreen',
     { isMacOS: true },
@@ -334,13 +339,39 @@ test('executeMutationPlan installs, enables, converges rows, writes mode, and ha
   // Switching back to split disables the visual bundle cleanly
   const splitPlan = planRightSidebarChoice(
     'split',
-    (await manager.listBundles() as { ok: true; value: BundleInfo[] }).value,
+    (await manager.listBundles({}) as { ok: true; value: BundleInfo[] }).value,
     (await manager.listPlugins() as { ok: true; value: PluginInfo[] }).value,
   )
   assert.deepEqual(splitPlan.bundleDisable, [ATLAS_BUNDLES.visual])
   const splitResult = await executeMutationPlan(manager, splitPlan, async () => 'applied', () => {})
   assert.deepEqual(splitResult, { ok: true })
   assert.equal(installed.get(ATLAS_BUNDLES.visual)?.enabled, false)
+
+  // Legacy 0.2.2/0.2.3 0-arg gateway fallback and non-arity rejection propagation
+  const legacyCalls: unknown[][] = []
+  const legacyRes = await listAllBundles({
+    async listBundles(...args: unknown[]) {
+      legacyCalls.push(args)
+      if (args.length !== 0) {
+        throw new Error(`client api: pluginManager/listBundles expected 0 argument(s), got ${args.length}`)
+      }
+      return ok([])
+    },
+  })
+  assert.equal(legacyRes.ok, true)
+  assert.deepEqual(legacyCalls, [[{}], []])
+
+  let errorCalls = 0
+  await assert.rejects(
+    () => listAllBundles({
+      async listBundles() {
+        errorCalls += 1
+        throw new Error('gateway/internal')
+      },
+    }),
+    /gateway\/internal/,
+  )
+  assert.equal(errorCalls, 1)
 })
 
 function unquoteYaml(value: string): string {

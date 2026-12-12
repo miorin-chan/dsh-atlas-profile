@@ -164,7 +164,8 @@ function createHarness(options: {
   initialPlugins?: PluginInfo[]
   initialMode?: 'left-sidebar' | 'fullscreen'
   deniedPermissions?: ReadonlySet<string>
-  failList?: boolean
+  failList?: boolean | 'throw'
+  listBundlesArity?: 'strict-030' | 'legacy-023'
   locale?: 'zh' | 'en'
 } = {}) {
   let activeLocale = options.locale ?? 'zh'
@@ -312,7 +313,15 @@ function createHarness(options: {
     remote: {
       $on: (event: string, listener: () => void) => ctx.on(event, listener),
       pluginManager: {
-        async listBundles() {
+        async listBundles(...args: unknown[]) {
+          const arity = options.listBundlesArity ?? 'strict-030'
+          if (arity === 'strict-030' && args.length !== 1) {
+            throw new Error(`client api: pluginManager/listBundles expected 1 argument(s), got ${args.length}`)
+          }
+          if (arity === 'legacy-023' && args.length !== 0) {
+            throw new Error(`client api: pluginManager/listBundles expected 0 argument(s), got ${args.length}`)
+          }
+          if (options.failList === 'throw') throw new Error('transport unavailable')
           if (options.failList) return { ok: false, error: { message: 'boom' } }
           return { ok: true, value: bundles.map(b => ({ ...b })) }
         },
@@ -531,6 +540,27 @@ test('handles read-only access and failed inventory load gracefully', async () =
   })
   assert.match(JSON.stringify(failedRenderer.toJSON()), /读取插件状态失败/)
   failedHarness.dispose()
+
+  const thrownHarness = createHarness({ failList: 'throw' })
+  let thrownRenderer!: ReactTestRenderer
+  await act(async () => {
+    thrownRenderer = create(thrownHarness.renderSection() as never)
+    await Promise.resolve()
+  })
+  assert.match(JSON.stringify(thrownRenderer.toJSON()), /读取插件状态失败/)
+  thrownHarness.dispose()
+
+  const legacyHarness = createHarness({ listBundlesArity: 'legacy-023' })
+  let legacyRenderer!: ReactTestRenderer
+  await act(async () => {
+    legacyRenderer = create(legacyHarness.renderSection() as never)
+    await Promise.resolve()
+    await Promise.resolve()
+  })
+  const legacyJson = JSON.stringify(legacyRenderer.toJSON())
+  assert.doesNotMatch(legacyJson, /读取插件状态失败/)
+  assert.match(legacyJson, /当前方案：原生精简/)
+  legacyHarness.dispose()
 })
 
 test('shows partial count, scopes customize link to fine-tune rows, and displays conflict alert with fix button', async () => {
