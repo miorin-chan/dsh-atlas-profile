@@ -1,6 +1,6 @@
 {
   "name": "@miorin/dsh-atlas-profile",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
   "description": "Manage Modular Improvement Plan experience profiles and high-level preferences from native Settings.",
   "type": "module",
