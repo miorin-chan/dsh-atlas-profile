@@ -571,7 +571,7 @@ test('shows partial count, scopes customize link to fine-tune rows, and displays
         'dsh-session-title-history', 'dsh-session-rewind', 'dsh-message-translate',
         'dsh-composer-queue-indicator', 'dsh-auto-pin-session',
       ], true),
-      bundle('@miorin/dsh-vcs-panel', ['dsh-vcs-panel'], true),
+      bundle('@miorin/dsh-repo-atelier', ['dsh-vcs-panel'], true),
       bundle('@miorin/dsh-atlas-visual', [
         'dsh-claudelike-ui', 'dsh-hide-signed-in-card', 'dsh-sidebar-brand',
         'dsh-aggressive-sidebar', 'dsh-subtle-sidebar', 'dsh-sidebar-shortcut-swap', 'dsh-peak-clock',
@@ -619,14 +619,14 @@ test('shows partial count, scopes customize link to fine-tune rows, and displays
   const resonanceSwitch = modesGroup.find(node => node.props?.role === 'switch' && node.props?.['aria-label'] === '共鸣模式（空间共读）')
   assert.equal(resonanceSwitch.props['aria-checked'], false)
 
-  // Turning on sidebyNote while standalone @miorin/dsh-vcs-panel is active immediately surfaces conflict banner without installing
+  // Turning on sidebyNote while standalone @miorin/dsh-repo-atelier is active immediately surfaces conflict banner without installing
   const sidebySwitch = renderer.root.find(node => node.props?.role === 'switch' && node.props?.['aria-label'] === '工作区边记部')
   await act(async () => {
     sidebySwitch.props.onClick()
     await new Promise(resolve => setTimeout(resolve, 20))
   })
   const alertEl = renderer.root.find(node => node.props?.role === 'alert')
-  assert.match(alertEl.findByType('span').children.join(''), /@miorin\/dsh-vcs-panel/)
+  assert.match(alertEl.findByType('span').children.join(''), /@miorin\/dsh-repo-atelier/)
 
   const fixBtn = alertEl.findByType('button')
   await act(async () => {

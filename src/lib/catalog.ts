@@ -54,7 +54,7 @@ export const ATLAS_MEMBERS: readonly AtlasMemberSpec[] = [
   { rowId: 'dsh-collapsed-sidebar-status', packageName: '@miorin/dsh-collapsed-sidebar-status', topic: 'list', defaultInBundle: true },
 
   // Continuity Atlas
-  { rowId: 'dsh-vcs-panel', packageName: '@miorin/dsh-vcs-panel', topic: 'continuity', defaultInBundle: true },
+  { rowId: 'dsh-vcs-panel', packageName: '@miorin/dsh-repo-atelier', topic: 'continuity', defaultInBundle: true },
   { rowId: 'dsh-sideby-note', packageName: '@miorin/dsh-sideby-note', topic: 'continuity', defaultInBundle: true },
   { rowId: 'dsh-resonance', packageName: '@miorin/dsh-resonance', topic: 'continuity', defaultInBundle: false },
 

@@ -153,7 +153,7 @@ test('inspectProfileState identifies exact presets, custom nearest, standalone p
   // Standalone provider + mobile detection + managerInstalled
   const standaloneSnap = inspectProfileState(
     [
-      bundle('@miorin/dsh-vcs-panel', ['dsh-vcs-panel'], { enabled: true }),
+      bundle('@miorin/dsh-repo-atelier', ['dsh-vcs-panel'], { enabled: true }),
       bundle(ATLAS_MANAGER_PACKAGE, ['dsh-atlas-atlas'], { enabled: true }),
       bundle(ATLAS_BUNDLES.mobile, ['dsh-swipe-back', 'dsh-ios-top-clearance'], { enabled: false }),
     ],
@@ -181,23 +181,23 @@ test('planPresetApplication and planControlToggle preserve sibling rows and avoi
   const reusePlan = planControlToggle(
     'vcsPanel',
     true,
-    [bundle('@miorin/dsh-vcs-panel', ['dsh-vcs-panel'], { enabled: false })],
+    [bundle('@miorin/dsh-repo-atelier', ['dsh-vcs-panel'], { enabled: false })],
     [],
   )
   assert.deepEqual(reusePlan.installBundles, [])
-  assert.deepEqual(reusePlan.bundleEnable, ['@miorin/dsh-vcs-panel'])
+  assert.deepEqual(reusePlan.bundleEnable, ['@miorin/dsh-repo-atelier'])
 
   // Standalone enabled VCS + turning on sidebyNote triggers explicit conflict
   const conflictPlan = planControlToggle(
     'sidebyNote',
     true,
-    [bundle('@miorin/dsh-vcs-panel', ['dsh-vcs-panel'], { enabled: true })],
+    [bundle('@miorin/dsh-repo-atelier', ['dsh-vcs-panel'], { enabled: true })],
     [plugin('dsh-vcs-panel', true)],
   )
   assert.equal(conflictPlan.conflicts.length, 1)
   assert.deepEqual(conflictPlan.conflicts[0], {
     targetBundle: ATLAS_BUNDLES.continuity,
-    existingBundle: '@miorin/dsh-vcs-panel',
+    existingBundle: '@miorin/dsh-repo-atelier',
     rowId: 'dsh-vcs-panel',
   })
 
