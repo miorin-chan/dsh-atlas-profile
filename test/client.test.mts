@@ -620,6 +620,8 @@ test('shows partial count, scopes customize link to fine-tune rows, and displays
   assert.equal(resonanceSwitch.props['aria-checked'], false)
 
   // Turning on sidebyNote while standalone @miorin/dsh-repo-atelier is active immediately surfaces conflict banner without installing
+  const vcsSwitch = renderer.root.find(node => node.props?.role === 'switch' && node.props?.['aria-label'] === '版本工作台（Git / jj）')
+  assert.equal(vcsSwitch.props['aria-checked'], true)
   const sidebySwitch = renderer.root.find(node => node.props?.role === 'switch' && node.props?.['aria-label'] === '工作区边记部')
   await act(async () => {
     sidebySwitch.props.onClick()
