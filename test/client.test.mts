@@ -19,6 +19,9 @@ assert.equal(registration!.id, '@miorin/dsh-atlas-profile')
 // Exercise the owner callbacks here. The Web regression drives the actual controls, including focus and touch.
 const primitives = {
   Button: 'button', StateDot: 'span', Switch: 'switch-stub', Checkbox: 'checkbox-stub', SegmentedControl: 'segments-stub',
+  Modal: ({ children, footer }: { children: React.ReactNode; footer: React.ReactNode }) =>
+    React.createElement('dialog', {}, children, footer),
+  IconCheckCircleOutlineRegular: 'svg', IconRefreshOutlineRegular: 'svg',
   IconCheckOutlineRegular: 'svg', IconChevronDownOutlineRegular: 'svg', IconChevronUpOutlineRegular: 'svg',
   IconChecklistOutlineRegular: 'svg', IconFilesDiffOutlineRegular: 'svg', IconLayersOutlineRegular: 'svg',
   IconListPenOutlineRegular: 'svg', IconNewChatOutlineRegular: 'svg', IconPersonalizationOutlineRegular: 'svg',
@@ -187,7 +190,7 @@ function harness(options: Options = {}) {
     await act(async () => {
       if (key === 'right') target.props.onChange(value)
       else if (key === 'scene' || key === 'toggle') target.props.onChange(!target.props.checked)
-      else await target.props.onClick()
+      else await target.props.onClick({ detail: 1 })
     })
   }
   async function unmount() { await act(async () => renderer?.unmount()) }
@@ -223,6 +226,7 @@ test('registers only the settings page, icon, required services and eight comple
   }
   await h.mount()
   assert.equal(h.nodes('preview').length, 2)
+  assert.equal(h.one('profile-escape').parent?.findByType('h2').children[0], '模块化改良计划')
   assert.equal(h.nodes('scene').length, 0)
   assert.deepEqual(h.one('right').props.options.map((item: {value: string}) => item.value), ['split', 'left-sidebar', 'fullscreen'])
   await act(async () => h.en())
@@ -291,12 +295,48 @@ test('native scene checkboxes show partial choices and switches only change the 
   await h.dispose()
 })
 
+test('the compact toolbar keeps detail disclosure and per-setting reverts separate from applying', async () => {
+  const h = harness()
+  await h.mount()
+  await h.click('scenes')
+  await h.click('scene', 'focus')
+  await h.click('scene', 'files')
+  const list = () => h.one('changes').findByType('ul')
+  assert.equal(h.one('details').props['aria-expanded'], false)
+  assert.equal(h.one('details').props['aria-controls'], list().props.id)
+  assert.equal(list().props.hidden, true)
+  assert.equal(h.one('apply').children[0], '应用 6 项')
+  assert.equal(h.one('apply').props.variant, 'primary')
+  assert.equal(h.one('cancel').props.variant, 'outline')
+  await h.click('details')
+  assert.equal(list().props.hidden, false)
+  assert.equal(h.one('reset', 'right').props['aria-label'], '还原此项 · 右栏布局')
+  await h.click('reset', 'right')
+  assert.equal(h.one('right').props.value, 'split')
+  assert.equal(h.one('details').props['aria-expanded'], true)
+  assert.equal(h.one('apply').children[0], '应用 5 项')
+  await h.click('details')
+  assert.deepEqual(h.changes(), ['collapsed', 'counts', 'history', 'quick', 'tree'])
+  assert.deepEqual(h.actions, [])
+  await h.click('apply')
+  assert.match(h.text(), /已应用 5 项更改/)
+  assert.equal(h.actions.length, 5)
+  await h.click('undo')
+  assert.equal(h.one('details').props['aria-expanded'], true)
+  await h.click('cancel')
+  assert.equal(h.nodes('changes').length, 0)
+  assert.equal(h.nodes('undo').length, 1)
+  assert.equal(h.actions.length, 5)
+  await h.dispose()
+})
+
 test('removing a required owner drops the pending device edit without changing unrelated choices', async () => {
   const h = harness()
   await h.mount()
   await h.click('question', 'list')
   await h.click('option', 'favorites')
   assert.deepEqual(h.changes(), ['filter', 'hide', 'watched'])
+  await h.click('details')
   assert.match(h.text(), /列表控制（用于隐藏普通列表）/)
   await h.click('reset', 'filter')
   assert.deepEqual(h.changes(), ['watched'])
@@ -355,10 +395,10 @@ test('dismissing a result survives reopening, keeps restore available and allows
   await h.click('right', 'fullscreen')
   assert.equal(h.nodes('dismiss').length, 0)
   await h.click('apply')
-  assert.match(h.text(), /已应用更改/)
+  assert.match(h.text(), /已应用 1 项更改/)
   assert.equal(h.one('dismiss').props['aria-label'], '关闭提示')
   await h.click('dismiss')
-  assert.doesNotMatch(h.text(), /已应用更改/)
+  assert.doesNotMatch(h.text(), /已应用 1 项更改/)
   await h.unmount()
   await h.mount()
   assert.equal(h.nodes('dismiss').length, 0)
@@ -368,8 +408,9 @@ test('dismissing a result survives reopening, keeps restore available and allows
   assert.deepEqual(h.changes(), ['right'])
   await h.click('apply')
   assert.deepEqual(h.actions, ['mode=fullscreen', 'mode=left-sidebar'])
-  assert.match(h.text(), /已应用更改/)
+  assert.match(h.text(), /已应用 1 项更改/)
   await act(async () => h.en())
+  assert.match(h.text(), /Changes applied \(1\)/)
   assert.equal(h.one('dismiss').props.title, 'Dismiss message')
   await h.dispose()
 })
@@ -385,7 +426,7 @@ test('acknowledging a blocker keeps the draft blocked and only dismisses this se
   assert.equal(h.nodes('dismiss').length, 0)
   assert.equal(h.one('apply').props.disabled, true)
   assert.match(h.one('apply').props.title, /只读/)
-  assert.match(h.one('changes').findByType('summary').props['aria-description'], /只读/)
+  assert.match(h.one('details').props['aria-description'], /只读/)
   assert.deepEqual(h.changes(), ['right'])
   await h.click('right', 'left-sidebar')
   assert.equal(h.nodes('dismiss').length, 1)
@@ -402,10 +443,16 @@ test('only confirms the missing bundles and does not apply on dismissal', async 
   await h.click('scene', 'focus')
   await h.click('scene', 'files')
   assert.deepEqual(h.changes(), ['collapsed', 'counts', 'history', 'quick', 'right', 'tree'])
+  assert.equal(h.one('apply').children[0], '核对安装项')
+  assert.equal(h.one('details').children[0], '查看 6 项更改')
   await h.click('apply')
   assert.equal(h.nodes('confirm').length, 1)
+  assert.deepEqual(h.one('profile').findByType('dialog').findAllByType('code').map(node => node.children[0]),
+    [workspace, session, list, visual])
   assert.equal(h.nodes('dismiss').length, 0)
-  await h.click('cancel')
+  await h.click('install-cancel')
+  assert.equal(h.nodes('confirm').length, 0)
+  assert.equal(h.changes().length, 6)
   assert.deepEqual(h.actions, [])
   await h.click('apply')
   await h.click('confirm')
@@ -413,6 +460,27 @@ test('only confirms the missing bundles and does not apply on dismissal', async 
   assert.deepEqual([...h.enabled].sort(), [right, 'dsh-collapsed-sidebar-status', 'dsh-preview-file-navigation',
     'dsh-session-title-history', 'dsh-subtle-sidebar', 'workspace-switcher'])
   assert.equal(h.nodes('changes').length, 0)
+  await h.dispose()
+})
+
+test('changing the plan or losing permission invalidates the open installation prompt', async () => {
+  const deny: string[] = []
+  const h = harness({ selected: [], deny })
+  await h.mount()
+  await h.click('right', 'fullscreen')
+  await h.click('apply')
+  assert.equal(h.nodes('confirm').length, 1)
+  await h.click('right', 'left-sidebar')
+  await h.click('right', 'fullscreen')
+  assert.equal(h.nodes('confirm').length, 0)
+  await h.click('apply')
+  deny.push('pluginManager/installBundle')
+  await act(async () => h.en())
+  assert.equal(h.nodes('confirm').length, 0)
+  await h.click('dismiss')
+  assert.equal(h.one('apply').props.disabled, true)
+  assert.deepEqual(h.changes(), ['right'])
+  assert.deepEqual(h.actions, [])
   await h.dispose()
 })
 

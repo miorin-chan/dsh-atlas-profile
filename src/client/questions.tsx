@@ -21,7 +21,7 @@ const groupIcons = {
   appearance: IconPersonalizationOutlineRegular, extras: IconLayersOutlineRegular,
 }
 
-export function Chevron() {
+function Chevron() {
   return <IconChevronDownOutlineRegular className="ap-chevron" size={14} />
 }
 

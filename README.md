@@ -18,26 +18,47 @@ Choose one installation method. Both provide the same settings section.
 2. Add **Read several files in a row**. Expand the left sidebar when you need a file.
    On wide screens, the preview covers the conversation and leaves the file list in reach.
 3. Compare the layout at startup with the layout when the right panel opens.
-   Adjust the sections for watched sessions, workspace files or background jobs,
-   then review the list and select **Apply changes**.
+   Adjust the sections for watched sessions, workspace files or background jobs.
 
-Discarding a draft leaves your settings unchanged.
 **Hide the regular session list** and **Open quick search from counts** apply only on this device.
 
-Atlas changes only the selected features in active bundles.
-It asks separately before installing new bundles from npm.
-When Atlas enables or re-enables a bundle, its default features may load briefly
-before Atlas turns off the ones you didn’t select.
+## Review and apply changes
 
-Select **×** to dismiss the current message without changing your settings or draft.
-After a successful update, **Restore previous settings** remains available at the bottom
-of the page even after you dismiss the message.
-Select it to load the previous values into a draft.
+The action bar appears only when you have a draft or a message.
+It sits flush with the bottom of the settings pane.
+Buttons can wrap to another line on touchscreens or when labels are long.
+
+The list of changes starts collapsed. Select **Show changes** on the left to expand it above the bar.
+The single-column list pairs each setting’s current value with its proposed value.
+Use the curved arrow in a row to revert just that change or **Hide changes** to collapse the list.
+
+The **Apply changes** button on the right shows how many settings will change.
+Select it to save your changes or select **Cancel** to discard your draft and leave your settings unchanged.
+
+If your changes require new bundles, the count moves to **Show changes**.
+Select **Review installation** on the right. The DSH confirmation dialog lists the npm package names
+and explains that restoring settings keeps the bundles installed.
+Select **Install and apply** to proceed.
+Canceling the dialog keeps your draft.
+
+Atlas changes only the selected features in active bundles.
+Before enabling or re-enabling a bundle, Atlas warns that default features may load briefly.
+Atlas then turns off the ones you didn’t select.
+
+After a successful update, Atlas shows how many changes it applied.
+Select **×** to dismiss a message without changing your settings or draft.
+Dismissed messages stay hidden when you reopen Settings.
+
+## Restore settings or manage modules
+
+**Restore previous settings** remains available at the bottom of the page after you dismiss the message.
+Select it to load the previous values into a draft and expand the list for review.
 Apply that draft to restore the settings. Installed bundles stay in place.
 Refreshing the page or disabling this plugin clears the saved values for that last change.
 
-Select **Manage all modules** at the bottom to manage individual features, upload brand images or remove bundles.
-If the module manager is missing, the link opens the plugin list.
+Select **Manage all modules** beside the page title to manage individual features,
+upload brand images or remove bundles.
+If the module manager is missing, **Open Plugins** takes you to the plugin list.
 Disabling **Profile Modular Improvement Plan** in **Plugins** removes the settings section.
 Other modules keep their existing settings and continue running.
 

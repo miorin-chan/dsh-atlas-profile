@@ -4,27 +4,31 @@ import type { BundleInfo, ClientRemote, PluginInfo } from '@deepseek-ai/dsh-api-
 import type {} from '@deepseek-ai/dsh-client-connection/client'
 import type { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import { Button, IconCloseOutlineRegular, IconRightUpOutlineRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import {
+  Button, IconCheckCircleOutlineRegular, IconCloseOutlineRegular, IconRefreshOutlineRegular,
+  IconRightUpOutlineRegular, StateDot,
+} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ConfigForm, ConfigForms, SettingsSectionIconOwnerProps } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-plugin-manager/types'
 import { useEffect, useId, useState, useSyncExternalStore } from 'react'
 import {
-  AGGRESSIVE_SIDEBAR_ENTRY_ID, ATLAS_BUNDLES, ATLAS_MANAGER_PACKAGE, ENTRY_ID, SECTION_ID, SECTION_ORDER, type AggressiveOpeningMode,
+  AGGRESSIVE_SIDEBAR_ENTRY_ID, ATLAS_MANAGER_PACKAGE, ENTRY_ID, SECTION_ID, SECTION_ORDER, type AggressiveOpeningMode,
 } from '../lib/catalog.js'
 import {
-  EMPTY, RIGHT, compose, difference, keys, matches, readSettings, restore, reviewDraft, targets,
+  EMPTY, compose, difference, keys, matches, readSettings, restore, reviewDraft, targets,
   type Draft, type Patch, type Settings,
 } from '../lib/choices.js'
 import {
   buildMutationPlan, executeMutationPlan, inspectProfileState, listAllBundles,
   type ExecutionNotice, type ExecutionProgress, type MutationPlan, type RightSidebarConfigWriter,
 } from '../lib/planner.js'
+import { PendingChanges } from './changes.js'
 import { devicePreferences, saveDevice, watchDevice } from './device.js'
 import { LABELS } from './labels.js'
 import type { ProfileLabelKey, Translate } from './messages.js'
-import { Chevron, Questions } from './questions.js'
+import { Questions } from './questions.js'
 import { CSS } from './styles.js'
 
 const NS = ENTRY_ID
@@ -48,7 +52,7 @@ type SectionProps = PropsRuntime<typeof SECTION_SLOT> & PropsLocale<typeof NS>
 type SidebarForm = ConfigForm<{ mode?: AggressiveOpeningMode }>
 type Inventory = { kind: 'loading' | 'failed' }
   | { kind: 'ready'; bundles: readonly BundleInfo[]; plugins: readonly PluginInfo[] }
-type Notice = ExecutionNotice | { kind: 'local' | 'changed' | 'applied' }
+type Notice = ExecutionNotice | { kind: 'local' | 'changed' } | { kind: 'applied'; count: number }
 type Previous = { patch: Patch; sidebar?: { value: AggressiveOpeningMode; inherited: boolean } }
 interface State {
   inventory: Inventory
@@ -97,7 +101,7 @@ async function waitForForm(form: SidebarForm) {
 }
 function message(t: Translate, notice: Notice): string {
   switch (notice.kind) {
-    case 'applied': return t('applied')
+    case 'applied': return t('applied', { count: notice.count })
     case 'changed': return t('noticeChanged')
     case 'local': return t('noticeLocal')
     case 'restart': return t('noticeRestart')
@@ -111,10 +115,6 @@ function message(t: Translate, notice: Notice): string {
     case 'configReadOnly': return t('noticeConfigReadOnly')
     case 'configFailed': return t('noticeConfigFailed')
   }
-}
-
-function valueLabel(t: Translate, value: Settings[keyof Settings]) {
-  return typeof value === 'boolean' ? t(value ? 'after' : 'before') : t(RIGHT[value])
 }
 
 export function apply(ctx: ClientContext): void {
@@ -208,7 +208,7 @@ export function apply(ctx: ClientContext): void {
     const remaining = after ? difference(after, changes) : changes
     const completed = after ? difference(after, previous.patch) : previous.patch
     if (keys(remaining).length && !notice) notice = { kind: 'overridden' }
-    update({ inventory, activity: undefined, notice: notice ?? { kind: 'applied' }, restoring: false,
+    update({ inventory, activity: undefined, notice: notice ?? { kind: 'applied', count: keys(changes).length }, restoring: false,
       draft: { scenes: [], edits: remaining },
       previous: keys(completed).length ? { patch: completed, sidebar: previous.sidebar } : state.previous })
   }
@@ -221,9 +221,8 @@ export function apply(ctx: ClientContext): void {
     const canTogglePlugin = useRemoteAccess('pluginManager/setPluginEnabled')
     const canInstall = useRemoteAccess('pluginManager/installBundle')
     const headingId = useId()
-    const [confirmed, setConfirmed] = useState<string>()
     const narrow = useNarrow()
-    const { inventory, draft, activity, notice, dismissedIssue, previous } = useSyncExternalStore(subscribe, () => state)
+    const { inventory, draft, activity, notice, dismissedIssue, previous, restoring } = useSyncExternalStore(subscribe, () => state)
     const sidebar = useSyncExternalStore(subscribeSidebar, () => form.getSnapshot())
     useSyncExternalStore(subscribeLocale, currentLocale)
     useEffect(() => {
@@ -253,7 +252,6 @@ export function apply(ctx: ClientContext): void {
     const plan = buildMutationPlan(rows, mode, inventory.bundles, inventory.plugins)
     const busy = activity !== undefined
     const install = plan.installBundles.length > 0
-    const activating = plan.bundleEnable.filter(name => Object.values(ATLAS_BUNDLES).some(pkg => name === pkg))
     const canEdit = canTogglePlugin && (!plan.bundleEnable.length || canToggleBundle) && (!install || canInstall)
     const conflict = plan.conflicts[0]
     const issue: Notice | undefined = conflict ? { kind: 'conflict', bundle: conflict.existingBundle, row: conflict.rowId }
@@ -268,83 +266,57 @@ export function apply(ctx: ClientContext): void {
     } : undefined
     const change = (next: Draft, restoring = state.restoring && next.edits.right === previous?.patch.right) => {
       if (state.activity) return
-      setConfirmed(undefined)
       const reviewed = restoring ? next : reviewDraft(base, next)
       const empty = matches(base, compose(base, reviewed))
       update({ draft: empty ? EMPTY : reviewed, notice: undefined, dismissedIssue: undefined, restoring: !empty && restoring })
     }
     const signature = JSON.stringify([changes, plan.installBundles, plan.bundleEnable])
-    const confirm = install && signature === confirmed
     // Blockers are derived from the current plan. Dismissing one must never authorize Apply.
     const issueKey = issue && JSON.stringify([issue, signature])
     const feedback = busy || (issueKey && issueKey === dismissedIssue) ? undefined : issue ?? notice
-    const blockedReason = issue && message(t, issue)
+    const blockedReason = issue ? message(t, issue) : changes.right ? layoutStatus : undefined
     const undo = previous && difference(base, previous.patch)
     const restoreButton = !busy && !changed.length && undo && keys(undo).length > 0 &&
-      <Button variant="outline" size="sm" data-atlas-undo=""
-        onClick={() => change({ scenes: [], edits: undo }, true)}>{t('undo')}</Button>
+      <Button variant="ghost" data-atlas-undo="" onClick={() => change({ scenes: [], edits: undo }, true)}>
+        <IconRefreshOutlineRegular size={16} />{t('undo')}
+      </Button>
     return <section data-atlas-profile="" data-ready="" aria-labelledby={headingId} aria-busy={busy}>
-      {heading}
+      <div className="ap-row ap-title">
+        {heading}
+        {open && <Button variant="ghost" size="sm" className="ap-manage" disabled={busy} data-atlas-profile-escape=""
+          onClick={() => open(snapshot.managerInstalled ? ATLAS_MANAGER_PACKAGE : undefined)}>
+          {t(snapshot.managerInstalled ? 'manage' : 'pluginList')}<IconRightUpOutlineRegular size={14} />
+        </Button>}
+      </div>
       <fieldset disabled={busy || !canTogglePlugin} aria-label={t('title')}>
         <Questions t={t} snapshot={snapshot} settings={settings} mac={mac} narrow={narrow} draft={draft}
           installed={new Set(inventory.bundles.filter(pkg => pkg.installed).map(pkg => pkg.name))}
           layoutStatus={layoutStatus} change={change} openBundle={open} />
       </fieldset>
-      {(open || (!feedback && restoreButton)) && <div className="ap-row ap-footer">
-        {open && <Button variant="outline" size="sm" className="ap-manage" disabled={busy} data-atlas-profile-escape=""
-          onClick={() => open(snapshot.managerInstalled ? ATLAS_MANAGER_PACKAGE : undefined)}>
-          {t(snapshot.managerInstalled ? 'manage' : 'pluginList')}<IconRightUpOutlineRegular size={14} />
-        </Button>}
-        {!feedback && restoreButton}
-      </div>}
-      {(busy || feedback || changed.length > 0) && <div className="ap-bar ap-row">
+      {!feedback && restoreButton && <div className="ap-footer">{restoreButton}</div>}
+      {(busy || feedback || changed.length > 0) && <div className="ap-bar">
         {busy ? <p className="ap-message" role="status"><StateDot state="ongoing" />
           {t(activity === 'configuring' ? 'progressConfiguring' : activity === 'installing' ? 'progressInstalling' : 'progressApplying')}</p> : <>
-          {feedback && <div className="ap-feedback">
-            <div className="ap-row">
-              <div role={feedback.kind === 'applied' ? 'status' : 'alert'} className={`ap-message${feedback.kind === 'applied' ? '' : ' ap-error'}`}>
-                <StateDot state={feedback.kind === 'applied' ? 'done' : 'error'} appearance="step" size={16} />
-                <span>{message(t, feedback)}</span>
-              </div>
+          {feedback && <div className="ap-row ap-feedback">
+            <div role={feedback.kind === 'applied' ? 'status' : 'alert'} className={`ap-message${feedback.kind === 'applied' ? '' : ' ap-error'}`}>
+              {feedback.kind === 'applied' ? <IconCheckCircleOutlineRegular className="ap-success" size={18} />
+                : <StateDot state="error" appearance="step" size={16} />}
+              <span>{message(t, feedback)}</span>
+            </div>
+            <div className="ap-actions">
               {open && (feedback.kind === 'conflict' || feedback.kind === 'bundleMissing') &&
                 <Button variant="outline" size="sm" onClick={() => open()}>{t('openPluginsToFix')}</Button>}
               {restoreButton}
-            </div>
-            <Button variant="ghost" size="sm" className="ap-icon" data-atlas-dismiss=""
-              aria-label={t('dismiss')} title={t('dismiss')} onClick={() => update({ notice: undefined, dismissedIssue: issueKey })}>
-              <IconCloseOutlineRegular size={16} />
-            </Button>
-          </div>}
-          {changed.length > 0 && <div data-atlas-changes="">
-            {confirm ? <div role="group" aria-label={t('installConfirmTitle')}>
-              <h3>{t('installConfirmTitle')}</h3><p>{t('installConfirmDesc')}</p>
-              <ul>{plan.installBundles.map(pkg => <li key={pkg}>{pkg}</li>)}</ul>
-              <p>{t('activate')}</p>
-            </div> : <details open={changed.length <= (narrow ? 2 : 6)}>
-              <summary aria-live="polite" aria-description={feedback ? undefined : blockedReason}>
-                {t('changes', { count: changed.length })}<Chevron />
-              </summary>
-              <ul className="ap-changes">{changed.map(key => <li key={key} data-atlas-change={key}>
-                <span>{t(key === 'right' ? 'layout' : key === 'filter' && settings.hide ? 'listControl' : key)}</span>
-                <span>{key === 'right' && layoutStatus ? layoutStatus : valueLabel(t, base[key])} → <strong>{valueLabel(t, settings[key])}</strong></span>
-                <Button size="sm" data-atlas-reset={key} className="ap-icon" aria-label={`${t('reset')} · ${t(key)}`} title={t('reset')}
-                  onClick={() => change({ ...draft, edits: { ...draft.edits, [key]: base[key] } })}><IconCloseOutlineRegular size={14} /></Button>
-              </li>)}</ul>
-            </details>}
-            {!confirm && activating.length > 0 && <p className="ap-scope">{t('activate')} {activating.join(', ')}</p>}
-            <div className="ap-row ap-actions">
-              <Button variant="outline" size="sm" data-atlas-cancel="" title={confirm ? t('cancel') : t('discard')}
-                onClick={() => confirm ? setConfirmed(undefined) : change(EMPTY)}>{t('cancel')}</Button>
-              <Button variant="primary" size="sm" data-atlas-apply="" data-atlas-confirm={confirm ? '' : undefined}
-                title={blockedReason}
-                disabled={Boolean(issue || (layoutStatus && changes.right))} onClick={() => {
-                  if (issue || (layoutStatus && changes.right)) return
-                  if (install && !confirm) return setConfirmed(signature)
-                  setConfirmed(undefined)
-                  void run(plan, changes, base)
-                }}>{confirm ? t('installConfirmButton') : install ? t('installConfirmTitle') : t('applyCount', { count: changed.length })}</Button>
+              <Button variant="ghost" className="ap-icon" data-atlas-dismiss=""
+                aria-label={t('dismiss')} title={t('dismiss')} onClick={() => update({ notice: undefined, dismissedIssue: issueKey })}>
+                <IconCloseOutlineRegular size={16} />
+              </Button>
             </div>
           </div>}
+          {changed.length > 0 && <PendingChanges t={t} base={base} settings={settings} changed={changed} plan={plan}
+            signature={signature} blockedReason={blockedReason} layoutStatus={layoutStatus} restoring={restoring}
+            onCancel={() => change(EMPTY)} onReset={key => change({ ...draft, edits: { ...draft.edits, [key]: base[key] } })}
+            onApply={() => { if (!blockedReason) void run(plan, changes, base) }} />}
         </>}
       </div>}
     </section>
