@@ -30,15 +30,23 @@ export const CSS = `
 [data-atlas-profile] .ap-heading { margin-bottom: 10px; }
 [data-atlas-profile] .ap-more { margin-top: 28px; }
 [data-atlas-profile] .ap-section {
+  --ap-card-radius: var(--dsw-radius-xl, 16px);
+  --ap-highlight-inset: 4px;
   padding-inline: var(--ap-inset);
   border: .5px solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2));
-  border-radius: var(--dsw-radius-xl, 16px);
+  border-radius: var(--ap-card-radius);
   background: var(--dsw-alias-settings-card-fill, transparent);
 }
 [data-atlas-profile] .ap-item + .ap-item { border-top: var(--ap-divider); }
+/* Keep the whole row clickable. Only the highlight and focus ring sit inside the card. */
 [data-atlas-profile] :is(.ap-disclosure,.ap-group > summary,.ap-editor summary) {
-  box-sizing: border-box; width: calc(100% + 24px); margin-inline: -12px; padding: 15px 12px;
+  box-sizing: border-box; width: calc(100% + 2 * var(--ap-inset)); margin-inline: calc(-1 * var(--ap-inset));
+  border: var(--ap-highlight-inset) solid transparent; border-radius: var(--ap-card-radius);
+  padding: calc(15px - var(--ap-highlight-inset)) calc(var(--ap-inset) - var(--ap-highlight-inset));
   gap: 10px; height: auto; text-align: start; font-weight: 400; justify-content: flex-start;
+}
+[data-atlas-profile] .ap-section :is(button.ap-disclosure,summary) {
+  background-clip: padding-box; outline-offset: calc(-1 * var(--ap-highlight-inset));
 }
 [data-atlas-profile] summary {
   list-style: none; cursor: pointer; border-radius: var(--dsw-radius-sm, 8px);
@@ -68,7 +76,7 @@ export const CSS = `
 }
 [data-atlas-profile] .ap-editor { padding-bottom: 10px; }
 [data-atlas-profile] .ap-editor > p { margin: 12px 0 4px; }
-[data-atlas-profile] .ap-editor summary { padding-block: 11px; font-size: 13px; color: var(--ap-secondary); }
+[data-atlas-profile] .ap-editor summary { padding-block: calc(11px - var(--ap-highlight-inset)); font-size: 13px; color: var(--ap-secondary); }
 [data-atlas-profile] .ap-options { display: grid; gap: 6px; }
 [data-atlas-profile] .ap-choice {
   width: 100%; height: auto; padding: 11px 14px; gap: 12px;
@@ -99,7 +107,7 @@ export const CSS = `
 [data-atlas-profile] .ap-group .ap-choice { margin-bottom: 4px; }
 [data-atlas-profile] .ap-links { justify-content: flex-start; }
 [data-atlas-profile] :is(.ap-links,[data-atlas-jump]) { margin-block: 6px; }
-[data-atlas-profile] .ap-manage { margin-top: 16px; }
+[data-atlas-profile] .ap-footer { margin-top: 16px; }
 [data-atlas-profile] .ap-bar {
   position: sticky; bottom: 0; z-index: 2; margin-top: 16px; padding: 12px var(--ap-inset);
   border-top: var(--ap-divider); background: var(--dsw-alias-bg-layer-1); max-height: 45dvh; overflow: auto;
@@ -116,14 +124,17 @@ export const CSS = `
 [data-atlas-profile] .ap-changes li span:nth-child(2) { margin-inline-start: auto; text-align: end; color: var(--ap-secondary); flex: none; max-width: 52%; }
 [data-atlas-profile] .ap-changes strong { color: var(--ap-accent); font-weight: 500; }
 [data-atlas-profile] .ap-actions { justify-content: flex-end; margin-inline-start: auto; }
+[data-atlas-profile] .ap-feedback { display: flex; align-items: center; gap: 8px; width: 100%; }
+[data-atlas-profile] .ap-feedback > .ap-row { flex: 1; min-width: 0; }
+[data-atlas-profile] [data-atlas-undo] { margin-inline-start: auto; height: auto; min-height: 28px; padding-block: 4px; }
 [data-atlas-profile] .ap-message { font-size: 13px; line-height: 20px; }
 [data-atlas-profile] .ap-message > :first-child { flex: none; }
 [data-atlas-profile] .ap-error { color: var(--dsw-alias-state-error-primary); }
 [data-atlas-profile] .ap-warning { padding-block: 8px; color: var(--dsw-alias-state-warn-primary); }
 @media (hover: hover) {
-  [data-atlas-profile] :is(summary,.ap-scene:has(input:enabled:not(:checked,:indeterminate))):hover { background: var(--dsw-alias-interactive-bg-hover); }
+  [data-atlas-profile] :is(summary,.ap-scene:has(input:enabled:not(:checked,:indeterminate))):hover { background-color: var(--dsw-alias-interactive-bg-hover); }
 }
-[data-atlas-profile] summary:active { background: var(--dsw-alias-interactive-bg-active); }
+[data-atlas-profile] summary:active { background-color: var(--dsw-alias-interactive-bg-active); }
 @container atlas-profile (min-width: 520px) {
   [data-atlas-profile] .ap-scene-list { grid-template-columns: 1fr 1fr; gap: 10px 14px; margin: 10px 0 0; }
   [data-atlas-profile] .ap-scene { padding: 12px 14px; background: var(--dsw-alias-bg-module-platform); }

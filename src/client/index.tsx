@@ -54,6 +54,7 @@ interface State {
   inventory: Inventory
   activity?: ExecutionProgress
   notice?: Notice
+  dismissedIssue?: string
   previous?: Previous
   draft: Draft
   restoring?: boolean
@@ -167,7 +168,7 @@ export function apply(ctx: ClientContext): void {
     ++sequence
     const previous: Previous = { patch: restore(base, changes) }
     const restoring = state.restoring && state.previous?.patch.right === changes.right ? state.previous?.sidebar : undefined
-    update({ activity: 'applying', notice: undefined })
+    update({ activity: 'applying', notice: undefined, dismissedIssue: undefined })
     const write: RightSidebarConfigWriter = async mode => {
       await waitForForm(form)
       const before = form.getSnapshot()
@@ -222,7 +223,7 @@ export function apply(ctx: ClientContext): void {
     const headingId = useId()
     const [confirmed, setConfirmed] = useState<string>()
     const narrow = useNarrow()
-    const { inventory, draft, activity, notice, previous } = useSyncExternalStore(subscribe, () => state)
+    const { inventory, draft, activity, notice, dismissedIssue, previous } = useSyncExternalStore(subscribe, () => state)
     const sidebar = useSyncExternalStore(subscribeSidebar, () => form.getSnapshot())
     useSyncExternalStore(subscribeLocale, currentLocale)
     useEffect(() => {
@@ -270,12 +271,18 @@ export function apply(ctx: ClientContext): void {
       setConfirmed(undefined)
       const reviewed = restoring ? next : reviewDraft(base, next)
       const empty = matches(base, compose(base, reviewed))
-      update({ draft: empty ? EMPTY : reviewed, notice: undefined, restoring: !empty && restoring })
+      update({ draft: empty ? EMPTY : reviewed, notice: undefined, dismissedIssue: undefined, restoring: !empty && restoring })
     }
     const signature = JSON.stringify([changes, plan.installBundles, plan.bundleEnable])
     const confirm = install && signature === confirmed
-    const feedback = busy ? undefined : issue ?? notice
+    // Blockers are derived from the current plan. Dismissing one must never authorize Apply.
+    const issueKey = issue && JSON.stringify([issue, signature])
+    const feedback = busy || (issueKey && issueKey === dismissedIssue) ? undefined : issue ?? notice
+    const blockedReason = issue && message(t, issue)
     const undo = previous && difference(base, previous.patch)
+    const restoreButton = !busy && !changed.length && undo && keys(undo).length > 0 &&
+      <Button variant="outline" size="sm" data-atlas-undo=""
+        onClick={() => change({ scenes: [], edits: undo }, true)}>{t('undo')}</Button>
     return <section data-atlas-profile="" data-ready="" aria-labelledby={headingId} aria-busy={busy}>
       {heading}
       <fieldset disabled={busy || !canTogglePlugin} aria-label={t('title')}>
@@ -283,26 +290,40 @@ export function apply(ctx: ClientContext): void {
           installed={new Set(inventory.bundles.filter(pkg => pkg.installed).map(pkg => pkg.name))}
           layoutStatus={layoutStatus} change={change} openBundle={open} />
       </fieldset>
-      {open && <Button variant="outline" size="sm" className="ap-manage" disabled={busy} data-atlas-profile-escape=""
-        onClick={() => open(snapshot.managerInstalled ? ATLAS_MANAGER_PACKAGE : undefined)}>
-        {t(snapshot.managerInstalled ? 'manage' : 'pluginList')}<IconRightUpOutlineRegular size={14} />
-      </Button>}
-      {(busy || feedback || changed.length > 0 || (undo && keys(undo).length > 0)) && <div className="ap-bar ap-row">
+      {(open || (!feedback && restoreButton)) && <div className="ap-row ap-footer">
+        {open && <Button variant="outline" size="sm" className="ap-manage" disabled={busy} data-atlas-profile-escape=""
+          onClick={() => open(snapshot.managerInstalled ? ATLAS_MANAGER_PACKAGE : undefined)}>
+          {t(snapshot.managerInstalled ? 'manage' : 'pluginList')}<IconRightUpOutlineRegular size={14} />
+        </Button>}
+        {!feedback && restoreButton}
+      </div>}
+      {(busy || feedback || changed.length > 0) && <div className="ap-bar ap-row">
         {busy ? <p className="ap-message" role="status"><StateDot state="ongoing" />
           {t(activity === 'configuring' ? 'progressConfiguring' : activity === 'installing' ? 'progressInstalling' : 'progressApplying')}</p> : <>
-          {feedback && <div role={feedback.kind === 'applied' ? 'status' : 'alert'} className={`ap-message${feedback.kind === 'applied' ? '' : ' ap-error'}`}>
-            <StateDot state={feedback.kind === 'applied' ? 'done' : 'error'} appearance="step" size={16} />
-            <span>{message(t, feedback)}</span>
-            {open && (feedback.kind === 'conflict' || feedback.kind === 'bundleMissing') &&
-              <Button variant="outline" size="sm" onClick={() => open()}>{t('openPluginsToFix')}</Button>}
+          {feedback && <div className="ap-feedback">
+            <div className="ap-row">
+              <div role={feedback.kind === 'applied' ? 'status' : 'alert'} className={`ap-message${feedback.kind === 'applied' ? '' : ' ap-error'}`}>
+                <StateDot state={feedback.kind === 'applied' ? 'done' : 'error'} appearance="step" size={16} />
+                <span>{message(t, feedback)}</span>
+              </div>
+              {open && (feedback.kind === 'conflict' || feedback.kind === 'bundleMissing') &&
+                <Button variant="outline" size="sm" onClick={() => open()}>{t('openPluginsToFix')}</Button>}
+              {restoreButton}
+            </div>
+            <Button variant="ghost" size="sm" className="ap-icon" data-atlas-dismiss=""
+              aria-label={t('dismiss')} title={t('dismiss')} onClick={() => update({ notice: undefined, dismissedIssue: issueKey })}>
+              <IconCloseOutlineRegular size={16} />
+            </Button>
           </div>}
-          {changed.length > 0 ? <div data-atlas-changes="">
+          {changed.length > 0 && <div data-atlas-changes="">
             {confirm ? <div role="group" aria-label={t('installConfirmTitle')}>
               <h3>{t('installConfirmTitle')}</h3><p>{t('installConfirmDesc')}</p>
               <ul>{plan.installBundles.map(pkg => <li key={pkg}>{pkg}</li>)}</ul>
               <p>{t('activate')}</p>
             </div> : <details open={changed.length <= (narrow ? 2 : 6)}>
-              <summary aria-live="polite">{t('changes', { count: changed.length })}<Chevron /></summary>
+              <summary aria-live="polite" aria-description={feedback ? undefined : blockedReason}>
+                {t('changes', { count: changed.length })}<Chevron />
+              </summary>
               <ul className="ap-changes">{changed.map(key => <li key={key} data-atlas-change={key}>
                 <span>{t(key === 'right' ? 'layout' : key === 'filter' && settings.hide ? 'listControl' : key)}</span>
                 <span>{key === 'right' && layoutStatus ? layoutStatus : valueLabel(t, base[key])} → <strong>{valueLabel(t, settings[key])}</strong></span>
@@ -315,6 +336,7 @@ export function apply(ctx: ClientContext): void {
               <Button variant="outline" size="sm" data-atlas-cancel="" title={confirm ? t('cancel') : t('discard')}
                 onClick={() => confirm ? setConfirmed(undefined) : change(EMPTY)}>{t('cancel')}</Button>
               <Button variant="primary" size="sm" data-atlas-apply="" data-atlas-confirm={confirm ? '' : undefined}
+                title={blockedReason}
                 disabled={Boolean(issue || (layoutStatus && changes.right))} onClick={() => {
                   if (issue || (layoutStatus && changes.right)) return
                   if (install && !confirm) return setConfirmed(signature)
@@ -322,8 +344,7 @@ export function apply(ctx: ClientContext): void {
                   void run(plan, changes, base)
                 }}>{confirm ? t('installConfirmButton') : install ? t('installConfirmTitle') : t('applyCount', { count: changed.length })}</Button>
             </div>
-          </div> : undo && keys(undo).length > 0 && <Button variant="outline" size="sm" data-atlas-undo=""
-            onClick={() => change({ scenes: [], edits: undo }, true)}>{t('undo')}</Button>}
+          </div>}
         </>}
       </div>}
     </section>

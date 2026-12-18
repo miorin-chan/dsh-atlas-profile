@@ -46,7 +46,7 @@ export const fr: Messages = {
   noticeInstallFailed: 'Installation incomplète. {detail}', noticeApplyFailed: 'Certaines modifications n’ont pas pris effet. {detail}',
   noticeConfigReadOnly: 'Le mode d’ouverture du volet droit est en lecture seule.', noticeConfigFailed: 'Impossible d’enregistrer le mode d’ouverture du volet droit.',
   noticeLocal: 'Impossible d’enregistrer les préférences sur cet appareil. Vérifiez les autorisations de stockage du navigateur.', noticeChanged: 'Les réglages ont changé. Vérifiez-les et appliquez à nouveau les modifications.',
-  openPluginsToFix: 'Résoudre dans « Plugins »',
+  openPluginsToFix: 'Résoudre dans « Plugins »', dismiss: 'Fermer le message',
   reveal: 'Afficher la liste habituelle', layout: 'Volet droit', applyCount: 'Appliquer ({count})',
   fileView: 'Aperçu du fichier après réouverture du volet', listControl: 'Commandes pour masquer la liste habituelle',
   activate: 'Les fonctions par défaut de ces paquets peuvent se charger brièvement. Seules les fonctions choisies resteront actives.',

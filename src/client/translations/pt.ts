@@ -48,7 +48,7 @@ export const pt: Messages = {
   noticeInstallFailed: 'A instalação não foi concluída. {detail}', noticeApplyFailed: 'Algumas alterações não entraram em vigor. {detail}',
   noticeConfigReadOnly: 'O modo de abertura do painel direito é somente leitura.', noticeConfigFailed: 'Não foi possível salvar o modo de abertura do painel direito.',
   noticeLocal: 'Não foi possível salvar as preferências neste dispositivo. Verifique as permissões de armazenamento do navegador.', noticeChanged: 'As configurações mudaram. Confira e aplique as alterações novamente.',
-  openPluginsToFix: 'Resolver em Plugins',
+  openPluginsToFix: 'Resolver em Plugins', dismiss: 'Fechar aviso',
   reveal: 'Exibir lista habitual', layout: 'Painel direito', applyCount: 'Aplicar ({count})',
   fileView: 'Prévia do arquivo após reabrir a barra', listControl: 'Controles para ocultar a lista habitual',
   activate: 'Os recursos padrão destes pacotes podem ser carregados brevemente. Somente os escolhidos permanecerão ativos.',

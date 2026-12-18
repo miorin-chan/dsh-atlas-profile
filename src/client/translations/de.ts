@@ -46,7 +46,7 @@ export const de: Messages = {
   noticeInstallFailed: 'Installation unvollständig. {detail}', noticeApplyFailed: 'Einige Änderungen sind nicht wirksam geworden. {detail}',
   noticeConfigReadOnly: 'Die Einstellung zum Öffnen der rechten Leiste ist schreibgeschützt.', noticeConfigFailed: 'Die Einstellung zum Öffnen der rechten Leiste konnte nicht gespeichert werden.',
   noticeLocal: 'Die Einstellungen konnten auf diesem Gerät nicht gespeichert werden. Prüfen Sie die Speicherberechtigungen des Browsers.', noticeChanged: 'Die Einstellungen haben sich geändert. Prüfen Sie sie und wenden Sie die Änderungen erneut an.',
-  openPluginsToFix: 'Unter „Plugins“ beheben',
+  openPluginsToFix: 'Unter „Plugins“ beheben', dismiss: 'Hinweis schließen',
   reveal: 'Normale Liste anzeigen', layout: 'Rechte Leiste', applyCount: 'Anwenden ({count})',
   fileView: 'Dateivorschau nach dem Ausklappen der Leiste', listControl: 'Listensteuerung zum Ausblenden der normalen Liste',
   activate: 'Standardfunktionen dieser Pakete können kurz starten. Nur ausgewählte Funktionen bleiben aktiv.',

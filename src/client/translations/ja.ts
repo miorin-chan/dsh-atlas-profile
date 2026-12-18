@@ -48,7 +48,7 @@ export const ja: Messages = {
   noticeInstallFailed: 'インストールが完了しませんでした。{detail}', noticeApplyFailed: '一部の変更が反映されませんでした。{detail}',
   noticeConfigReadOnly: '右パネルの開き方は読み取り専用です。', noticeConfigFailed: '右パネルの開き方を保存できませんでした。',
   noticeLocal: 'この端末に設定を保存できませんでした。ブラウザーのストレージ権限を確認してください。', noticeChanged: '設定が変わりました。内容を確認してもう一度適用してください。',
-  openPluginsToFix: 'プラグイン画面で解決',
+  openPluginsToFix: 'プラグイン画面で解決', dismiss: 'メッセージを閉じる',
   reveal: '通常の一覧を表示', layout: '右パネルの配置', applyCount: '{count} 件を適用',
   fileView: '左パネルを開いてファイルをプレビュー', listControl: '通常の一覧を非表示にするための一覧制御',
   activate: '次のパッケージでは既定の機能が一時的に読み込まれることがあります。その後、選んだ機能だけが有効になります。',

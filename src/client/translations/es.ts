@@ -48,7 +48,7 @@ export const es: Messages = {
   noticeInstallFailed: 'No se completó la instalación. {detail}', noticeApplyFailed: 'Algunos cambios no surtieron efecto. {detail}',
   noticeConfigReadOnly: 'El modo de apertura del panel derecho es de solo lectura.', noticeConfigFailed: 'No se pudo guardar el modo de apertura del panel derecho.',
   noticeLocal: 'No se pudieron guardar las preferencias en este dispositivo. Comprueba los permisos de almacenamiento del navegador.', noticeChanged: 'Los ajustes han cambiado. Revísalos y vuelve a aplicar los cambios.',
-  openPluginsToFix: 'Resolver en Plugins',
+  openPluginsToFix: 'Resolver en Plugins', dismiss: 'Cerrar aviso',
   reveal: 'Mostrar lista habitual', layout: 'Panel derecho', applyCount: 'Aplicar ({count})',
   fileView: 'Vista previa al volver a abrir la barra', listControl: 'Controles para ocultar la lista habitual',
   activate: 'Las funciones predeterminadas de estos paquetes pueden cargarse brevemente. Solo permanecerán activas las elegidas.',

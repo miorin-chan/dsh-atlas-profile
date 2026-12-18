@@ -29,7 +29,10 @@ It asks separately before installing new bundles from npm.
 When Atlas enables or re-enables a bundle, its default features may load briefly
 before Atlas turns off the ones you didn’t select.
 
-After a successful update, select **Restore previous settings** to load the previous values into a draft.
+Select **×** to dismiss the current message without changing your settings or draft.
+After a successful update, **Restore previous settings** remains available at the bottom
+of the page even after you dismiss the message.
+Select it to load the previous values into a draft.
 Apply that draft to restore the settings. Installed bundles stay in place.
 Refreshing the page or disabling this plugin clears the saved values for that last change.
 
