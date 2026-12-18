@@ -4,53 +4,31 @@ import type { BundleInfo, ClientRemote, PluginInfo } from '@deepseek-ai/dsh-api-
 import type {} from '@deepseek-ai/dsh-client-connection/client'
 import type { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import {
-  Button,
-  IconRightUpOutlineRegular,
-  Modal,
-  SegmentedControl,
-  StateDot,
-  Switch,
-} from '@deepseek-ai/dsh-client-ui-primitives'
 import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ConfigForm, ConfigForms, SettingsSectionIconOwnerProps } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-plugin-manager/types'
 import { useEffect, useId, useState, useSyncExternalStore } from 'react'
 import {
-  AGGRESSIVE_SIDEBAR_ENTRY_ID,
-  ATLAS_MANAGER_PACKAGE,
-  CONTROL_GROUPS,
-  ENTRY_ID,
-  PROFILE_IDS,
-  SECTION_ID,
-  SECTION_ORDER,
-  type AggressiveOpeningMode,
-  type ControlGroupId,
-  type ControlId,
-  type ProfileId,
-  type RightSidebarChoice,
+  AGGRESSIVE_SIDEBAR_ENTRY_ID, ATLAS_BUNDLES, ATLAS_MANAGER_PACKAGE, ENTRY_ID, SECTION_ID, SECTION_ORDER, type AggressiveOpeningMode,
 } from '../lib/catalog.js'
 import {
-  executeMutationPlan,
-  inspectProfileState,
-  listAllBundles,
-  planControlToggle,
-  planPresetApplication,
-  planRightSidebarChoice,
-  type ExecutionNotice,
-  type ExecutionProgress,
-  type MutationPlan,
-  type RightSidebarConfigWriter,
+  EMPTY, RIGHT, compose, difference, keys, matches, readSettings, restore, reviewDraft, targets,
+  type Draft, type Patch, type Settings,
+} from '../lib/choices.js'
+import {
+  buildMutationPlan, executeMutationPlan, inspectProfileState, listAllBundles,
+  type ExecutionNotice, type ExecutionProgress, type MutationPlan, type RightSidebarConfigWriter,
 } from '../lib/planner.js'
-import { LABELS, type ProfileLabelKey } from './labels.js'
+import { devicePreferences, saveDevice, watchDevice } from './device.js'
+import { LABELS } from './labels.js'
+import type { ProfileLabelKey, Translate } from './messages.js'
+import { Questions } from './questions.js'
 import { CSS } from './styles.js'
 
 const NS = ENTRY_ID
 const SECTION_SLOT = 'settings.section'
 const ICON_SLOT = 'settings.section.icon'
-const CONFIG_FORM_WAIT_MS = 3_000
-
 export const inject = ['locale', 'slots', 'remote', 'remote.pluginManager', 'configForms']
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -59,662 +37,303 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-interface SidebarSettings {
-  readonly mode?: AggressiveOpeningMode
-}
-
 type ClientContext = Pick<Context, 'effect' | 'on'> & Partial<Pick<Context, 'get'>> & {
   locale: LocaleRuntime
   slots: SlotRegistry
   remote: ClientRemote
   configForms: ConfigForms
 }
-
 type SectionProps = PropsRuntime<typeof SECTION_SLOT> & PropsLocale<typeof NS>
-
-type InventoryState =
-  | { readonly kind: 'loading' }
-  | { readonly kind: 'failed' }
-  | { readonly kind: 'ready'; readonly bundles: readonly BundleInfo[]; readonly plugins: readonly PluginInfo[] }
-
-interface PendingInstallConfirmation {
-  readonly plan: MutationPlan
-  readonly title: string
+type SidebarForm = ConfigForm<{ mode?: AggressiveOpeningMode }>
+type Inventory = { kind: 'loading' | 'failed' }
+  | { kind: 'ready'; bundles: readonly BundleInfo[]; plugins: readonly PluginInfo[] }
+type Notice = ExecutionNotice | { kind: 'local' | 'changed' | 'applied' }
+type Previous = { patch: Patch; sidebar?: { value: AggressiveOpeningMode; inherited: boolean } }
+interface State {
+  inventory: Inventory
+  activity?: ExecutionProgress
+  notice?: Notice
+  previous?: Previous
+  draft: Draft
+  restoring?: boolean
 }
 
-const PROFILE_TITLE_KEYS: Readonly<Record<ProfileId, ProfileLabelKey>> = {
-  native: 'profileNativeTitle',
-  balanced: 'profileBalancedTitle',
-  workbench: 'profileWorkbenchTitle',
-  immersive: 'profileImmersiveTitle',
+function detectMacOS() {
+  const platform = globalThis.document?.documentElement?.dataset?.platform
+  if (platform) return platform === 'darwin'
+  return /mac/i.test(globalThis.navigator?.platform ?? globalThis.navigator?.userAgent ?? '')
 }
-
-const PROFILE_DESC_KEYS: Readonly<Record<ProfileId, ProfileLabelKey>> = {
-  native: 'profileNativeDesc',
-  balanced: 'profileBalancedDesc',
-  workbench: 'profileWorkbenchDesc',
-  immersive: 'profileImmersiveDesc',
-}
-
-const GROUP_TITLE_KEYS: Readonly<Record<ControlGroupId, ProfileLabelKey>> = {
-  appearance: 'groupAppearance',
-  navigation: 'groupNavigation',
-  conversation: 'groupConversation',
-  continuity: 'groupContinuity',
-  modes: 'groupModes',
-  mobile: 'groupMobile',
-}
-
-const CONTROL_COPY_KEYS: Readonly<Record<ControlId, { readonly title: ProfileLabelKey; readonly desc: ProfileLabelKey }>> = {
-  claudeSkin: { title: 'ctrlClaudeSkinTitle', desc: 'ctrlClaudeSkinDesc' },
-  rightSidebar: { title: 'ctrlRightSidebarTitle', desc: 'ctrlRightSidebarDesc' },
-  hideAccountCard: { title: 'ctrlHideAccountTitle', desc: 'ctrlHideAccountDesc' },
-  sidebarBrand: { title: 'ctrlSidebarBrandTitle', desc: 'ctrlSidebarBrandDesc' },
-  peakPricing: { title: 'ctrlPeakPricingTitle', desc: 'ctrlPeakPricingDesc' },
-  subtleSidebar: { title: 'ctrlSubtleSidebarTitle', desc: 'ctrlSubtleSidebarDesc' },
-  workspaceSuite: { title: 'ctrlWorkspaceTitle', desc: 'ctrlWorkspaceDesc' },
-  listSuite: { title: 'ctrlListTitle', desc: 'ctrlListDesc' },
-  sessionTools: { title: 'ctrlSessionToolsTitle', desc: 'ctrlSessionToolsDesc' },
-  nextActions: { title: 'ctrlNextActionsTitle', desc: 'ctrlNextActionsDesc' },
-  sessionSounds: { title: 'ctrlSessionSoundsTitle', desc: 'ctrlSessionSoundsDesc' },
-  autoPin: { title: 'ctrlAutoPinTitle', desc: 'ctrlAutoPinDesc' },
-  vcsPanel: { title: 'ctrlVcsTitle', desc: 'ctrlVcsDesc' },
-  sidebyNote: { title: 'ctrlSidebyTitle', desc: 'ctrlSidebyDesc' },
-  resonanceMode: { title: 'ctrlResonanceTitle', desc: 'ctrlResonanceDesc' },
-  mobileSuite: { title: 'ctrlMobileTitle', desc: 'ctrlMobileDesc' },
-}
-
-function detectMacOS(): boolean {
-  const docPlatform = (globalThis as { document?: { documentElement?: { dataset?: { platform?: string } } } })
-    .document?.documentElement?.dataset?.platform
-  if (docPlatform === 'darwin') return true
-  if (typeof docPlatform === 'string' && docPlatform !== '') return false
-  const navPlatform = (globalThis as { navigator?: { platform?: string; userAgent?: string } }).navigator
-  return /mac/i.test(navPlatform?.platform ?? navPlatform?.userAgent ?? '')
-}
-
-function detectMobileViewport(): boolean {
-  const win = globalThis as {
-    innerWidth?: number
-    matchMedia?: (query: string) => { matches: boolean }
-  }
-  if (typeof win.innerWidth === 'number' && win.innerWidth > 0 && win.innerWidth < 768) return true
-  if (typeof win.matchMedia === 'function') {
-    try {
-      return win.matchMedia('(max-width: 767px)').matches || win.matchMedia('(pointer: coarse)').matches
-    } catch {
-      return false
-    }
-  }
-  return false
-}
-
-function useIsMobileViewport(): boolean {
-  const [mobile, setMobile] = useState(detectMobileViewport)
-
+function useNarrow() {
+  const detect = () => globalThis.innerWidth < 768
+  const [narrow, setNarrow] = useState(detect)
   useEffect(() => {
-    const win = globalThis as {
-      addEventListener?: (type: string, listener: () => void) => void
-      removeEventListener?: (type: string, listener: () => void) => void
-      matchMedia?: (query: string) => {
-        addEventListener?: (type: string, listener: () => void) => void
-        removeEventListener?: (type: string, listener: () => void) => void
-        addListener?: (listener: () => void) => void
-        removeListener?: (listener: () => void) => void
-      }
-    }
-    const update = () => {
-      setMobile(detectMobileViewport())
-    }
-    win.addEventListener?.('resize', update)
-    const cleanups: Array<() => void> = []
-    for (const query of ['(max-width: 767px)', '(pointer: coarse)']) {
-      try {
-        const mql = win.matchMedia?.(query)
-        if (!mql) continue
-        if (typeof mql.addEventListener === 'function') {
-          mql.addEventListener('change', update)
-          cleanups.push(() => mql.removeEventListener?.('change', update))
-        } else if (typeof mql.addListener === 'function') {
-          mql.addListener(update)
-          cleanups.push(() => mql.removeListener?.(update))
-        }
-      } catch {
-        // Ignore unsupported media queries in headless test environments.
-      }
-    }
-    update()
-    return () => {
-      win.removeEventListener?.('resize', update)
-      for (const dispose of cleanups) dispose()
-    }
+    const resize = () => setNarrow(detect())
+    globalThis.addEventListener?.('resize', resize)
+    return () => globalThis.removeEventListener?.('resize', resize)
   }, [])
-
-  return mobile
+  return narrow
 }
-
 function AtlasSectionIcon({ size }: SettingsSectionIconOwnerProps) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.4"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="8" cy="8" r="6.1" />
-      <polygon points="10.4,5.6 8.9,8.9 5.6,10.4 7.1,7.1" />
-    </svg>
-  )
+  return <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="8" cy="8" r="6.1" />
+    <polygon points="10.4,5.6 8.9,8.9 5.6,10.4 7.1,7.1" />
+  </svg>
 }
 
-async function waitForConfigFormReady(form: ConfigForm<SidebarSettings>): Promise<void> {
-  const snap = form.getSnapshot()
-  if (snap.status === 'ready') return
-  await new Promise<void>((resolve) => {
-    let settled = false
-    let timer: ReturnType<typeof setTimeout> | undefined
-    const finish = () => {
-      if (settled) return
-      settled = true
-      if (timer !== undefined) clearTimeout(timer)
+async function waitForForm(form: SidebarForm) {
+  if (form.getSnapshot().status === 'ready') return
+  await new Promise<void>(resolve => {
+    const timer = setTimeout(finish, 3000)
+    const unsubscribe = form.subscribe(() => { if (form.getSnapshot().status === 'ready') finish() })
+    function finish() {
+      clearTimeout(timer)
       unsubscribe()
       resolve()
     }
-    const unsubscribe = form.subscribe(() => {
-      if (form.getSnapshot().status === 'ready') finish()
-    })
-    timer = setTimeout(finish, CONFIG_FORM_WAIT_MS)
   })
+}
+function message(t: Translate, notice: Notice): string {
+  switch (notice.kind) {
+    case 'applied': return t('applied')
+    case 'changed': return t('noticeChanged')
+    case 'local': return t('noticeLocal')
+    case 'restart': return t('noticeRestart')
+    case 'overridden': return t('noticeOverridden')
+    case 'cancelled': return t('noticeCancelled')
+    case 'readOnly': return t('noticeReadOnly')
+    case 'bundleMissing': return t('noticeBundleMissing', { detail: notice.detail ?? '' })
+    case 'conflict': return t('noticeConflict', { bundle: notice.bundle, row: notice.row })
+    case 'installFailed': return t('noticeInstallFailed', { detail: notice.detail ?? '' })
+    case 'applyFailed': return t('noticeApplyFailed', { detail: notice.detail ?? '' })
+    case 'configReadOnly': return t('noticeConfigReadOnly')
+    case 'configFailed': return t('noticeConfigFailed')
+  }
+}
+
+function valueLabel(t: Translate, value: Settings[keyof Settings]) {
+  return typeof value === 'boolean' ? t(value ? 'after' : 'before') : t(RIGHT[value])
 }
 
 export function apply(ctx: ClientContext): void {
   const manager = ctx.remote.pluginManager
-  const sidebarForm = ctx.configForms.get<SidebarSettings>(AGGRESSIVE_SIDEBAR_ENTRY_ID)
+  const form = ctx.configForms.get<{ mode?: AggressiveOpeningMode }>(AGGRESSIVE_SIDEBAR_ENTRY_ID)
   const listeners = new Set<() => void>()
-  let inventory: InventoryState = { kind: 'loading' }
-  let activity: ExecutionProgress | undefined
-  let notice: ExecutionNotice | undefined
-  let viewSnapshot: {
-    readonly inventory: InventoryState
-    readonly activity: ExecutionProgress | undefined
-    readonly notice: ExecutionNotice | undefined
-  } = { inventory, activity, notice }
-  let refreshSeq = 0
-  let observing = false
+  let state: State = { inventory: { kind: 'loading' }, draft: EMPTY }
+  let sequence = 0
   let disposed = false
-
-  function emit(): void {
-    if (disposed) return
-    viewSnapshot = { inventory, activity, notice }
-    for (const listener of [...listeners]) listener()
-  }
-
-  function subscribeStore(listener: () => void): () => void {
+  let observing = false
+  const subscribe = (listener: () => void) => {
     listeners.add(listener)
     return () => { listeners.delete(listener) }
   }
-
-  async function refresh(): Promise<void> {
-    const seq = ++refreshSeq
-    try {
-      const [bundlesRes, pluginsRes] = await Promise.all([
-        listAllBundles(manager),
-        manager.listPlugins(),
-      ])
-      if (seq !== refreshSeq || disposed) return
-      if (!bundlesRes.ok || !pluginsRes.ok) {
-        inventory = { kind: 'failed' }
-      } else {
-        inventory = { kind: 'ready', bundles: bundlesRes.value, plugins: pluginsRes.value }
-      }
-    } catch {
-      if (seq !== refreshSeq || disposed) return
-      inventory = { kind: 'failed' }
-    }
-    emit()
-  }
-
-  const writeRightSidebarMode: RightSidebarConfigWriter = async (mode) => {
-    await waitForConfigFormReady(sidebarForm)
-    const snap = sidebarForm.getSnapshot()
-    if (snap.status !== 'ready') return 'config-failed'
-    if (!snap.writable) return 'config-readonly'
-    if (snap.value?.mode === mode) return 'applied'
-    try {
-      const saved = await sidebarForm.set('mode', mode)
-      return saved ? 'applied' : 'config-failed'
-    } catch {
-      return 'config-failed'
-    }
-  }
-
-  async function runPlan(plan: MutationPlan): Promise<void> {
-    if (activity !== undefined || disposed) return
-    notice = undefined
-    activity = plan.installBundles.length > 0 ? 'installing' : 'applying'
-    emit()
-    try {
-      const outcome = await executeMutationPlan(
-        manager,
-        plan,
-        writeRightSidebarMode,
-        (stage) => {
-          activity = stage
-          emit()
-        },
-      )
-      notice = outcome.notice
-    } finally {
-      activity = undefined
-      await refresh()
-    }
-  }
-
-  const getPluginNavigation = () => (typeof ctx.get === 'function' ? ctx.get('pluginNavigation') : undefined)
-  const subscribeSidebar = (listener: () => void) => sidebarForm.subscribe(listener)
-  const sidebarSnapshot = () => sidebarForm.getSnapshot()
+  const subscribeSidebar = (listener: () => void) => form.subscribe(listener)
   const subscribeLocale = (listener: () => void) => ctx.locale.subscribe(listener)
-  const localeSnapshot = () => {
-    const snap = ctx.locale.getSnapshot()
-    return `${snap.active}:${snap.revision}`
+  const currentLocale = () => {
+    const { active, revision } = ctx.locale.getSnapshot()
+    return `${active}:${revision}`
   }
-  const t = ctx.locale.bind(NS)
+  const t: Translate = ctx.locale.bind(NS)
+  const mac = detectMacOS()
 
-  function renderNoticeMessage(current: ExecutionNotice): {
-    readonly tone: 'error' | 'warning' | 'info'
-    readonly text: string
-    readonly fixable: boolean
-  } {
-    switch (current.kind) {
-      case 'restart':
-        return { tone: 'warning', text: t('noticeRestart'), fixable: false }
-      case 'overridden':
-        return { tone: 'warning', text: t('noticeOverridden'), fixable: false }
-      case 'cancelled':
-        return { tone: 'info', text: t('noticeCancelled'), fixable: false }
-      case 'readOnly':
-        return { tone: 'warning', text: t('noticeReadOnly'), fixable: false }
-      case 'bundleMissing':
-        return { tone: 'error', text: t('noticeBundleMissing', { detail: current.detail ?? '' }), fixable: true }
-      case 'conflict':
-        return { tone: 'error', text: t('noticeConflict', { bundle: current.bundle, row: current.row }), fixable: true }
-      case 'installFailed':
-        return { tone: 'error', text: t('noticeInstallFailed', { detail: current.detail ?? '' }), fixable: false }
-      case 'applyFailed':
-        return { tone: 'error', text: t('noticeApplyFailed', { detail: current.detail ?? '' }), fixable: false }
-      case 'configReadOnly':
-        return { tone: 'warning', text: t('noticeConfigReadOnly'), fixable: false }
-      case 'configFailed':
-        return { tone: 'error', text: t('noticeConfigFailed'), fixable: false }
+  function update(changes: Partial<State>) {
+    if (disposed) return
+    state = { ...state, ...changes }
+    for (const listener of [...listeners]) listener()
+  }
+  async function load(): Promise<Inventory> {
+    try {
+      const [bundles, plugins] = await Promise.all([listAllBundles(manager), manager.listPlugins()])
+      if (bundles.ok && plugins.ok) return { kind: 'ready', bundles: bundles.value, plugins: plugins.value }
+    } catch { /* Render a retry action for transport failures as well as RPC failures. */ }
+    return { kind: 'failed' }
+  }
+  async function refresh() {
+    if (disposed || state.activity) return
+    const request = ++sequence
+    const inventory = await load()
+    if (request === sequence) update({ inventory })
+  }
+  function read(inventory: Extract<Inventory, { kind: 'ready' }>, narrow = false) {
+    const sidebar = form.getSnapshot()
+    const snapshot = inspectProfileState(inventory.bundles, inventory.plugins,
+      sidebar.status === 'ready' ? sidebar.value?.mode : undefined, { isMacOS: mac, isMobileViewport: narrow })
+    return { snapshot, base: readSettings(snapshot, devicePreferences()) }
+  }
+
+  async function run(plan: MutationPlan, changes: Patch, base: Settings) {
+    if (state.activity || disposed) return
+    ++sequence
+    const previous: Previous = { patch: restore(base, changes) }
+    const restoring = state.restoring && state.previous?.patch.right === changes.right ? state.previous?.sidebar : undefined
+    update({ activity: 'applying', notice: undefined })
+    const write: RightSidebarConfigWriter = async mode => {
+      await waitForForm(form)
+      const before = form.getSnapshot()
+      if (before.status !== 'ready' || disposed) return 'config-failed'
+      const current = before.value?.mode ?? 'left-sidebar'
+      if (current === mode) return 'applied'
+      if (!before.writable) return 'config-readonly'
+      const inherited = !before.user || !Object.hasOwn(before.user, 'mode')
+      const saved = restoring?.inherited && restoring.value === mode ? await form.unset('mode') : await form.set('mode', mode)
+      if (saved) previous.sidebar = { value: current, inherited }
+      const after = form.getSnapshot()
+      return saved && after.status === 'ready' && (after.value?.mode ?? 'left-sidebar') === mode ? 'applied' : 'config-failed'
     }
+    let notice: Notice | undefined
+    try {
+      // A confirmation cannot authorize replacing an updated setting or adding another install.
+      const current = await load()
+      if (disposed) return
+      const lostLayout = changes.right !== undefined && base.right !== 'split' && form.getSnapshot().status !== 'ready'
+      if (current.kind !== 'ready' || lostLayout || !matches(read(current).base, previous.patch)) {
+        update({ inventory: current, activity: undefined, notice: { kind: 'changed' } })
+        return
+      }
+      // A disabled plugin has no served namespace. Restore its old mode before disabling it again.
+      if (restoring && changes.right === 'split' && await write(restoring.value) !== 'applied') {
+        notice = { kind: 'configFailed' }
+      } else {
+        const result = await executeMutationPlan(manager, plan, write, activity => update({ activity }))
+        notice = result.notice
+        if (result.ok && !disposed && !saveDevice(changes)) notice = { kind: 'local' }
+      }
+    } catch (error) {
+      notice = { kind: 'applyFailed', detail: error instanceof Error ? error.message : String(error) }
+    }
+    const inventory = await load()
+    const after = inventory.kind === 'ready' ? read(inventory).base : undefined
+    const remaining = after ? difference(after, changes) : changes
+    const completed = after ? difference(after, previous.patch) : previous.patch
+    if (keys(remaining).length && !notice) notice = { kind: 'overridden' }
+    update({ inventory, activity: undefined, notice: notice ?? { kind: 'applied' }, restoring: false,
+      draft: { scenes: [], edits: remaining },
+      previous: keys(completed).length ? { patch: completed, sidebar: previous.sidebar } : state.previous })
   }
 
   function AtlasProfileSection({ close, useRemoteAccess }: SectionProps) {
-    const canList = useRemoteAccess('pluginManager/listBundles')
+    const canListBundles = useRemoteAccess('pluginManager/listBundles')
+    const canListPlugins = useRemoteAccess('pluginManager/listPlugins')
+    const canList = canListBundles && canListPlugins
     const canToggleBundle = useRemoteAccess('pluginManager/setBundleEnabled')
     const canTogglePlugin = useRemoteAccess('pluginManager/setPluginEnabled')
     const canInstall = useRemoteAccess('pluginManager/installBundle')
-    const canEdit = canToggleBundle && canTogglePlugin
-
-    const [confirmPending, setConfirmPending] = useState<PendingInstallConfirmation>()
     const headingId = useId()
-
-    const { inventory: currentInventory, activity: currentActivity, notice: currentNotice } = useSyncExternalStore(
-      subscribeStore,
-      () => viewSnapshot,
-    )
-    const sidebarSnap = useSyncExternalStore(subscribeSidebar, sidebarSnapshot)
-    useSyncExternalStore(subscribeLocale, localeSnapshot)
-
+    const [confirmed, setConfirmed] = useState<string>()
+    const narrow = useNarrow()
+    const { inventory, draft, activity, notice, previous } = useSyncExternalStore(subscribe, () => state)
+    const sidebar = useSyncExternalStore(subscribeSidebar, () => form.getSnapshot())
+    useSyncExternalStore(subscribeLocale, currentLocale)
     useEffect(() => {
       if (!canList) return
       observing = true
       void refresh()
-      return () => { observing = false }
+      const unwatch = watchDevice(() => update({}))
+      return () => { observing = false; unwatch() }
     }, [canList])
-
-    const nav = getPluginNavigation()
-    const canNavigate = typeof nav?.openBundle === 'function' && typeof nav?.openList === 'function'
-    const isMacOS = detectMacOS()
-    const isMobileViewport = useIsMobileViewport()
-
-    if (!canList) {
-      return (
-        <section data-atlas-profile="" aria-labelledby={headingId}>
-          <h2 id={headingId} className="dsh-atlas-profile-title">{t('title')}</h2>
-          <p className="dsh-atlas-profile-status-msg">{t('readDenied')}</p>
-        </section>
-      )
-    }
-
-    if (currentInventory.kind === 'loading') {
-      return (
-        <section data-atlas-profile="" aria-labelledby={headingId}>
-          <h2 id={headingId} className="dsh-atlas-profile-title">{t('title')}</h2>
-          <p className="dsh-atlas-profile-status-msg" role="status">{t('loading')}</p>
-        </section>
-      )
-    }
-
-    if (currentInventory.kind === 'failed') {
-      return (
-        <section data-atlas-profile="" aria-labelledby={headingId}>
-          <h2 id={headingId} className="dsh-atlas-profile-title">{t('title')}</h2>
-          <p className="dsh-atlas-profile-status-msg" role="alert">{t('loadFailed')}</p>
-          <Button variant="outline" size="sm" className="dsh-atlas-profile-retry" onClick={() => { void refresh() }}>
-            {t('retry')}
-          </Button>
-        </section>
-      )
-    }
-
-    const { bundles, plugins } = currentInventory
-    const rightSidebarConfigMode = sidebarSnap.status === 'ready' ? sidebarSnap.value?.mode : undefined
-    const snapshot = inspectProfileState(bundles, plugins, rightSidebarConfigMode, {
-      isMacOS,
-      isMobileViewport,
-    })
-    const busy = currentActivity !== undefined
-
-    function submitPlan(plan: MutationPlan, title: string): void {
-      if (busy || !canEdit) return
-      if (plan.conflicts.length === 0 && plan.missingBundles.length === 0 && !plan.readOnlyBlocked && plan.installBundles.length > 0) {
-        if (!canInstall) {
-          notice = { kind: 'readOnly' }
-          emit()
-          return
-        }
-        setConfirmPending({ plan, title })
-        return
-      }
-      void runPlan(plan)
-    }
-
-    function handleProfileSelect(profileId: ProfileId): void {
-      if (snapshot.activeProfile.kind === 'exact' && snapshot.activeProfile.id === profileId) return
-      const plan = planPresetApplication(profileId, bundles, plugins, { isMacOS })
-      submitPlan(plan, t(PROFILE_TITLE_KEYS[profileId]))
-    }
-
-    function handleControlToggle(controlId: ControlId, next: boolean): void {
-      const plan = planControlToggle(controlId, next, bundles, plugins)
-      submitPlan(plan, t(CONTROL_COPY_KEYS[controlId].title))
-    }
-
-    function handleRightSidebarChange(choice: RightSidebarChoice): void {
-      if (choice === snapshot.rightSidebar) return
-      const plan = planRightSidebarChoice(choice, bundles, plugins)
-      submitPlan(plan, t('ctrlRightSidebarTitle'))
-    }
-
-    function openTargetBundle(bundleName?: string): void {
-      if (!canNavigate || nav === undefined) return
-      close()
-      if (bundleName) nav.openBundle(bundleName)
-      else nav.openList()
-    }
-
-    const statusLabel = snapshot.activeProfile.kind === 'exact'
-      ? t('statusExact', { profile: t(PROFILE_TITLE_KEYS[snapshot.activeProfile.id]) })
-      : t('statusCustom', { profile: t(PROFILE_TITLE_KEYS[snapshot.activeProfile.nearest]) })
-
-    const activeNotice = currentNotice ? renderNoticeMessage(currentNotice) : undefined
-
-    const progressText = currentActivity === 'installing'
-      ? t('progressInstalling')
-      : currentActivity === 'configuring'
-        ? t('progressConfiguring')
-        : currentActivity === 'applying'
-          ? t('progressApplying')
-          : undefined
-
-    return (
-      <section data-atlas-profile="" aria-labelledby={headingId}>
-        <div className="dsh-atlas-profile-header">
-          <div className="dsh-atlas-profile-title-row">
-            <h2 id={headingId} className="dsh-atlas-profile-title">{t('title')}</h2>
-            <span
-              className="dsh-atlas-profile-pill"
-              data-atlas-profile-status=""
-              data-exact={snapshot.activeProfile.kind === 'exact' ? '' : undefined}
-            >
-              {statusLabel}
-            </span>
-          </div>
-          <p className="dsh-atlas-profile-subtitle">{t('subtitle')}</p>
-        </div>
-
-        {progressText !== undefined && (
-          <div className="dsh-atlas-profile-activity" role="status" aria-live="polite">
-            <StateDot state="ongoing" size={12} />
-            <span>{progressText}</span>
-          </div>
-        )}
-
-        {activeNotice !== undefined && (
-          <div
-            className="dsh-atlas-profile-notice"
-            data-tone={activeNotice.tone}
-            role={activeNotice.tone === 'error' ? 'alert' : 'status'}
-          >
-            <span>{activeNotice.text}</span>
-            {activeNotice.fixable && canNavigate && (
-              <Button variant="outline" size="sm" onClick={() => openTargetBundle(undefined)}>
-                {t('openPluginsToFix')}
-              </Button>
-            )}
-          </div>
-        )}
-
-        <div>
-          <h3 className="dsh-atlas-profile-section-head">{t('profilesHeading')}</h3>
-          <div className="dsh-atlas-profile-grid" role="group" aria-label={t('profilesHeading')}>
-            {PROFILE_IDS.map((profileId) => {
-              const isActive = snapshot.activeProfile.kind === 'exact' && snapshot.activeProfile.id === profileId
-              const isRecommended = profileId === 'balanced'
-              return (
-                <button
-                  key={profileId}
-                  type="button"
-                  className="dsh-atlas-profile-card"
-                  data-profile={profileId}
-                  data-active={isActive ? 'true' : undefined}
-                  aria-pressed={isActive}
-                  disabled={busy || (!isActive && !canEdit)}
-                  onClick={() => handleProfileSelect(profileId)}
-                >
-                  <div className="dsh-atlas-profile-card-top">
-                    <span className="dsh-atlas-profile-card-title-wrap">
-                      <span className="dsh-atlas-profile-card-title">{t(PROFILE_TITLE_KEYS[profileId])}</span>
-                    </span>
-                    {isActive ? (
-                      <span className="dsh-atlas-profile-badge" data-active="true">{t('activeBadge')}</span>
-                    ) : isRecommended ? (
-                      <span className="dsh-atlas-profile-badge">{t('recommendedBadge')}</span>
-                    ) : null}
-                  </div>
-                  <p className="dsh-atlas-profile-card-desc">{t(PROFILE_DESC_KEYS[profileId])}</p>
-                </button>
-              )
-            })}
-          </div>
-        </div>
-
-        {CONTROL_GROUPS.map((group) => {
-          if (group.contextual === 'mobile' && !snapshot.mobileVisible) return null
-          return (
-            <div key={group.id} className="dsh-atlas-profile-group" data-group={group.id}>
-              <h3 className="dsh-atlas-profile-section-head">{t(GROUP_TITLE_KEYS[group.id])}</h3>
-              <div className="dsh-atlas-profile-rows">
-                {group.controls.map((control) => {
-                  const state = snapshot.controls.get(control.id)
-                  const status = state?.status ?? 'off'
-                  const copy = CONTROL_COPY_KEYS[control.id]
-                  const macLockedOff = control.macOnly === true && !isMacOS && status === 'off'
-                  const disabled = busy || !canEdit || (state?.readOnly ?? false) || macLockedOff
-                  const detailTarget = control.detailBundleFallback !== undefined && status !== 'off'
-                    ? (state?.detailBundle ?? control.detailBundleFallback)
-                    : undefined
-
-                  return (
-                    <div
-                      key={control.id}
-                      className="dsh-atlas-profile-row"
-                      data-control={control.id}
-                      data-control-kind={control.kind}
-                      data-muted={macLockedOff ? 'true' : undefined}
-                    >
-                      <div className="dsh-atlas-profile-row-copy">
-                        <div className="dsh-atlas-profile-row-title-line">
-                          <span className="dsh-atlas-profile-row-title">{t(copy.title)}</span>
-                          {status === 'partial' && state !== undefined && (
-                            <span className="dsh-atlas-profile-partial">
-                              {t('partialCount', { enabled: state.enabledCount, total: state.totalCount })}
-                            </span>
-                          )}
-                          {macLockedOff && (
-                            <span className="dsh-atlas-profile-badge">{t('ctrlSessionSoundsMacHint')}</span>
-                          )}
-                        </div>
-                        <span className="dsh-atlas-profile-row-desc">{t(copy.desc)}</span>
-                        {state?.error && (
-                          <span className="dsh-atlas-profile-row-error">{state.error}</span>
-                        )}
-                      </div>
-                      <div className="dsh-atlas-profile-row-control">
-                        {detailTarget && canNavigate && (
-                          <button
-                            type="button"
-                            className="dsh-atlas-profile-link-btn"
-                            data-atlas-profile-detail={detailTarget}
-                            onClick={() => openTargetBundle(detailTarget)}
-                          >
-                            <span>{t('customizeLink')}</span>
-                            <IconRightUpOutlineRegular size={11} aria-hidden />
-                          </button>
-                        )}
-                        {control.kind === 'segmented' ? (
-                          <SegmentedControl<RightSidebarChoice>
-                            id={`${headingId}-right-sidebar`}
-                            value={snapshot.rightSidebar}
-                            label={t(copy.title)}
-                            disabled={disabled}
-                            options={[
-                              { value: 'split', label: t('rightSidebarSplit') },
-                              { value: 'left-sidebar', label: t('rightSidebarWide') },
-                              { value: 'fullscreen', label: t('rightSidebarFullscreen') },
-                            ]}
-                            onChange={handleRightSidebarChange}
-                          />
-                        ) : (
-                          <Switch
-                            checked={status === 'on'}
-                            label={t(copy.title)}
-                            disabled={disabled}
-                            onChange={(next) => {
-                              if (!disabled) handleControlToggle(control.id, next)
-                            }}
-                          />
-                        )}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          )
-        })}
-
-        <div className="dsh-atlas-profile-footer">
-          <p className="dsh-atlas-profile-footer-hint">{t('footerHint')}</p>
-          {canNavigate && (
-            <Button
-              variant="outline"
-              size="sm"
-              data-atlas-profile-escape=""
-              icon={<IconRightUpOutlineRegular size={12} aria-hidden />}
-              onClick={() => openTargetBundle(snapshot.managerInstalled ? ATLAS_MANAGER_PACKAGE : undefined)}
-            >
-              {t(snapshot.managerInstalled ? 'openAtlasManager' : 'openPluginList')}
-            </Button>
-          )}
-        </div>
-
-        <Modal
-          open={confirmPending !== undefined}
-          onClose={() => setConfirmPending(undefined)}
-          title={confirmPending ? `${t('installConfirmTitle')} · ${confirmPending.title}` : t('installConfirmTitle')}
-          description={t('installConfirmDesc')}
-          closeLabel={t('closeDialog')}
-          footer={
-            <>
-              <Button
-                variant="ghost"
-                size="sm"
-                data-modal-autofocus=""
-                onClick={() => setConfirmPending(undefined)}
-              >
-                {t('cancel')}
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={busy || confirmPending === undefined}
-                onClick={() => {
-                  if (!confirmPending || busy) return
-                  const pending = confirmPending
-                  setConfirmPending(undefined)
-                  void runPlan(pending.plan)
-                }}
-              >
-                {t('installConfirmButton')}
-              </Button>
-            </>
-          }
-        >
-          {confirmPending !== undefined && (
-            <ul className="dsh-atlas-profile-install-list">
-              {confirmPending.plan.installBundles.map(pkg => (
-                <li key={pkg}>{pkg}</li>
-              ))}
-            </ul>
-          )}
-        </Modal>
+    const heading = <h2 id={headingId}>{t('title')}</h2>
+    if (!canList || inventory.kind !== 'ready') {
+      return <section data-atlas-profile="" aria-labelledby={headingId}>{heading}
+        <p role="status">{t(!canList ? 'readDenied' : inventory.kind === 'failed' ? 'loadFailed' : 'loading')}</p>
+        {canList && inventory.kind === 'failed' && <button className="ap-button" type="button" onClick={refresh}>{t('retry')}</button>}
       </section>
-    )
+    }
+    const { snapshot, base } = read(inventory, narrow)
+    const layoutStatus = base.right !== 'split' && sidebar.status !== 'ready'
+      ? t(sidebar.status === 'loading' ? 'loading' : 'loadFailed') : undefined
+    const settings = compose(base, draft)
+    const changes = difference(base, settings)
+    const changed = keys(changes)
+    const { rows, mode } = targets(changes)
+    const plan = buildMutationPlan(rows, mode, inventory.bundles, inventory.plugins)
+    const busy = activity !== undefined
+    const install = plan.installBundles.length > 0
+    const activating = plan.bundleEnable.filter(name => Object.values(ATLAS_BUNDLES).some(pkg => name === pkg))
+    const canEdit = canTogglePlugin && (!plan.bundleEnable.length || canToggleBundle) && (!install || canInstall)
+    const conflict = plan.conflicts[0]
+    const issue: Notice | undefined = conflict ? { kind: 'conflict', bundle: conflict.existingBundle, row: conflict.rowId }
+      : plan.missingBundles.length ? { kind: 'bundleMissing', detail: plan.missingBundles.join(', ') }
+        : plan.readOnlyBlocked || !canEdit ? { kind: 'readOnly' }
+          : mode && sidebar.status === 'ready' && !sidebar.writable && sidebar.value?.mode !== mode ? { kind: 'configReadOnly' } : undefined
+    const nav = ctx.get?.('pluginNavigation')
+    const open = nav?.openBundle && nav.openList ? (name?: string) => {
+      close()
+      if (name) nav.openBundle(name)
+      else nav.openList()
+    } : undefined
+    const change = (next: Draft, restoring = state.restoring && next.edits.right === previous?.patch.right) => {
+      if (state.activity) return
+      setConfirmed(undefined)
+      const reviewed = restoring ? next : reviewDraft(base, next)
+      const empty = matches(base, compose(base, reviewed))
+      update({ draft: empty ? EMPTY : reviewed, notice: undefined, restoring: !empty && restoring })
+    }
+    const signature = JSON.stringify([changes, plan.installBundles, plan.bundleEnable])
+    const confirm = install && signature === confirmed
+    const feedback = busy ? undefined : issue ?? notice
+    const undo = previous && difference(base, previous.patch)
+    return <section data-atlas-profile="" data-ready="" aria-labelledby={headingId} aria-busy={busy}>
+      {heading}
+      <fieldset disabled={busy || !canTogglePlugin}>
+        <Questions t={t} snapshot={snapshot} settings={settings} mac={mac} narrow={narrow} draft={draft}
+          installed={new Set(inventory.bundles.filter(pkg => pkg.installed).map(pkg => pkg.name))}
+          layoutStatus={layoutStatus} change={change} openBundle={open} />
+      </fieldset>
+      {open && <button className="ap-button ap-manage" type="button" disabled={busy} data-atlas-profile-escape=""
+        onClick={() => open(snapshot.managerInstalled ? ATLAS_MANAGER_PACKAGE : undefined)}>
+        {t(snapshot.managerInstalled ? 'manage' : 'pluginList')} ↗
+      </button>}
+      {(busy || feedback || changed.length > 0 || (undo && keys(undo).length > 0)) && <div className="ap-bar">
+        {busy ? <p role="status">{t(activity === 'configuring' ? 'progressConfiguring' : activity === 'installing' ? 'progressInstalling' : 'progressApplying')}</p> : <>
+          {feedback && <div role={feedback.kind === 'applied' ? 'status' : 'alert'} className={feedback.kind === 'applied' ? 'ap-ok' : 'ap-error'}>
+            <span>{message(t, feedback)}</span>
+            {open && (feedback.kind === 'conflict' || feedback.kind === 'bundleMissing') &&
+              <button type="button" className="ap-button" onClick={() => open()}>{t('openPluginsToFix')}</button>}
+          </div>}
+          {changed.length > 0 ? <div data-atlas-changes="">
+            {confirm ? <div role="group" aria-label={t('installConfirmTitle')}>
+              <h3>{t('installConfirmTitle')}</h3><p>{t('installConfirmDesc')}</p>
+              <ul>{plan.installBundles.map(pkg => <li key={pkg}>{pkg}</li>)}</ul>
+              <p>{t('activate')}</p>
+            </div> : <details open={changed.length <= (narrow ? 2 : 6)}>
+              <summary aria-live="polite">{t('changes', { count: changed.length })}</summary>
+              <ul className="ap-changes">{changed.map(key => <li key={key} data-atlas-change={key}>
+                <span>{t(key === 'right' ? 'layout' : key === 'filter' && settings.hide ? 'listControl' : key)}</span>
+                <span>{key === 'right' && layoutStatus ? layoutStatus : valueLabel(t, base[key])} → <strong>{valueLabel(t, settings[key])}</strong></span>
+                <button type="button" data-atlas-reset={key} className="ap-external" aria-label={`${t('reset')} · ${t(key)}`} title={t('reset')}
+                  onClick={() => change({ ...draft, edits: { ...draft.edits, [key]: base[key] } })}>×</button>
+              </li>)}</ul>
+            </details>}
+            {!confirm && activating.length > 0 && <p className="ap-scope">{t('activate')} {activating.join(', ')}</p>}
+            <div className="ap-row ap-actions">
+              <button className="ap-button" type="button" data-atlas-cancel="" title={confirm ? t('cancel') : t('discard')}
+                onClick={() => confirm ? setConfirmed(undefined) : change(EMPTY)}>{t('cancel')}</button>
+              <button type="button" data-atlas-apply="" data-atlas-confirm={confirm ? '' : undefined}
+                className="ap-button ap-primary" disabled={Boolean(issue || (layoutStatus && changes.right))} onClick={() => {
+                  if (issue || (layoutStatus && changes.right)) return
+                  if (install && !confirm) return setConfirmed(signature)
+                  setConfirmed(undefined)
+                  void run(plan, changes, base)
+                }}>{confirm ? t('installConfirmButton') : install ? t('installConfirmTitle') : t('applyCount', { count: changed.length })}</button>
+            </div>
+          </div> : undo && keys(undo).length > 0 && <button type="button" data-atlas-undo="" className="ap-button"
+            onClick={() => change({ scenes: [], edits: undo }, true)}>{t('undo')}</button>}
+        </>}
+      </div>}
+    </section>
   }
 
   ctx.effect(() => {
     const disposeLocale = ctx.locale.register(NS, LABELS)
-    const refreshIfObserved = () => {
-      if (observing) void refresh()
-    }
+    const refreshIfObserved = () => { if (observing) void refresh() }
     const disposeChanged = ctx.remote.$on('plugin-manager/changed', refreshIfObserved)
     const disposeReset = ctx.on('connection/reset', refreshIfObserved)
-
     const disposeSection = ctx.slots.inject(SECTION_SLOT, () => ctx.slots.register({
-      name: SECTION_SLOT,
-      id: SECTION_ID,
-      order: SECTION_ORDER,
-      label: () => t('nav'),
-      locale: NS,
-    }, (props: SectionProps) => (
-      <>
-        <style>{CSS}</style>
-        <AtlasProfileSection {...props} />
-      </>
-    )))
-
+      name: SECTION_SLOT, id: SECTION_ID, order: SECTION_ORDER, label: () => t('nav'), locale: NS,
+    }, (props: SectionProps) => <><style>{CSS}</style><AtlasProfileSection {...props} /></>))
     const disposeIcon = ctx.slots.inject(ICON_SLOT, () => ctx.slots.register({
-      name: ICON_SLOT,
-      id: SECTION_ID,
+      name: ICON_SLOT, id: SECTION_ID, order: SECTION_ORDER,
     }, AtlasSectionIcon))
-
     return () => {
       disposed = true
       disposeIcon()
@@ -722,6 +341,7 @@ export function apply(ctx: ClientContext): void {
       disposeReset()
       disposeChanged()
       disposeLocale()
+      listeners.clear()
     }
   }, `${NS}: settings section`)
 }

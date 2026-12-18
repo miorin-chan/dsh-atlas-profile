@@ -1,641 +1,402 @@
 import assert from 'node:assert/strict'
-import { createRequire } from 'node:module'
 import { test } from 'node:test'
-import type { BundleInfo, ChangeResult, PluginEntryId, PluginInfo } from '@deepseek-ai/dsh-api-remotes/client'
-import * as ReactNamespace from 'react'
-import * as ReactJsxRuntime from 'react/jsx-runtime'
-import { createElement } from 'react'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import * as React from 'react'
+import * as jsx from 'react/jsx-runtime'
+import { act, create, type ReactTestRenderer, type ReactTestInstance } from 'react-test-renderer'
+import { ATLAS_BUNDLES, ATLAS_MEMBERS, MEMBER_BY_ROW_ID } from '../lib/catalog.js'
+import { compose, EMPTY, SCENES, toggleScene, difference, targets } from '../lib/choices.js'
 
-;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
-
+const globals = globalThis as Record<string, any>
+globals.IS_REACT_ACT_ENVIRONMENT = true
 let registration: {
   id: string
-  factory: (require: (id: string) => unknown) => { inject: readonly string[]; apply: (ctx: unknown) => void }
+  factory: (require: (name: string) => unknown) => { inject: string[], apply: (ctx: unknown) => void }
 }
-;(globalThis as Record<string, unknown>).window = {
-  __ModuleLoader__: {
-    load(entry: typeof registration) {
-      registration = entry
-    },
-  },
-}
+globals.window = { __ModuleLoader__: { load: (entry: typeof registration) => { registration = entry } } }
 await import('../client.js')
-delete (globalThis as Record<string, unknown>).window
+delete globals.window
 assert.equal(registration!.id, '@miorin/dsh-atlas-profile')
-
-const testRequire = createRequire(import.meta.url)
-
-function SwitchStub({
-  checked,
-  onChange,
-  label,
-  disabled,
-}: {
-  checked: boolean
-  onChange: (next: boolean) => void
-  label: string
-  disabled?: boolean
-}) {
-  return createElement('button', {
-    type: 'button',
-    role: 'switch',
-    'aria-label': label,
-    'aria-checked': checked,
-    disabled,
-    onClick: () => { if (!disabled) onChange(!checked) },
-  })
-}
-
-function SegmentedControlStub({
-  id,
-  value,
-  options,
-  onChange,
-  label,
-  disabled,
-}: {
-  id: string
-  value: string
-  options: readonly { value: string; label: string }[]
-  onChange: (next: string) => void
-  label: string
-  disabled?: boolean
-}) {
-  return createElement(
-    'div',
-    { role: 'tablist', id, 'aria-label': label, 'data-value': value },
-    options.map(option =>
-      createElement('button', {
-        key: option.value,
-        type: 'button',
-        role: 'tab',
-        'aria-selected': option.value === value,
-        disabled,
-        'data-segment': option.value,
-        onClick: () => {
-          if (!disabled && option.value !== value) onChange(option.value)
-        },
-      }, option.label),
-    ),
-  )
-}
-
-const testPrimitivesStub = {
-  Button: ({
-    icon,
-    children,
-    variant,
-    size,
-    ...rest
-  }: Record<string, unknown>) => createElement('button', {
-    type: 'button',
-    'data-button-variant': variant,
-    'data-button-size': size,
-    ...rest,
-  }, icon as never, children as never),
-  IconRightUpOutlineRegular: (props: Record<string, unknown>) => createElement('svg', props),
-  Modal: ({
-    open,
-    onClose,
-    title,
-    description,
-    children,
-    footer,
-    closeLabel,
-  }: Record<string, unknown>) => (open
-    ? createElement('div', {
-      'data-primitive-modal': '',
-      'data-modal-close-label': closeLabel,
-      'aria-label': title,
-      'aria-description': description,
-      onClose,
-    }, children as never, footer as never)
-    : null),
-  SegmentedControl: SegmentedControlStub,
-  StateDot: ({ state, size }: Record<string, unknown>) => createElement('span', {
-    'data-state-dot': state,
-    'data-state-dot-size': size,
-  }),
-  Switch: SwitchStub,
-}
-
-const plugin = registration!.factory((id) => {
-  if (id === '@deepseek-ai/dsh-client-ui-primitives') return testPrimitivesStub
-  if (id === 'react') return ReactNamespace
-  if (id === 'react/jsx-runtime') return ReactJsxRuntime
-  return testRequire(id)
+const plugin = registration!.factory(id => {
+  if (id === 'react') return React
+  if (id === 'react/jsx-runtime') return jsx
+  throw new Error(`Unexpected client import ${id}`)
 })
 
-function bundle(
-  name: string,
-  rowIds: readonly string[],
-  enabled: boolean,
-  installed = true,
-): BundleInfo {
-  return {
-    name,
-    official: false,
-    availability: installed ? 'profile' : 'missing',
-    enabled,
-    installed,
-    optional: false,
-    removable: installed && !enabled,
-    rows: rowIds.map(rowId => ({
-      rowId,
-      moduleName: `@miorin/${rowId}`,
-      ...(enabled ? { entryId: `entry:${rowId}` as PluginEntryId } : {}),
-    })),
-    overrides: [],
-  }
+const { visual, list, workspace, session } = ATLAS_BUNDLES
+const right = 'dsh-aggressive-sidebar'
+const manager = '@miorin/dsh-atlas-atlas'
+type Options = {
+  selected?: string[]
+  enabled?: string[]
+  mode?: 'left-sidebar' | 'fullscreen'
+  unavailable?: boolean
+  failSave?: boolean
+  failList?: boolean
+  deny?: string[]
+  readOnly?: boolean
 }
 
-function makePlugin(rowId: string, enabled: boolean): PluginInfo {
-  return {
-    entryId: `entry:${rowId}` as PluginEntryId,
-    moduleName: `@miorin/${rowId}`,
-    enabled,
-    fiberPhase: enabled ? 'active' : 'disposed',
-  } as unknown as PluginInfo
-}
-
-function createHarness(options: {
-  initialBundles?: BundleInfo[]
-  initialPlugins?: PluginInfo[]
-  initialMode?: 'left-sidebar' | 'fullscreen'
-  deniedPermissions?: ReadonlySet<string>
-  failList?: boolean | 'throw'
-  listBundlesArity?: 'strict-030' | 'legacy-023'
-  locale?: 'zh' | 'en'
-} = {}) {
-  let activeLocale = options.locale ?? 'zh'
-  let localeSnapshotObj = { active: activeLocale, revision: 1 }
-  const bundles = [...(options.initialBundles ?? [])]
-  const plugins = [...(options.initialPlugins ?? [])]
-  let mode: 'left-sidebar' | 'fullscreen' | undefined = options.initialMode ?? 'left-sidebar'
-  let modeStatus: 'loading' | 'ready' | 'unavailable' = bundles.some(b => b.enabled && b.rows.some(r => r.rowId === 'dsh-aggressive-sidebar'))
-    ? 'ready'
-    : 'unavailable'
-
-  const effects: Array<() => void> = []
-  const locales = new Map<string, Record<string, Record<string, string>>>()
-  const localeListeners = new Set<() => void>()
-  const formListeners = new Set<() => void>()
-  const eventListeners = new Map<string, Set<() => void>>()
-  const slots = new Map<string, { name: string; options: Record<string, unknown>; render: (p: Record<string, unknown>) => unknown }>()
+function harness(options: Options = {}) {
+  const selected = new Set(options.selected ?? [visual, list, workspace, session, manager])
+  const installed = new Set(selected)
+  const enabled = new Set(options.enabled)
   const actions: string[] = []
-  const openedBundles: string[] = []
-  let openedList = 0
-  let closedCount = 0
-
-  const emitEvent = (event: string) => {
-    for (const listener of eventListeners.get(event) ?? []) listener()
+  const slots = new Map<string, any>()
+  const cleanup: Array<() => void> = []
+  const events = new Map<string, Set<() => void>>()
+  const on = (event: string, fn: () => void) => {
+    if (!events.has(event)) events.set(event, new Set())
+    const set = events.get(event)!
+    set.add(fn)
+    return () => set.delete(fn)
   }
-
-  let formSnapshot = {
-    status: modeStatus,
-    value: modeStatus === 'ready' ? { mode } : undefined,
-    base: undefined,
-    user: undefined,
-    revision: 1,
-    writable: true,
+  const emit = (event: string) => events.get(event)?.forEach(fn => fn())
+  const ok = <T>(value: T) => ({ ok: true, value })
+  const members = (name: string) => ATLAS_MEMBERS.filter(m => ATLAS_BUNDLES[m.topic] === name || m.packageName === name)
+  let mode = options.mode
+  const readForm = () => ({
+    value: { mode: mode ?? 'left-sidebar' }, status: enabled.has(right) && !options.unavailable ? 'ready' : 'unavailable',
+    user: mode ? { mode } : undefined, writable: !options.readOnly,
+  })
+  let snapshot = readForm()
+  function changed(action: string) {
+    actions.push(action)
+    snapshot = readForm()
+    emit('form')
+    emit('plugin-manager/changed')
+    return ok({ changed: true, application: 'applied' })
   }
-  const updateFormSnapshot = () => {
-    formSnapshot = {
-      status: modeStatus,
-      value: modeStatus === 'ready' ? { mode } : undefined,
-      base: undefined,
-      user: undefined,
-      revision: 1,
-      writable: true,
-    }
-    for (const listener of formListeners) listener()
-  }
-
   const form = {
-    store: {
-      listeners: formListeners,
-      read: () => formSnapshot,
-    },
-    getSnapshot(this: { store: { read: () => typeof formSnapshot } }) {
-      return this.store.read()
-    },
-    subscribe(this: { store: { listeners: Set<() => void> } }, listener: () => void) {
-      this.store.listeners.add(listener)
-      return () => { this.store.listeners.delete(listener) }
-    },
-    mutate: async () => true,
-    set: async (field: string, value: unknown) => {
-      if (field === 'mode' && (value === 'left-sidebar' || value === 'fullscreen')) {
-        mode = value
-        actions.push(`config:mode=${value}`)
-        updateFormSnapshot()
-      }
+    getSnapshot() { assert.equal(this, form); return snapshot },
+    subscribe(fn: () => void) { assert.equal(this, form); return on('form', fn) },
+    async set(field: string, next: typeof mode) {
+      assert.equal(field, 'mode')
+      if (options.failSave) return false
+      mode = next
+      changed(`mode=${next}`)
       return true
     },
-    unset: async () => true,
+    async unset(field: string) {
+      assert.equal(field, 'mode')
+      mode = undefined
+      changed('inherit')
+      return true
+    },
   }
-
-  const BUNDLE_ROWS: Record<string, string[]> = {
-    '@miorin/dsh-atlas-workspace': ['workspace-switcher', 'dsh-preview-file-navigation', 'workspace-title-badge', 'workspace-default-preset'],
-    '@miorin/dsh-atlas-list': ['dsh-session-list-toggle', 'dsh-session-draft', 'dsh-watched-sessions', 'dsh-background-jobs-sidebar', 'dsh-collapsed-sidebar-status'],
-    '@miorin/dsh-atlas-session': [
-      'dsh-next-actions', 'dsh-session-caesura', 'dsh-preset-switch', 'dsh-session-sounds',
-      'dsh-session-title-history', 'dsh-session-rewind', 'dsh-message-translate',
-      'dsh-composer-queue-indicator', 'dsh-auto-pin-session',
-    ],
-    '@miorin/dsh-atlas-continuity': ['dsh-vcs-panel', 'dsh-sideby-note', 'dsh-resonance'],
-    '@miorin/dsh-atlas-visual': [
-      'dsh-claudelike-ui', 'dsh-hide-signed-in-card', 'dsh-sidebar-brand',
-      'dsh-aggressive-sidebar', 'dsh-subtle-sidebar', 'dsh-sidebar-shortcut-swap', 'dsh-peak-clock',
-    ],
-  }
-
+  const locale = { revision: 1, active: 'zh' }
+  let labels: Record<string, Record<string, string>> = {}
   const ctx = {
-    effect(install: () => (() => void) | void) {
-      const dispose = install()
-      if (typeof dispose === 'function') effects.push(dispose)
-      return dispose
-    },
-    on(event: string, listener: () => void) {
-      let set = eventListeners.get(event)
-      if (!set) { set = new Set(); eventListeners.set(event, set) }
-      set.add(listener)
-      return () => set!.delete(listener)
-    },
-    get(key: string) {
-      if (key === 'pluginNavigation') {
-        return {
-          openBundle: (name: string) => { openedBundles.push(name) },
-          openList: () => { openedList += 1 },
-        }
-      }
-      return undefined
-    },
+    on,
+    effect: (mount: () => () => void) => cleanup.push(mount()),
     locale: {
-      register(ns: string, dict: Record<string, Record<string, string>>) {
-        locales.set(ns, dict)
-        return () => locales.delete(ns)
+      bind: () => (key: string, args: Record<string, string> = {}) => {
+        assert.ok(labels[locale.active]?.[key], `Unknown translation ${key}`)
+        return labels[locale.active][key]!.replace(/\{(\w+)\}/g, (_, name) => String(args[name]))
       },
-      bind(ns: string) {
-        return (key: string, params?: Record<string, unknown>) => {
-          const dict = locales.get(ns)?.[activeLocale] ?? locales.get(ns)?.en ?? {}
-          let text = dict[key] ?? key
-          if (params) {
-            for (const [k, v] of Object.entries(params)) {
-              text = text.replaceAll(`{${k}}`, String(v))
-            }
-          }
-          return text
-        }
+      register(namespace: string, values: typeof labels) {
+        assert.equal(namespace, 'dsh-atlas-profile')
+        labels = values
+        return () => { labels = {} }
       },
-      subscribe(listener: () => void) {
-        localeListeners.add(listener)
-        return () => localeListeners.delete(listener)
-      },
-      getSnapshot() {
-        return localeSnapshotObj
-      },
+      subscribe: (fn: () => void) => on('locale', fn),
+      getSnapshot: () => locale,
     },
     slots: {
-      inject(_owner: string, register: () => () => void) {
-        return register()
-      },
-      register(options: { name: string; id: string } & Record<string, unknown>, render: (p: Record<string, unknown>) => unknown) {
-        const key = `${options.name}:${options.id}`
-        slots.set(key, { name: options.name, options, render })
-        return () => slots.delete(key)
+      inject: (_: string, fn: () => unknown) => fn(),
+      register(meta: { id: string; name: string }, render: (props: unknown) => React.ReactElement) {
+        assert.equal(meta.id, 'atlas-profile')
+        slots.set(meta.name, { meta, render })
+        return () => slots.delete(meta.name)
       },
     },
-    configForms: {
-      get: () => form,
-    },
+    get: (key: string) => key === 'pluginNavigation' ? {
+      openBundle: (name: string) => actions.push(`open:${name}`), openList: () => actions.push('list'),
+    } : undefined,
+    configForms: { get: (id: string) => { assert.equal(id, right); return form } },
     remote: {
-      $on: (event: string, listener: () => void) => ctx.on(event, listener),
+      $on: on,
       pluginManager: {
         async listBundles(...args: unknown[]) {
-          const arity = options.listBundlesArity ?? 'strict-030'
-          if (arity === 'strict-030' && args.length !== 1) {
-            throw new Error(`client api: pluginManager/listBundles expected 1 argument(s), got ${args.length}`)
-          }
-          if (arity === 'legacy-023' && args.length !== 0) {
-            throw new Error(`client api: pluginManager/listBundles expected 0 argument(s), got ${args.length}`)
-          }
-          if (options.failList === 'throw') throw new Error('transport unavailable')
-          if (options.failList) return { ok: false, error: { message: 'boom' } }
-          return { ok: true, value: bundles.map(b => ({ ...b })) }
+          assert.deepEqual(args, [{}])
+          if (options.failList) throw new Error('offline')
+          return ok([...installed].map(name => ({
+            name, installed: true, enabled: selected.has(name), availability: 'profile', overrides: [],
+            rows: members(name).map(m => ({ rowId: m.rowId, moduleName: m.packageName, entryId: `entry:${m.rowId}` })),
+          })))
         },
         async listPlugins() {
-          if (options.failList) return { ok: false, error: { message: 'boom' } }
-          return { ok: true, value: plugins.map(p => ({ ...p })) }
+          return ok([...selected].flatMap(members).map(m => ({
+            entryId: `entry:${m.rowId}`, moduleName: m.packageName, enabled: enabled.has(m.rowId),
+          })))
         },
-        async installBundle(spec: string) {
-          actions.push(`install:${spec}`)
-          const rowIds = BUNDLE_ROWS[spec] ?? []
-          bundles.push(bundle(spec, rowIds, false, true))
-          return { ok: true, value: { changed: true, application: 'applied' } as ChangeResult }
+        async installBundle(name: string, options: { enabled: boolean }) {
+          assert.equal(options.enabled, false)
+          installed.add(name)
+          return changed(`install:${name}`)
         },
-        async setBundleEnabled(name: string, enabled: boolean) {
-          actions.push(`bundle:${name}=${enabled}`)
-          const idx = bundles.findIndex(b => b.name === name)
-          if (idx === -1) return { ok: false, error: { message: 'missing' } }
-          const rowIds = bundles[idx]!.rows.map(r => r.rowId)
-          bundles[idx] = bundle(name, rowIds, enabled, true)
-          if (enabled) {
-            for (const rowId of rowIds) {
-              if (!plugins.some(p => p.entryId === `entry:${rowId}`)) {
-                const defaultOn = name === '@miorin/dsh-atlas-visual'
-                  ? (rowId === 'dsh-aggressive-sidebar' || rowId === 'dsh-peak-clock')
-                  : name === '@miorin/dsh-atlas-continuity'
-                    ? rowId !== 'dsh-resonance'
-                    : true
-                plugins.push(makePlugin(rowId, defaultOn))
-              }
-            }
-            if (rowIds.includes('dsh-aggressive-sidebar')) {
-              modeStatus = 'ready'
-              updateFormSnapshot()
-            }
-          }
-          emitEvent('plugin-manager/changed')
-          return { ok: true, value: { changed: true, application: 'applied' } as ChangeResult }
+        async setBundleEnabled(name: string, active: boolean) {
+          if (active) {
+            selected.add(name)
+            for (const member of members(name)) if (member.defaultInBundle) enabled.add(member.rowId)
+          } else selected.delete(name)
+          return changed(`bundle:${name}=${active}`)
         },
-        async setPluginEnabled(entryId: PluginEntryId, enabled: boolean) {
-          actions.push(`plugin:${entryId}=${enabled}`)
-          const target = plugins.find(p => p.entryId === entryId)
-          if (target) {
-            (target as { enabled: boolean }).enabled = enabled
-          }
-          emitEvent('plugin-manager/changed')
-          return { ok: true, value: { changed: true, application: 'applied' } as ChangeResult }
+        async setPluginEnabled(id: string, active: boolean) {
+          const row = id.slice(6)
+          assert.ok(MEMBER_BY_ROW_ID.has(row))
+          if (active) enabled.add(row)
+          else enabled.delete(row)
+          return changed(`${row}=${active}`)
         },
       },
     },
   }
-
   plugin.apply(ctx)
-
-  const sectionEntry = slots.get('settings.section:atlas-profile')!
-  const iconEntry = slots.get('settings.section.icon:atlas-profile')!
-  const denied = options.deniedPermissions ?? new Set<string>()
-  const sectionProps = {
-    close: () => { closedCount += 1 },
-    useRemoteAccess: (perm: string) => !denied.has(perm),
+  const section = slots.get('settings.section')
+  let renderer: ReactTestRenderer
+  async function mount() {
+    await act(async () => {
+      renderer = create(section.render({ close: () => actions.push('close'), useRemoteAccess: (name: string) => !options.deny?.includes(name) }))
+    })
   }
-
-  return {
-    ctx,
-    effects,
-    locales,
-    slots,
-    sectionEntry,
-    iconEntry,
-    actions,
-    openedBundles,
-    getOpenedList: () => openedList,
-    getClosedCount: () => closedCount,
-    setLocale(next: 'zh' | 'en') {
-      activeLocale = next
-      localeSnapshotObj = { active: next, revision: localeSnapshotObj.revision + 1 }
-      for (const listener of localeListeners) listener()
-    },
-    renderSection() {
-      return sectionEntry.render(sectionProps)
-    },
-    dispose() {
-      for (const d of effects) d()
-    },
+  const nodes = (attribute: string, value?: string) => renderer.root.findAll((node: ReactTestInstance) =>
+    node.props?.[`data-atlas-${attribute}`] !== undefined && (value === undefined || node.props[`data-atlas-${attribute}`] === value))
+  const one = (key: string, value?: string) => {
+    const found = nodes(key, value)
+    assert.ok(found.length > 0, `${key} ${value ?? ''} not found`)
+    return found[0]!
+  }
+  async function click(key: string, value?: string) {
+    const target = one(key, value)
+    assert.ok(!target.props.disabled, `${key} is disabled`)
+    await act(async () => { await target.props.onClick() })
+  }
+  async function unmount() { await act(async () => renderer?.unmount()) }
+  async function dispose() {
+    await unmount()
+    cleanup.forEach(fn => fn())
+    assert.equal(slots.size, 0)
+    assert.deepEqual(labels, {})
+    for (const [event, set] of events) assert.equal(set.size, 0, `listener leaked for ${event}`)
+  }
+  return { mount, unmount, actions, enabled, dispose, labels, slots, one, nodes, click,
+    en: () => { locale.active = 'en'; emit('locale') },
+    text: () => JSON.stringify(renderer.toJSON()),
+    changes: () => nodes('change').map(node => node.props['data-atlas-change']).sort(),
   }
 }
 
-test('declares required Cordis services and complete 8-locale parity', () => {
-  assert.deepEqual([...plugin.inject], ['locale', 'slots', 'remote', 'remote.pluginManager', 'configForms'])
-
-  const harness = createHarness()
-  const labels = harness.locales.get('dsh-atlas-profile')!
-  assert.ok(labels !== undefined)
-  const baseKeys = Object.keys(labels.en!).sort()
-  assert.deepEqual(Object.keys(labels).sort(), ['de', 'en', 'es', 'fr', 'ja', 'pt', 'ru', 'zh'])
-  for (const [lang, dict] of Object.entries(labels)) {
-    assert.deepEqual(Object.keys(dict).sort(), baseKeys, `locale ${lang} must match en keys`)
-    for (const [key, val] of Object.entries(dict)) {
-      assert.ok(typeof val === 'string' && val.trim() !== '', `empty label ${lang}.${key}`)
+test('registers only the settings page, icon, required services and eight complete dictionaries', async () => {
+  const h = harness()
+  assert.deepEqual(plugin.inject, ['locale', 'slots', 'remote', 'remote.pluginManager', 'configForms'])
+  const { meta } = h.slots.get('settings.section')
+  assert.equal(meta.order, 5)
+  assert.equal(h.slots.get('settings.section.icon').meta.order, meta.order)
+  assert.equal(meta.label(), '模块化改良计划')
+  assert.equal(h.slots.get('settings.section.icon').render({ size: 16 }).props.width, 16)
+  assert.deepEqual(Object.keys(h.labels).sort(), ['de', 'en', 'es', 'fr', 'ja', 'pt', 'ru', 'zh'])
+  for (const [lang, labels] of Object.entries(h.labels)) {
+    assert.deepEqual(Object.keys(labels).sort(), Object.keys(h.labels.en!).sort())
+    for (const [key, text] of Object.entries(labels)) {
+      assert.ok(text.trim())
+      assert.deepEqual(text.match(/\{\w+\}/g)?.sort(), h.labels.en![key]!.match(/\{\w+\}/g)?.sort(), `${lang}.${key}`)
     }
   }
-  assert.equal('applyProfile' in labels.en!, false)
-  assert.equal(labels.zh?.nav, '模块化改良计划')
-  assert.equal(labels.en?.nav, 'Atlas')
-  assert.equal(labels.zh?.title, '模块化改良计划')
-  assert.equal(labels.en?.title, 'Modular Improvement Plan')
-  harness.dispose()
+  await h.mount()
+  assert.equal(h.nodes('preview').length, 2)
+  assert.equal(h.nodes('scene').length, 0)
+  assert.equal(h.nodes('right').length, 3)
+  await act(async () => h.en())
+  assert.equal(meta.label(), 'Atlas')
+  assert.match(h.text(), /Modular Improvement Plan/)
+  await h.click('profile-escape')
+  assert.deepEqual(h.actions, ['close', `open:${manager}`])
+  await h.dispose()
 })
 
-test('mounts settings.section and icon at order 5 and cleans up completely on dispose', () => {
-  const harness = createHarness()
-  assert.equal(harness.sectionEntry.options.id, 'atlas-profile')
-  assert.equal(harness.sectionEntry.options.order, 5)
-  assert.equal((harness.sectionEntry.options.label as () => string)(), '模块化改良计划')
-  assert.equal(harness.iconEntry.options.id, 'atlas-profile')
-
-  harness.setLocale('en')
-  assert.equal((harness.sectionEntry.options.label as () => string)(), 'Atlas')
-
-  let iconTree!: ReactTestRenderer
-  act(() => {
-    iconTree = create(harness.iconEntry.render({ size: 16, active: true }) as never)
-  })
-  assert.equal(iconTree.root.findByType('svg').props.width, 16)
-  act(() => { iconTree.unmount() })
-
-  harness.dispose()
-  assert.equal(harness.slots.size, 0)
-  assert.equal(harness.locales.size, 0)
-})
-
-test('renders profiles, asks confirmation before npm install, converges Balanced preset, and navigates cleanly', async () => {
-  const harness = createHarness({
-    initialBundles: [bundle('@miorin/dsh-atlas-atlas', ['dsh-atlas-atlas'], true)],
-  })
-  let renderer!: ReactTestRenderer
-  await act(async () => {
-    renderer = create(harness.renderSection() as never)
-    await Promise.resolve()
-    await Promise.resolve()
-  })
-
-  // Active status initially Native
-  const statusPill = renderer.root.find(node => node.props?.['data-atlas-profile-status'] !== undefined)
-  assert.match(String(statusPill.children[0]), /原生精简/)
-
-  // Clicking Balanced opens install confirmation modal first
-  const balancedCard = renderer.root.find(node => node.props?.['data-profile'] === 'balanced')
-  await act(async () => {
-    balancedCard.props.onClick()
-  })
-  const modal = renderer.root.find(node => node.props?.['data-primitive-modal'] !== undefined)
-  const installItems = modal.findAllByType('li').map(li => li.children[0])
-  assert.deepEqual(installItems, [
-    '@miorin/dsh-atlas-workspace',
-    '@miorin/dsh-atlas-session',
-    '@miorin/dsh-atlas-list',
+test('scenes combine without binding a profile, preserve shared choices and honor later edits', () => {
+  let draft = toggleScene(toggleScene(EMPTY, 'background'), 'focus')
+  draft = toggleScene(draft, 'background')
+  assert.deepEqual(compose({}, draft), SCENES.focus)
+  draft = toggleScene({ ...draft, edits: { quick: false, right: 'fullscreen', skin: true } }, 'files')
+  const preview = compose({}, draft)
+  assert.deepEqual(preview, { ...SCENES.focus, quick: false, ...SCENES.files, skin: true })
+  assert.deepEqual([...targets(difference({ ...SCENES.focus, skin: true, right: 'fullscreen' }, preview)).rows], [
+    ['workspace-switcher', false], ['dsh-preview-file-navigation', true], [right, true],
   ])
-
-  // Confirm install & apply
-  const confirmBtn = modal.findAllByType('button').find(b => b.children.includes('安装并应用'))!
-  await act(async () => {
-    confirmBtn.props.onClick()
-    await new Promise(resolve => setTimeout(resolve, 20))
-  })
-
-  assert.ok(harness.actions.includes('install:@miorin/dsh-atlas-workspace'))
-  assert.ok(harness.actions.includes('install:@miorin/dsh-atlas-session'))
-  assert.ok(harness.actions.includes('install:@miorin/dsh-atlas-list'))
-  assert.ok(harness.actions.includes('plugin:entry:dsh-next-actions=false'))
-  assert.ok(harness.actions.includes('plugin:entry:dsh-session-sounds=false'))
-  assert.ok(harness.actions.includes('plugin:entry:dsh-auto-pin-session=false'))
-
-  const updatedPill = renderer.root.find(node => node.props?.['data-atlas-profile-status'] !== undefined)
-  assert.match(String(updatedPill.children[0]), /轻度增益/)
-
-  // Toggle SegmentedControl to fullscreen and verify config write
-  const fullscreenTab = renderer.root.find(node => node.props?.['data-segment'] === 'fullscreen')
-  await act(async () => {
-    fullscreenTab.props.onClick()
-  })
-  const modal2 = renderer.root.find(node => node.props?.['data-primitive-modal'] !== undefined)
-  const confirmBtn2 = modal2.findAllByType('button').find(b => b.children.includes('安装并应用'))!
-  await act(async () => {
-    confirmBtn2.props.onClick()
-    await new Promise(resolve => setTimeout(resolve, 20))
-  })
-  assert.ok(harness.actions.includes('config:mode=fullscreen'))
-
-  // Escape hatch closes settings and opens dsh-atlas-atlas
-  const escapeBtn = renderer.root.find(node => node.props?.['data-atlas-profile-escape'] !== undefined)
-  await act(async () => {
-    escapeBtn.props.onClick()
-  })
-  assert.equal(harness.getClosedCount(), 1)
-  assert.deepEqual(harness.openedBundles, ['@miorin/dsh-atlas-atlas'])
-
-  harness.dispose()
 })
 
-test('handles read-only access and failed inventory load gracefully', async () => {
-  const deniedHarness = createHarness({
-    deniedPermissions: new Set(['pluginManager/listBundles']),
-  })
-  let deniedRenderer!: ReactTestRenderer
-  await act(async () => {
-    deniedRenderer = create(deniedHarness.renderSection() as never)
-  })
-  assert.match(JSON.stringify(deniedRenderer.toJSON()), /无权读取或调整/)
-  deniedHarness.dispose()
-
-  const failedHarness = createHarness({ failList: true })
-  let failedRenderer!: ReactTestRenderer
-  await act(async () => {
-    failedRenderer = create(failedHarness.renderSection() as never)
-    await Promise.resolve()
-  })
-  assert.match(JSON.stringify(failedRenderer.toJSON()), /读取插件状态失败/)
-  failedHarness.dispose()
-
-  const thrownHarness = createHarness({ failList: 'throw' })
-  let thrownRenderer!: ReactTestRenderer
-  await act(async () => {
-    thrownRenderer = create(thrownHarness.renderSection() as never)
-    await Promise.resolve()
-  })
-  assert.match(JSON.stringify(thrownRenderer.toJSON()), /读取插件状态失败/)
-  thrownHarness.dispose()
-
-  const legacyHarness = createHarness({ listBundlesArity: 'legacy-023' })
-  let legacyRenderer!: ReactTestRenderer
-  await act(async () => {
-    legacyRenderer = create(legacyHarness.renderSection() as never)
-    await Promise.resolve()
-    await Promise.resolve()
-  })
-  const legacyJson = JSON.stringify(legacyRenderer.toJSON())
-  assert.doesNotMatch(legacyJson, /读取插件状态失败/)
-  assert.match(legacyJson, /当前方案：原生精简/)
-  legacyHarness.dispose()
+test('projects and background compose across owners and leave sound, shortcuts, skin and pinning alone', async () => {
+  const enabled = ['dsh-subtle-sidebar', 'dsh-sidebar-shortcut-swap', 'dsh-claudelike-ui', 'dsh-hide-signed-in-card']
+  const h = harness({ enabled })
+  await h.mount()
+  await h.click('scenes')
+  await h.click('scene', 'projects')
+  await h.click('scene', 'background')
+  assert.deepEqual(h.changes(), ['badge', 'counts', 'filter', 'history', 'jobs', 'quick', 'subtitle'])
+  await h.click('apply')
+  assert.equal(h.actions.length, 7)
+  for (const id of enabled) assert.ok(h.enabled.has(id))
+  assert.ok(!h.enabled.has('dsh-auto-pin-session'))
+  assert.ok(!h.enabled.has('dsh-session-sounds'))
+  assert.ok(h.enabled.has('dsh-session-workspace-label'))
+  await h.dispose()
 })
 
-test('shows partial count, scopes customize link to fine-tune rows, and displays conflict alert with fix button', async () => {
-  const harness = createHarness({
-    initialBundles: [
-      bundle('@miorin/dsh-atlas-session', [
-        'dsh-next-actions', 'dsh-session-caesura', 'dsh-preset-switch', 'dsh-session-sounds',
-        'dsh-session-title-history', 'dsh-session-rewind', 'dsh-message-translate',
-        'dsh-composer-queue-indicator', 'dsh-auto-pin-session',
-      ], true),
-      bundle('@miorin/dsh-repo-atelier', ['dsh-vcs-panel'], true),
-      bundle('@miorin/dsh-atlas-visual', [
-        'dsh-claudelike-ui', 'dsh-hide-signed-in-card', 'dsh-sidebar-brand',
-        'dsh-aggressive-sidebar', 'dsh-subtle-sidebar', 'dsh-sidebar-shortcut-swap', 'dsh-peak-clock',
-      ], true),
-    ],
-    initialPlugins: [
-      makePlugin('dsh-preset-switch', true),
-      makePlugin('dsh-session-title-history', true),
-      makePlugin('dsh-session-rewind', true),
-      makePlugin('dsh-message-translate', true),
-      makePlugin('dsh-composer-queue-indicator', false),
-      makePlugin('dsh-session-caesura', false),
-      makePlugin('dsh-next-actions', false),
-      makePlugin('dsh-session-sounds', false),
-      makePlugin('dsh-auto-pin-session', false),
-      makePlugin('dsh-vcs-panel', true),
-      makePlugin('dsh-claudelike-ui', true),
-      makePlugin('dsh-hide-signed-in-card', false),
-      makePlugin('dsh-sidebar-brand', true),
-      makePlugin('dsh-aggressive-sidebar', false),
-      makePlugin('dsh-subtle-sidebar', false),
-      makePlugin('dsh-sidebar-shortcut-swap', false),
-      makePlugin('dsh-peak-clock', false),
-    ],
-  })
+test('removing a required owner drops the pending device edit without changing unrelated choices', async () => {
+  const h = harness()
+  await h.mount()
+  await h.click('question', 'list')
+  await h.click('option', 'favorites')
+  assert.deepEqual(h.changes(), ['filter', 'hide', 'watched'])
+  assert.match(h.text(), /列表控制（用于隐藏普通列表）/)
+  await h.click('reset', 'filter')
+  assert.deepEqual(h.changes(), ['watched'])
+  await h.click('question', 'navigation')
+  await h.click('option', 'compact')
+  await h.click('toggle', 'countSearch')
+  assert.ok(h.changes().includes('countSearch'))
+  await h.click('reset', 'quick')
+  assert.deepEqual(h.changes(), ['collapsed', 'counts', 'history', 'watched'])
+  await h.click('cancel')
+  assert.deepEqual(h.actions, [])
+  await h.dispose()
+})
 
-  let renderer!: ReactTestRenderer
-  await act(async () => {
-    renderer = create(harness.renderSection() as never)
-    await Promise.resolve()
-    await Promise.resolve()
-  })
+test('realistic mix only adds files and changes fullscreen, cancel is inert, undo survives reopening', async () => {
+  const enabled = [right, 'dsh-quiet-context-menu', 'dsh-subtle-sidebar', 'workspace-switcher', 'dsh-session-title-history',
+    'dsh-session-draft', 'dsh-session-list-toggle', 'dsh-collapsed-sidebar-status', 'dsh-hide-signed-in-card']
+  const h = harness({ enabled, mode: 'fullscreen' })
+  await h.mount()
+  await h.click('scenes')
+  assert.equal(h.one('scene', 'focus').props.disabled, true)
+  await h.click('scene', 'files')
+  assert.deepEqual(h.changes(), ['right', 'tree'])
+  assert.equal(h.one('preview', 'open').props['data-mode'], 'left-sidebar')
+  await h.click('cancel')
+  assert.deepEqual(h.actions, [])
+  assert.equal(h.one('preview', 'open').props['data-mode'], 'fullscreen')
+  await h.click('scene', 'files')
+  await h.click('apply')
+  assert.deepEqual(h.actions, ['dsh-preview-file-navigation=true', 'mode=left-sidebar'])
+  await h.unmount()
+  await h.mount()
+  await h.click('undo')
+  assert.deepEqual(h.changes(), ['right', 'tree'])
+  assert.equal(h.actions.length, 2)
+  await h.click('apply')
+  assert.deepEqual([...h.enabled], enabled)
+  assert.equal(h.actions.at(-1), 'mode=fullscreen')
+  await h.dispose()
+})
 
-  // Partial count shown for 4/6 quiet session tools
-  const text = JSON.stringify(renderer.toJSON())
-  assert.match(text, /已启用 4\/6/)
+test('restoring a layout without a user override clears the override before disabling its owner', async () => {
+  const h = harness()
+  await h.mount()
+  await h.click('right', 'fullscreen')
+  await h.click('apply')
+  await h.click('undo')
+  await h.click('apply')
+  assert.deepEqual(h.actions, [`${right}=true`, 'mode=fullscreen', 'inherit', `${right}=false`])
+  await h.dispose()
+})
 
-  // Only sidebarBrand has a customize link (not claudeSkin or vcsPanel)
-  const detailLinks = renderer.root.findAll(node => node.props?.['data-atlas-profile-detail'] !== undefined)
-  assert.deepEqual(detailLinks.map(n => n.props['data-atlas-profile-detail']), ['@miorin/dsh-atlas-visual'])
+test('only confirms the missing bundles and does not apply on dismissal', async () => {
+  const h = harness({ selected: [] })
+  await h.mount()
+  await h.click('scenes')
+  await h.click('scene', 'focus')
+  await h.click('scene', 'files')
+  assert.deepEqual(h.changes(), ['collapsed', 'counts', 'history', 'quick', 'right', 'tree'])
+  await h.click('apply')
+  assert.equal(h.nodes('confirm').length, 1)
+  await h.click('cancel')
+  assert.deepEqual(h.actions, [])
+  await h.click('apply')
+  await h.click('confirm')
+  assert.deepEqual(h.actions.filter(a => a.startsWith('install:')), [workspace, session, list, visual].map(name => `install:${name}`))
+  assert.deepEqual([...h.enabled].sort(), [right, 'dsh-collapsed-sidebar-status', 'dsh-preview-file-navigation',
+    'dsh-session-title-history', 'dsh-subtle-sidebar', 'workspace-switcher'])
+  assert.equal(h.nodes('changes').length, 0)
+  await h.dispose()
+})
 
-  // Dedicated Modes & Workbenches group renders Resonance mode switch
-  const modesGroup = renderer.root.find(node => node.props?.['data-group'] === 'modes')
-  assert.equal(modesGroup.findByType('h3').children.join(''), '专项模式')
-  const resonanceSwitch = modesGroup.find(node => node.props?.role === 'switch' && node.props?.['aria-label'] === '共鸣模式（空间共读）')
-  assert.equal(resonanceSwitch.props['aria-checked'], false)
+test('an unreadable active sidebar never assumes a layout and still allows unrelated changes', async () => {
+  const h = harness({ enabled: [right], mode: 'fullscreen', unavailable: true })
+  await h.mount()
+  assert.equal(h.nodes('preview', 'open').length, 0)
+  assert.equal(h.nodes('right').length, 0)
+  await h.click('scenes')
+  assert.ok(h.one('scene', 'files').props.disabled)
+  await h.click('scene', 'background')
+  await h.click('apply')
+  assert.deepEqual(h.actions.sort(), ['dsh-background-jobs-sidebar=true', 'dsh-collapsed-sidebar-status=true'])
+  await h.dispose()
+})
 
-  // Turning on sidebyNote while standalone @miorin/dsh-repo-atelier is active immediately surfaces conflict banner without installing
-  const vcsSwitch = renderer.root.find(node => node.props?.role === 'switch' && node.props?.['aria-label'] === '版本工作台（Git / jj）')
-  assert.equal(vcsSwitch.props['aria-checked'], true)
-  const sidebySwitch = renderer.root.find(node => node.props?.role === 'switch' && node.props?.['aria-label'] === '工作区边记部')
-  await act(async () => {
-    sidebySwitch.props.onClick()
-    await new Promise(resolve => setTimeout(resolve, 20))
-  })
-  const alertEl = renderer.root.find(node => node.props?.role === 'alert')
-  assert.match(alertEl.findByType('span').children.join(''), /@miorin\/dsh-repo-atelier/)
+test('readback keeps only outstanding changes after a rejected mode save', async () => {
+  const h = harness({ enabled: [right], mode: 'fullscreen', failSave: true })
+  await h.mount()
+  await h.click('scenes')
+  await h.click('scene', 'files')
+  await h.click('apply')
+  assert.deepEqual(h.changes(), ['right'])
+  assert.match(h.text(), /无法保存右栏/)
+  await h.click('cancel')
+  await h.click('undo')
+  assert.deepEqual(h.changes(), ['tree'])
+  await h.dispose()
+})
 
-  const fixBtn = alertEl.findByType('button')
-  await act(async () => {
-    fixBtn.props.onClick()
-  })
-  assert.equal(harness.getClosedCount(), 1)
-  assert.equal(harness.getOpenedList(), 1)
+test('device preferences use the original keys and notify the owner only on Apply, failures remain pending', async t => {
+  const data = new Map<string, string>()
+  const writes: string[] = []
+  const win = new EventTarget()
+  let denied = false
+  globals.window = Object.assign(win, { localStorage: {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem(key: string, value: string) { if (denied) throw new Error('denied'); data.set(key, value) },
+  } })
+  globals.StorageEvent = class extends Event { constructor(type: string, init: object) { super(type); Object.assign(this, init) } }
+  t.after(() => { delete globals.window; delete globals.StorageEvent })
+  win.addEventListener('storage', event => writes.push((event as StorageEvent).key!))
+  const h = harness({ enabled: ['dsh-watched-sessions', 'dsh-session-list-toggle', 'dsh-collapsed-sidebar-status', 'workspace-switcher'] })
+  await h.mount()
+  await h.click('question', 'list')
+  await h.click('option', 'favorites')
+  assert.deepEqual(h.changes(), ['hide'])
+  await h.click('question', 'navigation')
+  await h.click('toggle', 'countSearch')
+  assert.equal(data.size, 0)
+  await h.click('apply')
+  assert.deepEqual(writes, ['dsh.session-list-toggle.hide-list.v1', 'dsh.collapsed-sidebar-status.use-switcher.v1'])
+  assert.deepEqual([...data.values()], ['true', 'true'])
+  assert.deepEqual(h.actions, [])
+  await h.click('undo')
+  denied = true
+  await h.click('apply')
+  assert.match(h.text(), /存储权限/)
+  assert.deepEqual(h.changes(), ['countSearch', 'hide'])
+  denied = false
+  await h.click('apply')
+  assert.deepEqual([...data.values()], ['false', 'false'])
+  await h.dispose()
+})
 
-  harness.dispose()
+test('conflict, read-only, permission and loading failures never silently apply', async () => {
+  for (const [opts, pattern] of [
+    [{ failList: true }, /读取插件状态失败/], [{ deny: ['pluginManager/listPlugins'] }, /无权读取/],
+    [{ selected: ['@miorin/dsh-quiet-context-menu'] }, /重复项/], [{ enabled: [right], readOnly: true }, /只读/],
+    [{ selected: [], deny: ['pluginManager/installBundle'] }, /只读/],
+  ] as const) {
+    const h = harness(opts)
+    await h.mount()
+    if (h.nodes('right').length) {
+      await h.click('right', 'fullscreen')
+      assert.equal(h.one('apply').props.disabled, true)
+    }
+    assert.match(h.text(), pattern)
+    assert.deepEqual(h.actions, [])
+    await h.dispose()
+  }
 })

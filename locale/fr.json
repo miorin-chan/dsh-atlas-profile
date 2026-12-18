@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Profil du plan d’amélioration modulaire",
-    "description": "Gérez les profils d’expérience et les réglages clés du plan d’amélioration modulaire depuis les paramètres natifs.",
+    "description": "Dans Paramètres → Atlas, choisissez comment changer de session, organiser le volet gauche et ouvrir le volet droit.",
     "detail": "docs/DETAIL.fr.md"
   }
 }

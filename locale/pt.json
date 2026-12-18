@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Perfil do plano de melhoria modular",
-    "description": "Gerencie perfis de experiência e preferências principais do plano de melhoria modular nas configurações nativas.",
+    "description": "Em Configurações → Atlas, escolha como alternar entre sessões, organizar a barra lateral esquerda e abrir o painel direito.",
     "detail": "docs/DETAIL.pt.md"
   }
 }

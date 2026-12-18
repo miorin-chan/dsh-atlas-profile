@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Perfil del plan de mejora modular",
-    "description": "Administre perfiles de experiencia y ajustes clave del plan de mejora modular desde la configuración nativa.",
+    "description": "En Configuración → Atlas, elige cómo cambiar de sesión, organizar la barra lateral izquierda y abrir el panel derecho.",
     "detail": "docs/DETAIL.es.md"
   }
 }

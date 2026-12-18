@@ -1,2 +1,6 @@
-Adiciona a seção **Atlas** logo após **Geral** nas configurações nativas, com quatro perfis de experiência e controles principais.
-Trocar de perfil preserva as configurações individuais existentes e não desinstala nenhum pacote.
+Combine tarefas para iniciar com a barra lateral recolhida.
+Expanda a barra para selecionar arquivos à esquerda e ver uma prévia ampliada à direita.
+Confira o layout e as alterações antes de aplicá-las.
+A instalação de novos pacotes exige uma confirmação separada.
+
+[Guia em inglês](https://github.com/miorin-chan/dsh-atlas-profile/blob/main/README.md)

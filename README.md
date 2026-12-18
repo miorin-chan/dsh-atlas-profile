@@ -2,22 +2,40 @@
 
 [简体中文](README.zh.md)
 
-Manage Modular Improvement Plan experience profiles
-and high-level preferences directly inside DeepSeek Harness native Settings.
+Open **Settings → Atlas** in DeepSeek Harness to choose how to switch sessions,
+organize the left sidebar and open the right panel.
+Change one setting or combine tasks, then preview the layout before applying.
 
-Requires DeepSeek Harness `0.2.2-rc.5` or newer.
-Usually installed together with `@miorin/dsh-atlas-atlas`, or installed standalone
-from this directory (`pnpm install` first when loading from source).
+Requires DeepSeek Harness `0.2.2-rc.5` or newer. This plugin comes with `@miorin/dsh-atlas-atlas`.
+If you do not use the manager, run `pnpm install` in this directory and link the directory from **Plugins**.
+Choose one installation method. Both provide the same settings section.
 
-Open **Settings** → **Atlas** (directly below **General**) to pick one of four experience profiles (**Native**,
-**Balanced**, **Workbench**, **Immersive**) or toggle high-level capabilities
-without drilling into individual plugin detail pages.
-Missing official Atlas bundles are installed from npm only after explicit confirmation,
-and turning features off preserves existing per-member settings without uninstalling packages.
-For fine-grained per-plugin switches, custom brand images, or uninstalling bundles,
-use the footer button to jump straight to the full module manager.
+## Try combining two tasks
 
-Disabling **Profile Modular Improvement Plan** in **Plugins** removes the Settings tab and icon immediately
-while leaving all active Atlas modules untouched.
+1. Open **Start with a task** and choose **Make room for chat**.
+   The left sidebar starts collapsed.
+   You can still see session counts and use quick search to find a session by an earlier title.
+2. Add **Read several files in a row**. Expand the left sidebar when you need a file.
+   On wide screens, the preview covers the conversation and leaves the file list in reach.
+3. Compare the layout at startup with the layout when the right panel opens.
+   Adjust the sections for watched sessions, workspace files or background jobs,
+   then review the list and select **Apply changes**.
+
+Discarding a draft leaves your settings unchanged.
+**Hide the regular session list** and **Open quick search from counts** apply only on this device.
+
+Atlas changes only the selected features in active bundles.
+It asks separately before installing new bundles from npm.
+When Atlas enables or re-enables a bundle, its default features may load briefly
+before Atlas turns off the ones you didn’t select.
+
+After a successful update, select **Restore previous settings** to load the previous values into a draft.
+Apply that draft to restore the settings. Installed bundles stay in place.
+Refreshing the page or disabling this plugin clears the saved values for that last change.
+
+Select **Manage all modules** at the bottom to manage individual features, upload brand images or remove bundles.
+If the module manager is missing, the link opens the plugin list.
+Disabling **Profile Modular Improvement Plan** in **Plugins** removes the settings section.
+Other modules keep their existing settings and continue running.
 
 [Project documentation](docs/README.md)

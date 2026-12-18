@@ -29,9 +29,6 @@ importers:
       '@deepseek-ai/dsh-client-ui-plugin-manager':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1))
-      '@deepseek-ai/dsh-client-ui-primitives':
-        specifier: 0.3.0-rc.4
-        version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
       '@deepseek-ai/dsh-client-ui-renderer':
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)
@@ -171,11 +168,6 @@ packages:
 
   '@deepseek-ai/dsh-client-ui-plugin-manager@0.3.0-rc.4':
     resolution: {integrity: sha512-EKZWUP4uOaHKGSQZb5m/sjyHdrcF6CrXKn+cUAjQSCfStuvWjzxAuGidZKKkfmhT/fin2ulE8Ab0e9ORZJgZ8Q==}
-    peerDependencies:
-      '@deepseek-ai/cordis': ~4.2.1
-
-  '@deepseek-ai/dsh-client-ui-primitives@0.3.0-rc.4':
-    resolution: {integrity: sha512-IcHD9a4u5rx8n3+EnO9XBoQh5kUXsojIbAu460AFESArsSgnkQwG1mwtNGrU7YLycZ+MjuPjG/SN/TRHuz6h6A==}
     peerDependencies:
       '@deepseek-ai/cordis': ~4.2.1
 
@@ -905,10 +897,6 @@ snapshots:
       zod: 4.6.6
     transitivePeerDependencies:
       - '@deepseek-ai/dsh-error'
-
-  '@deepseek-ai/dsh-client-ui-primitives@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)':
-    dependencies:
-      '@deepseek-ai/cordis': 4.2.1(@deepseek-ai/cordis-plugin-include@1.2.1)(@deepseek-ai/cordis-plugin-loader@1.2.1)
 
   '@deepseek-ai/dsh-client-ui-renderer@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)':
     dependencies:

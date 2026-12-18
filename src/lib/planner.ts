@@ -1,20 +1,16 @@
 import type { BundleInfo, ChangeResult, ClientRemote, PluginInfo, RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
 import {
+  AGGRESSIVE_SIDEBAR_ENTRY_ID,
   ATLAS_BUNDLES,
   ATLAS_MANAGER_PACKAGE,
   ATLAS_MEMBERS,
   ATLAS_TOPICS,
-  CONTROL_BY_ID,
-  CONTROL_GROUPS,
   MEMBER_BY_ROW_ID,
   NPM_REGISTRY,
-  PROFILE_IDS,
-  getPresetTarget,
   membersOfTopic,
   type AggressiveOpeningMode,
+  type AtlasMemberSpec,
   type AtlasTopic,
-  type ControlId,
-  type ProfileId,
   type RightSidebarChoice,
 } from './catalog.js'
 
@@ -23,10 +19,7 @@ export type ProfileManagerClient = Pick<
   'listBundles' | 'listPlugins' | 'installBundle' | 'setBundleEnabled' | 'setPluginEnabled'
 >
 
-/**
- * Call Client `pluginManager.listBundles({})` for DSH 0.3.0+ strict positional arity,
- * falling back to 0 arguments when running on legacy DSH 0.2.2/0.2.3 gateways.
- */
+/** DSH 0.3.0 has strict positional arity. 0.2.2 and 0.2.3 accept zero arguments. */
 export async function listAllBundles(
   manager: Pick<ProfileManagerClient, 'listBundles'>,
 ): ReturnType<ProfileManagerClient['listBundles']> {
@@ -54,27 +47,9 @@ export interface RowSnapshot {
   readonly error?: string
 }
 
-export interface ControlSnapshot {
-  readonly id: ControlId
-  readonly status: 'on' | 'off' | 'partial'
-  readonly enabledCount: number
-  readonly totalCount: number
-  readonly installed: boolean
-  readonly readOnly: boolean
-  readonly error?: string
-  readonly detailBundle?: string
-  readonly rightSidebarChoice?: RightSidebarChoice
-}
-
-export type ActiveProfileMatch =
-  | { readonly kind: 'exact'; readonly id: ProfileId }
-  | { readonly kind: 'custom'; readonly nearest: ProfileId; readonly diffCount: number }
-
 export interface ProfileSnapshot {
   readonly rows: ReadonlyMap<string, RowSnapshot>
-  readonly controls: ReadonlyMap<ControlId, ControlSnapshot>
   readonly rightSidebar: RightSidebarChoice
-  readonly activeProfile: ActiveProfileMatch
   readonly managerInstalled: boolean
   readonly mobileVisible: boolean
 }
@@ -88,7 +63,7 @@ export interface PlanConflict {
 export interface MutationPlan {
   readonly installBundles: readonly string[]
   readonly bundleEnable: readonly string[]
-  readonly bundleDisable: readonly string[]
+  /** Only the requested changes. Defaults of a newly selected bundle are reconciled from its live rows. */
   readonly rowTargets: ReadonlyMap<string, boolean>
   readonly rightSidebarMode?: AggressiveOpeningMode
   readonly conflicts: readonly PlanConflict[]
@@ -115,45 +90,39 @@ export interface InspectOptions {
   readonly isMobileViewport?: boolean
 }
 
-const TIE_BREAK_ORDER: readonly ProfileId[] = ['balanced', 'workbench', 'immersive', 'native']
+export type RightSidebarConfigWriter = (
+  mode: AggressiveOpeningMode,
+) => Promise<'applied' | 'config-readonly' | 'config-failed'>
 
-function isBundleAvailable(bundle: BundleInfo | undefined): boolean {
-  return bundle !== undefined && bundle.installed && bundle.availability !== 'missing'
+interface Inventory {
+  readonly bundles: readonly BundleInfo[]
+  readonly plugins: readonly PluginInfo[]
 }
 
-function buildPluginMap(plugins: readonly PluginInfo[]): ReadonlyMap<string, PluginInfo> {
-  return new Map(plugins.map(entry => [entry.entryId, entry]))
+type BundleRow = BundleInfo['rows'][number]
+
+function declaresMember(bundle: BundleInfo, member: AtlasMemberSpec): boolean {
+  return bundle.rows.some(row => row.rowId === member.rowId && row.moduleName === member.packageName)
 }
 
-function findRowProviders(
-  bundles: readonly BundleInfo[],
-  rowId: string,
-): { readonly active?: BundleInfo; readonly installedAtlas?: BundleInfo; readonly installedStandalone?: BundleInfo; readonly missing?: BundleInfo } {
-  let active: BundleInfo | undefined
-  let installedAtlas: BundleInfo | undefined
-  let installedStandalone: BundleInfo | undefined
-  let missing: BundleInfo | undefined
+function isAvailable(bundle: BundleInfo): boolean {
+  return bundle.availability !== 'missing' && (bundle.enabled || bundle.installed || bundle.availability === 'installation')
+}
 
-  const member = MEMBER_BY_ROW_ID.get(rowId)
-  const atlasPkg = member ? ATLAS_BUNDLES[member.topic] : undefined
+function providerFor(member: AtlasMemberSpec, bundles: readonly BundleInfo[]): BundleInfo | undefined {
+  const providers = bundles.filter(bundle => declaresMember(bundle, member))
+  // A dormant bundle can also display the entryId of a live, conflicting provider.
+  // Only the selected layer owns the running row. Never replace its installation source.
+  return providers.find(bundle => bundle.enabled)
+    ?? providers.find(bundle => isAvailable(bundle) && bundle.name === ATLAS_BUNDLES[member.topic])
+    ?? providers.find(isAvailable)
+    ?? bundles.find(bundle => (bundle.installed || bundle.enabled)
+      && (bundle.name === ATLAS_BUNDLES[member.topic] || bundle.name === member.packageName))
+}
 
-  for (const bundle of bundles) {
-    if (!bundle.rows.some(row => row.rowId === rowId)) continue
-    if (bundle.enabled && active === undefined) {
-      active = bundle
-    }
-    if (bundle.installed && bundle.availability === 'missing') {
-      missing ??= bundle
-      continue
-    }
-    if (!bundle.installed) continue
-    if (bundle.name === atlasPkg) {
-      installedAtlas = bundle
-    } else {
-      installedStandalone ??= bundle
-    }
-  }
-  return { active, installedAtlas, installedStandalone, missing }
+function livePlugin(row: BundleRow, plugins: readonly PluginInfo[]): PluginInfo | undefined {
+  if (row.entryId === undefined) return undefined
+  return plugins.find(plugin => plugin.entryId === row.entryId && plugin.moduleName === row.moduleName)
 }
 
 export function inspectProfileState(
@@ -162,164 +131,76 @@ export function inspectProfileState(
   rightSidebarConfigMode: AggressiveOpeningMode | undefined,
   options: InspectOptions,
 ): ProfileSnapshot {
-  const pluginByEntryId = buildPluginMap(plugins)
   const rows = new Map<string, RowSnapshot>()
-
   for (const member of ATLAS_MEMBERS) {
-    const atlasPkg = ATLAS_BUNDLES[member.topic]
-    const providers = findRowProviders(bundles, member.rowId)
-    const owner = providers.active ?? providers.installedAtlas ?? providers.installedStandalone
-
-    let enabled = false
-    let entryId: string | undefined
-    let readOnlyReason: string | undefined
-    let error: string | undefined
-
-    if (providers.active !== undefined) {
-      const bundle = providers.active
-      const rowInfo = bundle.rows.find(row => row.rowId === member.rowId)
-      entryId = rowInfo?.entryId
-      const live = entryId ? pluginByEntryId.get(entryId) : undefined
-      enabled = live?.enabled === true
-      readOnlyReason = live?.readOnlyReason ?? bundle.readOnlyReason
-      if (bundle.error !== undefined) {
-        error = bundle.error.diagnostic || bundle.error.code
-      } else if (live?.fiberPhase === 'failed') {
-        error = live.diagnostic || 'failed'
-      }
-    } else if (owner !== undefined) {
-      readOnlyReason = owner.readOnlyReason
-      if (owner.error !== undefined) {
-        error = owner.error.diagnostic || owner.error.code
-      }
-    }
-
+    const owner = providerFor(member, bundles)
+    const row = owner?.rows.find(item => item.rowId === member.rowId && item.moduleName === member.packageName)
+    const live = owner?.enabled && row ? livePlugin(row, plugins) : undefined
+    const missing = owner !== undefined && (!isAvailable(owner) || row === undefined || (owner.enabled && !live))
+    const error = owner?.error?.diagnostic || owner?.error?.code
+      || (live?.fiberPhase === 'failed' ? live.diagnostic || 'failed' : undefined)
+    const readOnlyReason = live?.readOnlyReason ?? owner?.readOnlyReason
     rows.set(member.rowId, {
       rowId: member.rowId,
       topic: member.topic,
       packageName: member.packageName,
-      enabled,
-      installed: owner !== undefined && owner.availability !== 'missing',
-      ...(owner !== undefined ? {
+      enabled: live?.enabled === true,
+      installed: owner !== undefined && isAvailable(owner) && row !== undefined,
+      ...(owner && {
         providerBundle: owner.name,
-        providerKind: owner.name === atlasPkg ? 'atlas' : 'standalone',
-      } : {}),
-      ...(entryId !== undefined ? { entryId } : {}),
-      ...(readOnlyReason !== undefined ? { readOnlyReason } : {}),
-      ...(providers.missing !== undefined && owner === undefined ? { missingBundle: providers.missing.name } : {}),
-      ...(error !== undefined ? { error } : {}),
+        providerKind: owner.name === ATLAS_BUNDLES[member.topic] ? 'atlas' : 'standalone',
+      }),
+      ...(live && { entryId: live.entryId }),
+      ...(readOnlyReason && { readOnlyReason }),
+      ...(missing && { missingBundle: owner.name }),
+      ...(error && { error }),
     })
   }
 
-  const aggressiveOn = rows.get('dsh-aggressive-sidebar')?.enabled === true
-  const rightSidebar: RightSidebarChoice = !aggressiveOn
-    ? 'split'
-    : (rightSidebarConfigMode === 'fullscreen' ? 'fullscreen' : 'left-sidebar')
-
-  const controls = new Map<ControlId, ControlSnapshot>()
-  for (const group of CONTROL_GROUPS) {
-    for (const control of group.controls) {
-      let enabledCount = 0
-      let installedCount = 0
-      let readOnly = false
-      let firstError: string | undefined
-      let detailBundle: string | undefined
-
-      for (const rowId of control.rowIds) {
-        const row = rows.get(rowId)
-        if (!row) continue
-        if (row.enabled) enabledCount += 1
-        if (row.installed) installedCount += 1
-        if (row.readOnlyReason !== undefined) readOnly = true
-        if (firstError === undefined && row.error !== undefined) firstError = row.error
-        if (detailBundle === undefined && row.enabled && row.providerBundle !== undefined) {
-          detailBundle = row.providerBundle
-        }
-      }
-
-      const totalCount = control.rowIds.length
-      const status: ControlSnapshot['status'] =
-        enabledCount === 0 ? 'off' : enabledCount === totalCount ? 'on' : 'partial'
-
-      controls.set(control.id, {
-        id: control.id,
-        status,
-        enabledCount,
-        totalCount,
-        installed: installedCount === totalCount,
-        readOnly,
-        ...(firstError !== undefined ? { error: firstError } : {}),
-        ...(detailBundle !== undefined ? { detailBundle } : {}),
-        ...(control.id === 'rightSidebar' ? { rightSidebarChoice: rightSidebar } : {}),
-      })
-    }
-  }
-
-  let exactId: ProfileId | undefined
-  let bestNearest: ProfileId = 'native'
-  let bestDiff = Number.POSITIVE_INFINITY
-
-  for (const profileId of TIE_BREAK_ORDER) {
-    const target = getPresetTarget(profileId, { isMacOS: options.isMacOS })
-    let diffCount = 0
-    for (const [rowId, want] of target.rows) {
-      const actual = rows.get(rowId)?.enabled === true
-      if (actual !== want) diffCount += 1
-    }
-    if (
-      target.rightSidebarMode !== undefined
-      && target.rows.get('dsh-aggressive-sidebar') === true
-      && aggressiveOn
-      && rightSidebar !== target.rightSidebarMode
-    ) {
-      diffCount += 1
-    }
-    if (diffCount === 0 && exactId === undefined) {
-      exactId = profileId
-    }
-    if (diffCount < bestDiff) {
-      bestDiff = diffCount
-      bestNearest = profileId
-    }
-  }
-
-  const activeProfile: ActiveProfileMatch = exactId !== undefined
-    ? { kind: 'exact', id: exactId }
-    : { kind: 'custom', nearest: bestNearest, diffCount: bestDiff }
-
-  const managerInstalled = bundles.some(
-    bundle => bundle.name === ATLAS_MANAGER_PACKAGE && isBundleAvailable(bundle),
-  )
-
-  const mobileBundleNames = new Set([
-    ATLAS_BUNDLES.mobile,
-    '@miorin/dsh-swipe-back',
-    '@miorin/dsh-ios-top-clearance',
-  ])
-  const mobileVisible = Boolean(options.isMobileViewport) || bundles.some(
-    bundle => mobileBundleNames.has(bundle.name) && bundle.installed,
-  )
-
   return {
     rows,
-    controls,
-    rightSidebar,
-    activeProfile,
-    managerInstalled,
-    mobileVisible,
+    rightSidebar: rows.get(AGGRESSIVE_SIDEBAR_ENTRY_ID)?.enabled ? rightSidebarConfigMode ?? 'left-sidebar' : 'split',
+    managerInstalled: bundles.some(bundle => bundle.name === ATLAS_MANAGER_PACKAGE && isAvailable(bundle)),
+    mobileVisible: Boolean(options.isMobileViewport) || bundles.some(bundle => bundle.installed
+      && (bundle.name === ATLAS_BUNDLES.mobile || membersOfTopic('mobile').some(member => bundle.name === member.packageName))),
   }
 }
 
-function candidateRowIdsForBundle(bundlesByName: ReadonlyMap<string, BundleInfo>, bundleName: string): Set<string> {
-  const existing = bundlesByName.get(bundleName)
-  if (existing !== undefined && existing.rows.length > 0) {
-    return new Set(existing.rows.map(row => row.rowId))
+/** Even a disabled plugin reserves its row id while its bundle layer is selected. */
+function findConflicts(
+  { bundles, plugins }: Inventory,
+  activations: ReadonlySet<string>,
+  targets: ReadonlyMap<string, boolean>,
+): PlanConflict[] {
+  const selected = new Map<string, string>()
+  const conflicts: PlanConflict[] = []
+  for (const bundle of bundles) {
+    if (!bundle.enabled) continue
+    for (const { rowId } of bundle.rows) {
+      const existing = selected.get(rowId)
+      if (existing && existing !== bundle.name && targets.has(rowId)) {
+        conflicts.push({ targetBundle: bundle.name, existingBundle: existing, rowId })
+      }
+      selected.set(rowId, bundle.name)
+    }
   }
-  const topic = ATLAS_TOPICS.find(t => ATLAS_BUNDLES[t] === bundleName)
-  if (topic !== undefined) {
-    return new Set(membersOfTopic(topic).map(member => member.rowId))
+  // A profile patch can contribute a row outside all selected bundle layers.
+  for (const plugin of plugins) {
+    if (plugin.patchId && !selected.has(plugin.patchId)) selected.set(plugin.patchId, plugin.moduleName)
   }
-  return new Set()
+  for (const name of activations) {
+    const bundle = bundles.find(item => item.name === name && isAvailable(item))
+    const topic = ATLAS_TOPICS.find(key => ATLAS_BUNDLES[key] === name)
+    const rows = bundle?.rows ?? (topic ? membersOfTopic(topic) : [])
+    for (const { rowId } of rows) {
+      const other = selected.get(rowId)
+      if (other !== undefined) {
+        conflicts.push({ targetBundle: name, existingBundle: other, rowId })
+      }
+      selected.set(rowId, name)
+    }
+  }
+  return conflicts
 }
 
 export function buildMutationPlan(
@@ -328,211 +209,60 @@ export function buildMutationPlan(
   bundles: readonly BundleInfo[],
   plugins: readonly PluginInfo[],
 ): MutationPlan {
-  const snapshot = inspectProfileState(bundles, plugins, rightSidebarMode, { isMacOS: true })
-  const bundlesByName = new Map(bundles.map(bundle => [bundle.name, bundle]))
-  const installSet = new Set<string>()
-  const enableSet = new Set<string>()
-  const disableSet = new Set<string>()
-  const missingSet = new Set<string>()
+  const { rows } = inspectProfileState(bundles, plugins, undefined, { isMacOS: false })
+  const requested = new Map(targetRows)
+  if (requested.get(AGGRESSIVE_SIDEBAR_ENTRY_ID) === false) rightSidebarMode = undefined
+  if (rightSidebarMode !== undefined) requested.set(AGGRESSIVE_SIDEBAR_ENTRY_ID, true)
+  const install = new Set<string>()
+  const enable = new Set<string>()
+  const missing = new Set<string>()
   const rowTargets = new Map<string, boolean>()
   let readOnlyBlocked = false
 
-  // Determine which topics are affected by targetRows
-  const touchedTopics = new Set<AtlasTopic>()
-  for (const rowId of targetRows.keys()) {
-    const member = MEMBER_BY_ROW_ID.get(rowId)
-    if (member !== undefined) touchedTopics.add(member.topic)
-  }
-
-  for (const topic of touchedTopics) {
-    const atlasPkg = ATLAS_BUNDLES[topic]
-    const atlasBundle = bundlesByName.get(atlasPkg)
-    const topicMembers = membersOfTopic(topic)
-
-    const effectiveDesired = new Map<string, boolean>()
-    for (const member of topicMembers) {
-      const want = targetRows.get(member.rowId) ?? (snapshot.rows.get(member.rowId)?.enabled === true)
-      effectiveDesired.set(member.rowId, want)
-    }
-
-    const desiredOnMembers = topicMembers.filter(m => effectiveDesired.get(m.rowId) === true)
-    const desiredOffMembers = topicMembers.filter(m => effectiveDesired.get(m.rowId) === false)
-
-    // Handle standalone bundles providing rows in this topic that need to be turned OFF
-    for (const member of desiredOffMembers) {
-      const providers = findRowProviders(bundles, member.rowId)
-      if (providers.active !== undefined && providers.active.name !== atlasPkg) {
-        const standalone = providers.active
-        const standaloneAllOff = standalone.rows.every(r => effectiveDesired.get(r.rowId) === false)
-        if (standaloneAllOff) {
-          disableSet.add(standalone.name)
-          if (standalone.readOnlyReason !== undefined) readOnlyBlocked = true
-        } else {
-          rowTargets.set(member.rowId, false)
-          const live = member.rowId ? snapshot.rows.get(member.rowId) : undefined
-          if (live?.readOnlyReason !== undefined) readOnlyBlocked = true
-        }
-      }
-    }
-
-    if (desiredOnMembers.length === 0) {
-      if (atlasBundle?.enabled === true) {
-        disableSet.add(atlasPkg)
-        if (atlasBundle.readOnlyReason !== undefined) readOnlyBlocked = true
-      }
+  for (const [id, desired] of requested) {
+    const row = rows.get(id)
+    if (!row) {
+      missing.add(id)
       continue
     }
-
-    // Check which desired ON members are NOT already provided by an active or installed standalone bundle
-    const standaloneToEnable = new Set<string>()
-    let needsAtlasBundle = false
-    for (const member of desiredOnMembers) {
-      const providers = findRowProviders(bundles, member.rowId)
-      if (providers.active !== undefined) {
-        if (providers.active.name === atlasPkg) {
-          needsAtlasBundle = true
-        } else {
-          rowTargets.set(member.rowId, true)
-        }
-        continue
-      }
-      // If Atlas bundle is already installed, prefer it; otherwise use installed standalone if available.
-      if (isBundleAvailable(atlasBundle)) {
-        needsAtlasBundle = true
-      } else if (providers.installedStandalone !== undefined) {
-        standaloneToEnable.add(providers.installedStandalone.name)
-        rowTargets.set(member.rowId, true)
-      } else {
-        needsAtlasBundle = true
-      }
+    const owner = bundles.find(bundle => bundle.name === row.providerBundle)
+    const configuring = id === AGGRESSIVE_SIDEBAR_ENTRY_ID && rightSidebarMode !== undefined
+    if (row.missingBundle) {
+      missing.add(`${row.missingBundle} (${id})`)
+      continue
     }
-
-    for (const pkg of standaloneToEnable) {
-      const bundle = bundlesByName.get(pkg)
-      if (bundle?.readOnlyReason !== undefined) readOnlyBlocked = true
-      enableSet.add(pkg)
+    if (row.error && (desired || owner?.error)) {
+      missing.add(`${row.providerBundle} (${id}, ${row.error})`)
+      continue
     }
-
-    if (needsAtlasBundle) {
-      if (atlasBundle === undefined || (atlasBundle.availability === 'missing' && !atlasBundle.installed)) {
-        installSet.add(atlasPkg)
-        enableSet.add(atlasPkg)
-      } else if (atlasBundle.installed && atlasBundle.availability === 'missing') {
-        missingSet.add(atlasPkg)
-      } else {
-        if (atlasBundle.readOnlyReason !== undefined) readOnlyBlocked = true
-        if (!atlasBundle.enabled) {
-          enableSet.add(atlasPkg)
-        }
-      }
-
-      for (const member of topicMembers) {
-        const want = effectiveDesired.get(member.rowId)!
-        const providers = findRowProviders(bundles, member.rowId)
-        if (providers.active !== undefined && providers.active.name !== atlasPkg) {
-          // Handled via standalone above (if ON, left active; if OFF, disabled/turned off).
-          continue
-        }
-        rowTargets.set(member.rowId, want)
-        if (atlasBundle?.enabled === true) {
-          const live = snapshot.rows.get(member.rowId)
-          if (live !== undefined && live.enabled !== want && live.readOnlyReason !== undefined) {
-            readOnlyBlocked = true
-          }
-        }
-      }
+    if (row.enabled === desired && !configuring) continue
+    if (row.readOnlyReason) readOnlyBlocked = true
+    rowTargets.set(id, desired)
+    if (!desired || owner?.enabled) continue
+    if (owner) {
+      enable.add(owner.name)
+    } else {
+      install.add(ATLAS_BUNDLES[row.topic])
+      enable.add(ATLAS_BUNDLES[row.topic])
     }
   }
 
-  // Conflict detection against currently enabled bundles that will remain enabled
-  const conflicts = findConflicts(bundles, enableSet, disableSet, bundlesByName)
-
   return {
-    installBundles: ATLAS_TOPICS.map(t => ATLAS_BUNDLES[t]).filter(pkg => installSet.has(pkg)),
-    bundleEnable: [...enableSet],
-    bundleDisable: [...disableSet],
+    installBundles: ATLAS_TOPICS.map(topic => ATLAS_BUNDLES[topic]).filter(name => install.has(name)),
+    bundleEnable: [...enable],
     rowTargets,
-    ...(rightSidebarMode !== undefined ? { rightSidebarMode } : {}),
-    conflicts,
-    missingBundles: [...missingSet],
+    ...(rightSidebarMode !== undefined && { rightSidebarMode }),
+    conflicts: findConflicts({ bundles, plugins }, enable, requested),
+    missingBundles: [...missing],
     readOnlyBlocked,
   }
 }
 
-function findConflicts(
-  bundles: readonly BundleInfo[],
-  enableSet: ReadonlySet<string>,
-  disableSet: ReadonlySet<string>,
-  bundlesByName: ReadonlyMap<string, BundleInfo>,
-): PlanConflict[] {
-  const conflicts: PlanConflict[] = []
-  for (const pkg of enableSet) {
-    const candidateRows = candidateRowIdsForBundle(bundlesByName, pkg)
-    if (candidateRows.size === 0) continue
-    for (const other of bundles) {
-      if (!other.enabled || other.name === pkg || disableSet.has(other.name)) continue
-      const match = other.rows.find(row => candidateRows.has(row.rowId))
-      if (match !== undefined) {
-        conflicts.push({
-          targetBundle: pkg,
-          existingBundle: other.name,
-          rowId: match.rowId,
-        })
-      }
-    }
-  }
-  return conflicts
-}
-
-export function planPresetApplication(
-  presetId: ProfileId,
-  bundles: readonly BundleInfo[],
-  plugins: readonly PluginInfo[],
-  options: { readonly isMacOS: boolean },
-): MutationPlan {
-  const target = getPresetTarget(presetId, options)
-  return buildMutationPlan(target.rows, target.rightSidebarMode, bundles, plugins)
-}
-
-export function planControlToggle(
-  controlId: ControlId,
-  desired: boolean,
-  bundles: readonly BundleInfo[],
-  plugins: readonly PluginInfo[],
-): MutationPlan {
-  const spec = CONTROL_BY_ID.get(controlId)
-  if (spec === undefined) {
-    return {
-      installBundles: [],
-      bundleEnable: [],
-      bundleDisable: [],
-      rowTargets: new Map(),
-      conflicts: [],
-      missingBundles: [],
-      readOnlyBlocked: false,
-    }
-  }
-  const targetRows = new Map<string, boolean>()
-  for (const rowId of spec.rowIds) {
-    targetRows.set(rowId, desired)
-  }
-  return buildMutationPlan(targetRows, undefined, bundles, plugins)
-}
-
-export function planRightSidebarChoice(
-  choice: RightSidebarChoice,
-  bundles: readonly BundleInfo[],
-  plugins: readonly PluginInfo[],
-): MutationPlan {
-  if (choice === 'split') {
-    return planControlToggle('rightSidebar', false, bundles, plugins)
-  }
-  const targetRows = new Map<string, boolean>([['dsh-aggressive-sidebar', true]])
-  return buildMutationPlan(targetRows, choice, bundles, plugins)
-}
-
-function resultDetail(result: ChangeResult): string | undefined {
-  return result.error?.diagnostic || result.packageResult?.kind || result.error?.code
+function blocker(plan: MutationPlan): ExecutionNotice | undefined {
+  const conflict = plan.conflicts[0]
+  if (conflict) return { kind: 'conflict', bundle: conflict.existingBundle, row: conflict.rowId }
+  if (plan.missingBundles.length > 0) return { kind: 'bundleMissing', detail: plan.missingBundles.join(', ') }
+  if (plan.readOnlyBlocked) return { kind: 'readOnly' }
 }
 
 function unwrapRemote<T>(answer: RemoteResult<T>): T {
@@ -540,9 +270,144 @@ function unwrapRemote<T>(answer: RemoteResult<T>): T {
   return answer.value
 }
 
-export type RightSidebarConfigWriter = (
-  mode: AggressiveOpeningMode,
-) => Promise<'applied' | 'config-readonly' | 'config-failed'>
+async function readInventory(manager: ProfileManagerClient): Promise<Inventory> {
+  const [bundles, plugins] = await Promise.all([listAllBundles(manager), manager.listPlugins()])
+  return { bundles: unwrapRemote(bundles), plugins: unwrapRemote(plugins) }
+}
+
+function outcome(change: ChangeResult, failure: 'installFailed' | 'applyFailed'): ExecutionNotice | undefined {
+  switch (change.application) {
+    case 'applied': return
+    case 'restart-required': return { kind: 'restart' }
+    case 'overridden': return { kind: 'overridden' }
+    case 'cancelled': return { kind: 'cancelled' }
+    case 'failed': return { kind: failure, detail: change.error?.diagnostic || change.packageResult?.kind || change.error?.code }
+  }
+}
+
+function failure(kind: 'installFailed' | 'applyFailed' | 'configFailed', error: unknown): ExecutionNotice {
+  return { kind, detail: error instanceof Error ? error.message : String(error) }
+}
+
+/** Never expand an earlier confirmation when installation or another client changed the inventory. */
+function recheck(plan: MutationPlan, inventory: Inventory, allowInstall: boolean): MutationPlan | ExecutionNotice {
+  const current = buildMutationPlan(plan.rowTargets, plan.rightSidebarMode, inventory.bundles, inventory.plugins)
+  const additional = current.installBundles.find(name => !allowInstall || !plan.installBundles.includes(name))
+    ?? current.bundleEnable.find(name => !plan.bundleEnable.includes(name))
+  return blocker(current) ?? (additional ? { kind: 'bundleMissing', detail: additional } : current)
+}
+
+interface RowChange {
+  readonly plugin: PluginInfo
+  readonly desired: boolean
+}
+
+/** Validate the whole set before touching any entry. Re-read after writes to detect ineffective changes. */
+function rowChanges(
+  inventory: Inventory,
+  targets: ReadonlyMap<string, boolean>,
+): RowChange[] | ExecutionNotice {
+  const changes: RowChange[] = []
+  for (const [id, desired] of targets) {
+    const providers = inventory.bundles.filter(bundle => bundle.enabled && bundle.rows.some(row => row.rowId === id))
+    if (providers.length > 1) return { kind: 'conflict', bundle: providers[1]!.name, row: id }
+    const bundle = providers[0]
+    const row = bundle?.rows.find(item => item.rowId === id)
+    const plugin = row && livePlugin(row, inventory.plugins)
+    const member = MEMBER_BY_ROW_ID.get(id)
+    if (!bundle || !plugin || (member && plugin.moduleName !== member.packageName)) {
+      return { kind: 'bundleMissing', detail: id }
+    }
+    if (bundle.error) return { kind: 'applyFailed', detail: bundle.error.diagnostic || bundle.error.code }
+    if (desired && plugin.fiberPhase === 'failed') return { kind: 'applyFailed', detail: plugin.diagnostic || id }
+    if (plugin.enabled === desired) continue
+    if (bundle.readOnlyReason || plugin.readOnlyReason) return { kind: 'readOnly' }
+    changes.push({ plugin, desired })
+  }
+  return changes
+}
+
+async function applyRows(
+  manager: ProfileManagerClient,
+  inventory: Inventory,
+  targets: ReadonlyMap<string, boolean>,
+  changed?: PluginInfo[],
+): Promise<Inventory | ExecutionNotice> {
+  const changes = rowChanges(inventory, targets)
+  if (!Array.isArray(changes)) return changes
+  if (changes.length === 0) return inventory
+  // Close newly exposed defaults before starting any requested opt-ins.
+  for (const { plugin, desired } of changes.sort((a, b) => Number(a.desired) - Number(b.desired))) {
+    const result = unwrapRemote(await manager.setPluginEnabled(plugin.entryId, desired))
+    if (result.changed) changed?.push(plugin)
+    const notice = outcome(result, 'applyFailed')
+    if (notice) return notice
+  }
+  const latest = await readInventory(manager)
+  const remaining = rowChanges(latest, targets)
+  if (!Array.isArray(remaining)) return remaining
+  return remaining.length ? { kind: 'overridden' } : latest
+}
+
+/** Only compensate the layer this operation just selected. Leave prior selections and their configs alone. */
+async function restoreSelection(
+  manager: ProfileManagerClient,
+  name: string,
+  changed: readonly PluginInfo[],
+  notice: ExecutionNotice,
+): Promise<ExecutionNotice> {
+  const failed: string[] = []
+  for (const plugin of [...changed].reverse()) {
+    try {
+      const restored = unwrapRemote(await manager.setPluginEnabled(plugin.entryId, plugin.enabled))
+      if (restored.application !== 'applied' && restored.application !== 'restart-required') failed.push(plugin.entryId)
+    } catch { failed.push(plugin.entryId) }
+  }
+  try {
+    const restored = unwrapRemote(await manager.setBundleEnabled(name, false))
+    if (restored.application !== 'applied' && restored.application !== 'restart-required') failed.push(name)
+  } catch { failed.push(name) }
+  return failed.length ? { kind: 'applyFailed', detail: `${notice.kind} (${failed.join(', ')})` } : notice
+}
+
+/**
+ * DSH only exposes setPluginEnabled for live entries. An unselected layer has no editable rows.
+ * Read the actual layer immediately after selecting it, including members newer than this catalog.
+ */
+async function activate(
+  manager: ProfileManagerClient,
+  source: BundleInfo,
+  plan: MutationPlan,
+): Promise<Inventory | ExecutionNotice> {
+  const name = source.name
+  const result = unwrapRemote(await manager.setBundleEnabled(name, true))
+  const notice = outcome(result, 'applyFailed')
+  // Another client may have enabled the bundle since preflight. Do not touch its defaults.
+  if (!result.changed) return notice ?? readInventory(manager)
+  const changed: PluginInfo[] = []
+  if (notice) return restoreSelection(manager, name, changed, notice)
+  try {
+    const inventory = await readInventory(manager)
+    const bundle = inventory.bundles.find(item => item.name === name && item.enabled)
+    const missing = source.rows.find(row => plan.rowTargets.has(row.rowId)
+      && !bundle?.rows.some(live => live.rowId === row.rowId && live.moduleName === row.moduleName))
+    if (!bundle || missing) {
+      return restoreSelection(manager, name, changed, { kind: 'bundleMissing', detail: missing?.rowId ?? name })
+    }
+    const targets = new Map<string, boolean>()
+    const aggregate = ATLAS_TOPICS.some(topic => ATLAS_BUNDLES[topic] === name)
+    for (const row of bundle.rows) {
+      // The aggregate's own runtime and its subpaths own the settings UI, not a member choice.
+      if (!plan.rowTargets.has(row.rowId)
+        && (!aggregate || row.moduleName === name || row.moduleName.startsWith(`${name}/`))) continue
+      targets.set(row.rowId, plan.rowTargets.get(row.rowId) ?? false)
+    }
+    const settled = await applyRows(manager, inventory, targets, changed)
+    return 'kind' in settled ? restoreSelection(manager, name, changed, settled) : settled
+  } catch (error) {
+    return restoreSelection(manager, name, changed, failure('applyFailed', error))
+  }
+}
 
 export async function executeMutationPlan(
   manager: ProfileManagerClient,
@@ -550,165 +415,53 @@ export async function executeMutationPlan(
   writeRightSidebarMode: RightSidebarConfigWriter,
   onProgress: (stage: ExecutionProgress) => void,
 ): Promise<ExecutionResult> {
-  if (plan.missingBundles.length > 0) {
-    return { ok: false, notice: { kind: 'bundleMissing', detail: plan.missingBundles.join(', ') } }
-  }
-  if (plan.conflicts.length > 0) {
-    const first = plan.conflicts[0]!
-    return { ok: false, notice: { kind: 'conflict', bundle: first.existingBundle, row: first.rowId } }
-  }
-  if (plan.readOnlyBlocked) {
-    return { ok: false, notice: { kind: 'readOnly' } }
-  }
+  const blocked = blocker(plan)
+  if (blocked) return { ok: false, notice: blocked }
+  if (plan.rowTargets.size === 0 && plan.rightSidebarMode === undefined) return { ok: true }
+  let stage: 'installFailed' | 'applyFailed' | 'configFailed' = 'applyFailed'
+  try {
+    let inventory = await readInventory(manager)
+    const preflight = recheck(plan, inventory, true)
+    if ('kind' in preflight) return { ok: false, notice: preflight }
 
-  let restartRequired = false
-  let overridden = false
-
-  if (plan.installBundles.length > 0) {
-    onProgress('installing')
-    for (const pkg of plan.installBundles) {
-      try {
-        const result = unwrapRemote(await manager.installBundle(pkg, {
+    if (preflight.installBundles.length) {
+      stage = 'installFailed'
+      onProgress('installing')
+      for (const name of preflight.installBundles) {
+        const result = unwrapRemote(await manager.installBundle(name, {
           registry: NPM_REGISTRY,
           saveExact: true,
           enabled: false,
         }))
-        if (result.application === 'restart-required') {
-          restartRequired = true
-        } else if (result.application === 'cancelled') {
-          return { ok: false, notice: { kind: 'cancelled' } }
-        } else if (result.application === 'overridden') {
-          return { ok: false, notice: { kind: 'overridden' } }
-        } else if (result.application === 'failed' && result.error?.code !== 'already-installed') {
-          return { ok: false, notice: { kind: 'installFailed', detail: resultDetail(result) } }
-        }
-      } catch (error) {
-        return {
-          ok: false,
-          notice: { kind: 'installFailed', detail: error instanceof Error ? error.message : String(error) },
-        }
+        const notice = outcome(result, stage)
+        if (notice && result.error?.code !== 'already-installed') return { ok: false, notice }
       }
-    }
-  }
-
-  onProgress('applying')
-
-  try {
-    const currentBundles = unwrapRemote(await listAllBundles(manager))
-    const bundlesByName = new Map(currentBundles.map(bundle => [bundle.name, bundle]))
-    const enableSet = new Set(plan.bundleEnable)
-    const disableSet = new Set(plan.bundleDisable)
-
-    // Re-check conflicts after any fresh installation
-    const postInstallConflicts = findConflicts(currentBundles, enableSet, disableSet, bundlesByName)
-    if (postInstallConflicts.length > 0) {
-      const first = postInstallConflicts[0]!
-      return { ok: false, notice: { kind: 'conflict', bundle: first.existingBundle, row: first.rowId } }
+      inventory = await readInventory(manager)
     }
 
-    for (const pkg of plan.bundleDisable) {
-      const bundle = bundlesByName.get(pkg)
-      if (!bundle?.enabled) continue
-      const result = unwrapRemote(await manager.setBundleEnabled(pkg, false))
-      if (result.application === 'restart-required') {
-        restartRequired = true
-      } else if (result.application === 'overridden') {
-        overridden = true
-      } else if (result.application === 'cancelled') {
-        return { ok: false, notice: { kind: 'cancelled' } }
-      } else if (result.application === 'failed') {
-        return { ok: false, notice: { kind: 'applyFailed', detail: resultDetail(result) } }
-      }
+    stage = 'applyFailed'
+    onProgress('applying')
+    for (const name of plan.bundleEnable) {
+      const current = recheck(plan, inventory, false)
+      if ('kind' in current) return { ok: false, notice: current }
+      if (!current.bundleEnable.includes(name)) continue
+      const source = inventory.bundles.find(bundle => bundle.name === name)
+      if (!source) return { ok: false, notice: { kind: 'bundleMissing', detail: name } }
+      const settled = await activate(manager, source, plan)
+      if ('kind' in settled) return { ok: false, notice: settled }
+      inventory = settled
     }
+    const applied = await applyRows(manager, inventory, plan.rowTargets)
+    if ('kind' in applied) return { ok: false, notice: applied }
 
-    for (const pkg of plan.bundleEnable) {
-      const bundle = bundlesByName.get(pkg)
-      if (bundle === undefined || bundle.availability === 'missing') {
-        if (restartRequired) continue
-        return { ok: false, notice: { kind: 'bundleMissing', detail: pkg } }
-      }
-      if (bundle.enabled) continue
-      if (bundle.error !== undefined) {
-        return { ok: false, notice: { kind: 'applyFailed', detail: bundle.error.diagnostic || bundle.error.code } }
-      }
-      const result = unwrapRemote(await manager.setBundleEnabled(pkg, true))
-      if (result.application === 'restart-required') {
-        restartRequired = true
-      } else if (result.application === 'overridden') {
-        overridden = true
-      } else if (result.application === 'cancelled') {
-        return { ok: false, notice: { kind: 'cancelled' } }
-      } else if (result.application === 'failed') {
-        if (result.changed) {
-          try { await manager.setBundleEnabled(pkg, false) } catch { /* Best effort rollback. */ }
-        }
-        return { ok: false, notice: { kind: 'applyFailed', detail: resultDetail(result) } }
-      }
+    if (plan.rightSidebarMode !== undefined) {
+      stage = 'configFailed'
+      onProgress('configuring')
+      const saved = await writeRightSidebarMode(plan.rightSidebarMode)
+      if (saved !== 'applied') return { ok: false, notice: { kind: saved === 'config-readonly' ? 'configReadOnly' : 'configFailed' } }
     }
-
-    if (plan.rowTargets.size > 0) {
-      const [latestBundles, latestPlugins] = await Promise.all([
-        listAllBundles(manager).then(unwrapRemote),
-        manager.listPlugins().then(unwrapRemote),
-      ])
-      const pluginByEntryId = buildPluginMap(latestPlugins)
-      const liveEntryByRow = new Map<string, PluginInfo>()
-
-      for (const bundle of latestBundles) {
-        if (!bundle.enabled) continue
-        for (const row of bundle.rows) {
-          if (!row.entryId || liveEntryByRow.has(row.rowId)) continue
-          const live = pluginByEntryId.get(row.entryId)
-          if (live !== undefined) liveEntryByRow.set(row.rowId, live)
-        }
-      }
-
-      for (const [rowId, desired] of plan.rowTargets) {
-        const live = liveEntryByRow.get(rowId)
-        if (live === undefined) {
-          // When enabling/installing a bundle requires a restart, its fibers are not live yet.
-          if (restartRequired) continue
-          continue
-        }
-        if (live.enabled === desired) continue
-        if (live.readOnlyReason !== undefined) {
-          return { ok: false, notice: { kind: 'readOnly' } }
-        }
-        const result = unwrapRemote(await manager.setPluginEnabled(live.entryId, desired))
-        if (result.application === 'restart-required') {
-          restartRequired = true
-        } else if (result.application === 'overridden') {
-          overridden = true
-        } else if (result.application === 'cancelled') {
-          return { ok: false, notice: { kind: 'cancelled' } }
-        } else if (result.application === 'failed') {
-          return { ok: false, notice: { kind: 'applyFailed', detail: resultDetail(result) } }
-        }
-      }
-    }
+    return { ok: true }
   } catch (error) {
-    return {
-      ok: false,
-      notice: { kind: 'applyFailed', detail: error instanceof Error ? error.message : String(error) },
-    }
+    return { ok: false, notice: failure(stage, error) }
   }
-
-  if (plan.rightSidebarMode !== undefined && !restartRequired) {
-    onProgress('configuring')
-    const configOutcome = await writeRightSidebarMode(plan.rightSidebarMode)
-    if (configOutcome === 'config-readonly') {
-      return { ok: false, notice: { kind: 'configReadOnly' } }
-    }
-    if (configOutcome === 'config-failed') {
-      return { ok: false, notice: { kind: 'configFailed' } }
-    }
-  }
-
-  if (restartRequired) {
-    return { ok: true, notice: { kind: 'restart' } }
-  }
-  if (overridden) {
-    return { ok: false, notice: { kind: 'overridden' } }
-  }
-  return { ok: true }
 }

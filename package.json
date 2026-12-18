@@ -2,7 +2,7 @@
   "name": "@miorin/dsh-atlas-profile",
   "version": "0.1.2",
   "license": "MIT",
-  "description": "Manage Modular Improvement Plan experience profiles and high-level preferences from native Settings.",
+  "description": "Combine navigation and sidebar preferences in Settings, preview the layout and apply only selected changes.",
   "type": "module",
   "keywords": [
     "deepseek-harness",
@@ -71,7 +71,6 @@
     "@deepseek-ai/dsh-client-connection": "0.3.0-rc.4",
     "@deepseek-ai/dsh-client-locale": "0.3.0-rc.4",
     "@deepseek-ai/dsh-client-ui-plugin-manager": "0.3.0-rc.4",
-    "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-rc.4",
     "@deepseek-ai/dsh-client-ui-renderer": "0.3.0-rc.4",
     "@deepseek-ai/dsh-client-ui-settings": "0.3.0-rc.4",
     "@deepseek-ai/dsh-client-ui-slots": "0.3.0-rc.4",
