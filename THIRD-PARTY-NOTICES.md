@@ -2,7 +2,10 @@
 
 Profile Modular Improvement Plan integrates with `@deepseek-ai/dsh-client-ui-settings@0.3.0-rc.4` (`settings.section`,
 `settings.section.icon`, `configForms`) using host `--dsw-alias-*` theme tokens.
-The page uses React and native HTML controls.
+The page uses React and the host's `@deepseek-ai/dsh-client-ui-primitives@0.3.0-rc.4` components
+and icons through the Web module loader.
+The spacing and grouping follow the General settings section
+in `@deepseek-ai/dsh-client-ui-settings-general@0.3.0-rc.4`.
 Its diagrams are original artwork.
 
 MIT License

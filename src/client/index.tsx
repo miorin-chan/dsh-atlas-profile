@@ -4,6 +4,7 @@ import type { BundleInfo, ClientRemote, PluginInfo } from '@deepseek-ai/dsh-api-
 import type {} from '@deepseek-ai/dsh-client-connection/client'
 import type { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+import { Button, IconCloseOutlineRegular, IconRightUpOutlineRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ConfigForm, ConfigForms, SettingsSectionIconOwnerProps } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
@@ -23,7 +24,7 @@ import {
 import { devicePreferences, saveDevice, watchDevice } from './device.js'
 import { LABELS } from './labels.js'
 import type { ProfileLabelKey, Translate } from './messages.js'
-import { Questions } from './questions.js'
+import { Chevron, Questions } from './questions.js'
 import { CSS } from './styles.js'
 
 const NS = ENTRY_ID
@@ -234,8 +235,11 @@ export function apply(ctx: ClientContext): void {
     const heading = <h2 id={headingId}>{t('title')}</h2>
     if (!canList || inventory.kind !== 'ready') {
       return <section data-atlas-profile="" aria-labelledby={headingId}>{heading}
-        <p role="status">{t(!canList ? 'readDenied' : inventory.kind === 'failed' ? 'loadFailed' : 'loading')}</p>
-        {canList && inventory.kind === 'failed' && <button className="ap-button" type="button" onClick={refresh}>{t('retry')}</button>}
+        <p className="ap-message" role="status">
+          <StateDot state={!canList || inventory.kind === 'failed' ? 'warning' : 'ongoing'} />
+          {t(!canList ? 'readDenied' : inventory.kind === 'failed' ? 'loadFailed' : 'loading')}
+        </p>
+        {canList && inventory.kind === 'failed' && <Button variant="outline" size="sm" onClick={refresh}>{t('retry')}</Button>}
       </section>
     }
     const { snapshot, base } = read(inventory, narrow)
@@ -274,21 +278,23 @@ export function apply(ctx: ClientContext): void {
     const undo = previous && difference(base, previous.patch)
     return <section data-atlas-profile="" data-ready="" aria-labelledby={headingId} aria-busy={busy}>
       {heading}
-      <fieldset disabled={busy || !canTogglePlugin}>
+      <fieldset disabled={busy || !canTogglePlugin} aria-label={t('title')}>
         <Questions t={t} snapshot={snapshot} settings={settings} mac={mac} narrow={narrow} draft={draft}
           installed={new Set(inventory.bundles.filter(pkg => pkg.installed).map(pkg => pkg.name))}
           layoutStatus={layoutStatus} change={change} openBundle={open} />
       </fieldset>
-      {open && <button className="ap-button ap-manage" type="button" disabled={busy} data-atlas-profile-escape=""
+      {open && <Button variant="outline" size="sm" className="ap-manage" disabled={busy} data-atlas-profile-escape=""
         onClick={() => open(snapshot.managerInstalled ? ATLAS_MANAGER_PACKAGE : undefined)}>
-        {t(snapshot.managerInstalled ? 'manage' : 'pluginList')} ↗
-      </button>}
-      {(busy || feedback || changed.length > 0 || (undo && keys(undo).length > 0)) && <div className="ap-bar">
-        {busy ? <p role="status">{t(activity === 'configuring' ? 'progressConfiguring' : activity === 'installing' ? 'progressInstalling' : 'progressApplying')}</p> : <>
-          {feedback && <div role={feedback.kind === 'applied' ? 'status' : 'alert'} className={feedback.kind === 'applied' ? 'ap-ok' : 'ap-error'}>
+        {t(snapshot.managerInstalled ? 'manage' : 'pluginList')}<IconRightUpOutlineRegular size={14} />
+      </Button>}
+      {(busy || feedback || changed.length > 0 || (undo && keys(undo).length > 0)) && <div className="ap-bar ap-row">
+        {busy ? <p className="ap-message" role="status"><StateDot state="ongoing" />
+          {t(activity === 'configuring' ? 'progressConfiguring' : activity === 'installing' ? 'progressInstalling' : 'progressApplying')}</p> : <>
+          {feedback && <div role={feedback.kind === 'applied' ? 'status' : 'alert'} className={`ap-message${feedback.kind === 'applied' ? '' : ' ap-error'}`}>
+            <StateDot state={feedback.kind === 'applied' ? 'done' : 'error'} appearance="step" size={16} />
             <span>{message(t, feedback)}</span>
             {open && (feedback.kind === 'conflict' || feedback.kind === 'bundleMissing') &&
-              <button type="button" className="ap-button" onClick={() => open()}>{t('openPluginsToFix')}</button>}
+              <Button variant="outline" size="sm" onClick={() => open()}>{t('openPluginsToFix')}</Button>}
           </div>}
           {changed.length > 0 ? <div data-atlas-changes="">
             {confirm ? <div role="group" aria-label={t('installConfirmTitle')}>
@@ -296,28 +302,28 @@ export function apply(ctx: ClientContext): void {
               <ul>{plan.installBundles.map(pkg => <li key={pkg}>{pkg}</li>)}</ul>
               <p>{t('activate')}</p>
             </div> : <details open={changed.length <= (narrow ? 2 : 6)}>
-              <summary aria-live="polite">{t('changes', { count: changed.length })}</summary>
+              <summary aria-live="polite">{t('changes', { count: changed.length })}<Chevron /></summary>
               <ul className="ap-changes">{changed.map(key => <li key={key} data-atlas-change={key}>
                 <span>{t(key === 'right' ? 'layout' : key === 'filter' && settings.hide ? 'listControl' : key)}</span>
                 <span>{key === 'right' && layoutStatus ? layoutStatus : valueLabel(t, base[key])} → <strong>{valueLabel(t, settings[key])}</strong></span>
-                <button type="button" data-atlas-reset={key} className="ap-external" aria-label={`${t('reset')} · ${t(key)}`} title={t('reset')}
-                  onClick={() => change({ ...draft, edits: { ...draft.edits, [key]: base[key] } })}>×</button>
+                <Button size="sm" data-atlas-reset={key} className="ap-icon" aria-label={`${t('reset')} · ${t(key)}`} title={t('reset')}
+                  onClick={() => change({ ...draft, edits: { ...draft.edits, [key]: base[key] } })}><IconCloseOutlineRegular size={14} /></Button>
               </li>)}</ul>
             </details>}
             {!confirm && activating.length > 0 && <p className="ap-scope">{t('activate')} {activating.join(', ')}</p>}
             <div className="ap-row ap-actions">
-              <button className="ap-button" type="button" data-atlas-cancel="" title={confirm ? t('cancel') : t('discard')}
-                onClick={() => confirm ? setConfirmed(undefined) : change(EMPTY)}>{t('cancel')}</button>
-              <button type="button" data-atlas-apply="" data-atlas-confirm={confirm ? '' : undefined}
-                className="ap-button ap-primary" disabled={Boolean(issue || (layoutStatus && changes.right))} onClick={() => {
+              <Button variant="outline" size="sm" data-atlas-cancel="" title={confirm ? t('cancel') : t('discard')}
+                onClick={() => confirm ? setConfirmed(undefined) : change(EMPTY)}>{t('cancel')}</Button>
+              <Button variant="primary" size="sm" data-atlas-apply="" data-atlas-confirm={confirm ? '' : undefined}
+                disabled={Boolean(issue || (layoutStatus && changes.right))} onClick={() => {
                   if (issue || (layoutStatus && changes.right)) return
                   if (install && !confirm) return setConfirmed(signature)
                   setConfirmed(undefined)
                   void run(plan, changes, base)
-                }}>{confirm ? t('installConfirmButton') : install ? t('installConfirmTitle') : t('applyCount', { count: changed.length })}</button>
+                }}>{confirm ? t('installConfirmButton') : install ? t('installConfirmTitle') : t('applyCount', { count: changed.length })}</Button>
             </div>
-          </div> : undo && keys(undo).length > 0 && <button type="button" data-atlas-undo="" className="ap-button"
-            onClick={() => change({ scenes: [], edits: undo }, true)}>{t('undo')}</button>}
+          </div> : undo && keys(undo).length > 0 && <Button variant="outline" size="sm" data-atlas-undo=""
+            onClick={() => change({ scenes: [], edits: undo }, true)}>{t('undo')}</Button>}
         </>}
       </div>}
     </section>

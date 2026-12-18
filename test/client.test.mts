@@ -16,9 +16,18 @@ globals.window = { __ModuleLoader__: { load: (entry: typeof registration) => { r
 await import('../client.js')
 delete globals.window
 assert.equal(registration!.id, '@miorin/dsh-atlas-profile')
+// Exercise the owner callbacks here. The Web regression drives the actual controls, including focus and touch.
+const primitives = {
+  Button: 'button', StateDot: 'span', Switch: 'switch-stub', Checkbox: 'checkbox-stub', SegmentedControl: 'segments-stub',
+  IconCheckOutlineRegular: 'svg', IconChevronDownOutlineRegular: 'svg', IconChevronUpOutlineRegular: 'svg',
+  IconChecklistOutlineRegular: 'svg', IconFilesDiffOutlineRegular: 'svg', IconLayersOutlineRegular: 'svg',
+  IconListPenOutlineRegular: 'svg', IconNewChatOutlineRegular: 'svg', IconPersonalizationOutlineRegular: 'svg',
+  IconPlusOutlineRegular: 'svg', IconRightUpOutlineRegular: 'svg', IconSlidersTwoOutlineRegular: 'svg', IconCloseOutlineRegular: 'svg',
+}
 const plugin = registration!.factory(id => {
   if (id === 'react') return React
   if (id === 'react/jsx-runtime') return jsx
+  if (id === '@deepseek-ai/dsh-client-ui-primitives') return primitives
   throw new Error(`Unexpected client import ${id}`)
 })
 
@@ -159,8 +168,14 @@ function harness(options: Options = {}) {
       renderer = create(section.render({ close: () => actions.push('close'), useRemoteAccess: (name: string) => !options.deny?.includes(name) }))
     })
   }
-  const nodes = (attribute: string, value?: string) => renderer.root.findAll((node: ReactTestInstance) =>
-    node.props?.[`data-atlas-${attribute}`] !== undefined && (value === undefined || node.props[`data-atlas-${attribute}`] === value))
+  const nodes = (attribute: string, value?: string) => {
+    if (attribute === 'right') return renderer.root.findAllByType(primitives.SegmentedControl)
+    const rows = renderer.root.findAll((node: ReactTestInstance) =>
+      node.props?.[`data-atlas-${attribute}`] !== undefined && (value === undefined || node.props[`data-atlas-${attribute}`] === value))
+    if (attribute === 'scene') return rows.map(node => node.findByType(primitives.Checkbox))
+    if (attribute === 'toggle') return rows.map(node => node.findByType(primitives.Switch))
+    return rows
+  }
   const one = (key: string, value?: string) => {
     const found = nodes(key, value)
     assert.ok(found.length > 0, `${key} ${value ?? ''} not found`)
@@ -169,7 +184,11 @@ function harness(options: Options = {}) {
   async function click(key: string, value?: string) {
     const target = one(key, value)
     assert.ok(!target.props.disabled, `${key} is disabled`)
-    await act(async () => { await target.props.onClick() })
+    await act(async () => {
+      if (key === 'right') target.props.onChange(value)
+      else if (key === 'scene' || key === 'toggle') target.props.onChange(!target.props.checked)
+      else await target.props.onClick()
+    })
   }
   async function unmount() { await act(async () => renderer?.unmount()) }
   async function dispose() {
@@ -205,7 +224,7 @@ test('registers only the settings page, icon, required services and eight comple
   await h.mount()
   assert.equal(h.nodes('preview').length, 2)
   assert.equal(h.nodes('scene').length, 0)
-  assert.equal(h.nodes('right').length, 3)
+  assert.deepEqual(h.one('right').props.options.map((item: {value: string}) => item.value), ['split', 'left-sidebar', 'fullscreen'])
   await act(async () => h.en())
   assert.equal(meta.label(), 'Atlas')
   assert.match(h.text(), /Modular Improvement Plan/)
@@ -236,10 +255,39 @@ test('projects and background compose across owners and leave sound, shortcuts, 
   assert.deepEqual(h.changes(), ['badge', 'counts', 'filter', 'history', 'jobs', 'quick', 'subtitle'])
   await h.click('apply')
   assert.equal(h.actions.length, 7)
+  for (const scene of ['projects', 'background']) {
+    const checkbox = h.one('scene', scene)
+    assert.equal(checkbox.props.checked, true)
+    assert.equal(checkbox.props.disabled, true)
+    assert.equal(checkbox.props.indeterminate, false)
+  }
   for (const id of enabled) assert.ok(h.enabled.has(id))
   assert.ok(!h.enabled.has('dsh-auto-pin-session'))
   assert.ok(!h.enabled.has('dsh-session-sounds'))
   assert.ok(h.enabled.has('dsh-session-workspace-label'))
+  await h.dispose()
+})
+
+test('native scene checkboxes show partial choices and switches only change the preview', async () => {
+  const h = harness()
+  await h.mount()
+  await h.click('scenes')
+  await h.click('scene', 'focus')
+  await h.click('scene', 'files')
+  assert.equal(h.one('scene', 'focus').props.checked, true)
+  assert.equal(h.one('scene', 'files').props.indeterminate, false)
+  assert.equal(h.one('right').props.value, 'left-sidebar')
+  await h.click('right', 'fullscreen')
+  assert.equal(h.one('scene', 'files').props.indeterminate, true)
+  await h.click('question', 'navigation')
+  await h.click('toggle', 'collapsed')
+  assert.equal(h.one('scene', 'focus').props.indeterminate, true)
+  assert.equal(h.one('toggle', 'collapsed').props.checked, false)
+  await h.click('scene', 'focus')
+  assert.equal(h.one('scene', 'focus').props.checked, false)
+  assert.deepEqual(h.changes(), ['right', 'tree'])
+  await h.click('cancel')
+  assert.deepEqual(h.actions, [])
   await h.dispose()
 })
 

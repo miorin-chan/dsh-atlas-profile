@@ -22,7 +22,7 @@ export const de: Messages = {
   hidden: 'Normale Liste ausgeblendet', filter: 'Sitzungen mit Handlungsbedarf zuerst anzeigen', draft: 'Ungesendete Entwürfe markieren', subtitle: 'Arbeitsbereich in der gemeinsamen Liste als Untertitel anzeigen',
   hide: 'Normale Sitzungsliste ausblenden', watched: 'Beobachtete Sitzungen oben halten', tree: 'Dateien der aktuellen Runde und des Arbeitsbereichs durchsuchen', jobs: 'Hintergrundaufgaben zusammen anzeigen',
   listExtras: 'In der geöffneten linken Leiste zusätzlich anzeigen', fine: 'Anpassen', local: 'Nur auf diesem Gerät',
-  right: 'Was soll auf breiten Bildschirmen beim Öffnen der rechten Leiste sichtbar bleiben?', split: 'Wie in DSH', wide: 'Linke Leiste behalten', full: 'Arbeitsbereich füllen',
+  right: 'Was soll auf breiten Bildschirmen beim Öffnen der rechten Leiste sichtbar bleiben?', split: 'Wie in DSH', wide: 'Linke Leiste behalten', full: 'Volle Breite',
   splitDesc: 'Das letzte Layout jeder Sitzung verwenden. In der geteilten Ansicht können Sie neben dem Chat lesen.', wideDesc: 'Dateien und Terminals überdecken den Chat. Die linke Leiste bleibt wie zuvor offen oder eingeklappt.',
   fullDesc: 'Dateien und Terminals überdecken den Chat und die linke Leiste.', narrow: 'Die Vorschau zeigt einen breiten Bildschirm. Auf schmalen Bildschirmen öffnet DSH die Leiste im Vollbild.',
   more: 'Arbeitsweise', progress: 'Parallele Aufgaben verfolgen', review: 'Dateien und Änderungen prüfen', resume: 'Später weiterarbeiten',
