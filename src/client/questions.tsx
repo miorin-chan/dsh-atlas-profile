@@ -21,6 +21,8 @@ const groupIcons = {
   appearance: IconPersonalizationOutlineRegular, extras: IconLayersOutlineRegular,
 }
 
+const detailFeatures = new Set<Setting>(['brand', 'sounds', 'counts', 'defaultPreset', 'filter', 'watched', 'tree', 'jobs'])
+
 function Chevron() {
   return <IconChevronDownOutlineRegular className="ap-chevron" size={14} />
 }
@@ -46,7 +48,7 @@ export function Questions({ t, snapshot, settings, mac, narrow, draft, change, o
   const navigation = [settings.collapsed ? t('collapsed') : t('browse'), settings.quick && t('quick'),
     settings.quick && settings.history && t('history'), settings.counts && t('counts')].filter(Boolean)
   const list = [hidden && t('hidden'), !settings.filter && !settings.draft && !settings.subtitle && t('original'),
-    !hidden && settings.filter && t('attention'), !hidden && settings.draft && t('draft'),
+    !hidden && settings.filter && t('filter'), !hidden && settings.draft && t('draft'),
     !hidden && settings.subtitle && t('subtitle'), settings.watched && t('watched'), settings.tree && t('tree'), settings.jobs && t('jobs')].filter(Boolean)
 
   function toggle(key: Exclude<Setting, 'right'>) {
@@ -54,11 +56,10 @@ export function Questions({ t, snapshot, settings, mac, narrow, draft, change, o
     const row = !local ? snapshot.rows.get(MEMBERS[key]) : undefined
     const active = key === 'hide' ? hidden : settings[key]
     const detail = row?.providerBundle
-    const extra = key === 'brand' || key === 'sounds' || key === 'counts' || key === 'watched' || key === 'defaultPreset'
     const disabled = row?.readOnlyReason !== undefined
     const label = t(key === 'filter' && hidden ? 'listControl' : key)
     return <div className="ap-toggle" key={key} data-atlas-toggle={key}>
-      {openBundle && extra && detail && row?.installed && <Button variant="ghost" size="sm" data-atlas-profile-detail={detail}
+      {openBundle && detailFeatures.has(key) && detail && row?.installed && <Button variant="ghost" size="sm" data-atlas-profile-detail={detail}
         title={`${t('fine')} · ${label}`} aria-label={`${t('fine')} · ${label}`}
         className="ap-icon" onClick={() => openBundle(detail)}><IconRightUpOutlineRegular size={16} /></Button>}
       <label>

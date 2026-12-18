@@ -22,6 +22,13 @@ Choose one installation method. Both provide the same settings section.
 
 **Hide the regular session list** and **Open quick search from counts** apply only on this device.
 
+Under **What should the expanded sidebar show?**, use the arrows beside watched sessions,
+files or background jobs to open the plugin details and set how each section starts.
+Find **Session list views** under **Fine-tune**, or choose the default list view in **Settings → General**.
+For ACP sessions, open the Runtime Modular Improvement Plan from **External runtimes**.
+Each section uses its own default on the next page load.
+Changing tasks preserves these preferences.
+
 ## Review and apply changes
 
 The action bar appears only when you have a draft or a message.

@@ -330,6 +330,28 @@ test('the compact toolbar keeps detail disclosure and per-setting reverts separa
   await h.dispose()
 })
 
+test('list controls open the owning plugin settings without changing any sidebar defaults', async () => {
+  const h = harness({ enabled: ['dsh-session-list-toggle', 'dsh-watched-sessions', 'dsh-preview-file-navigation', 'dsh-background-jobs-sidebar'] })
+  await h.mount()
+  await h.click('question', 'list')
+  assert.equal(h.one('toggle', 'filter').props.label, '会话列表视图')
+  const links = h.nodes('profile-detail').filter(node => [list, workspace].includes(node.props['data-atlas-profile-detail']))
+  for (const [key, owner] of [['filter', list], ['watched', list], ['jobs', list], ['tree', workspace]]) {
+    const link = links.find(node => node.parent?.props['data-atlas-toggle'] === key)
+    assert.equal(link?.props['data-atlas-profile-detail'], owner)
+    await act(async () => link!.props.onClick())
+    assert.deepEqual(h.actions.splice(0), ['close', `open:${owner}`])
+  }
+  assert.deepEqual(h.changes(), [])
+  await h.dispose()
+
+  const missing = harness({ selected: [] })
+  await missing.mount()
+  await missing.click('question', 'list')
+  assert.equal(missing.nodes('profile-detail').length, 0)
+  await missing.dispose()
+})
+
 test('removing a required owner drops the pending device edit without changing unrelated choices', async () => {
   const h = harness()
   await h.mount()

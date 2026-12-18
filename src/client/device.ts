@@ -1,7 +1,7 @@
 import type { DevicePreferences, LocalSetting, Patch } from '../lib/choices.js'
 
 // Both owners read the literal 'true' and subscribe to storage events for their v1 key.
-// dsh-session-list-toggle/src/client/hide-list.ts and dsh-collapsed-sidebar-status/src/client/use-switcher.ts.
+// dsh-session-list-toggle/src/client/preferences.ts and dsh-collapsed-sidebar-status/src/client/use-switcher.ts.
 const storageKeys = {
   hide: 'dsh.session-list-toggle.hide-list.v1',
   countSearch: 'dsh.collapsed-sidebar-status.use-switcher.v1',
