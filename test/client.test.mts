@@ -201,7 +201,8 @@ function harness(options: Options = {}) {
     assert.deepEqual(labels, {})
     for (const [event, set] of events) assert.equal(set.size, 0, `listener leaked for ${event}`)
   }
-  return { mount, unmount, actions, enabled, dispose, labels, slots, one, nodes, click,
+  return { mount, unmount, actions, enabled, dispose, labels, slots, one, nodes, click, manager: ctx.remote.pluginManager,
+    notify: () => emit('plugin-manager/changed'),
     en: () => { locale.active = 'en'; emit('locale') },
     text: () => JSON.stringify(renderer.toJSON()),
     changes: () => nodes('change').map(node => node.props['data-atlas-change']).sort(),
@@ -397,6 +398,139 @@ test('realistic mix only adds files and changes fullscreen, cancel is inert, und
   await h.click('apply')
   assert.deepEqual([...h.enabled], enabled)
   assert.equal(h.actions.at(-1), 'mode=fullscreen')
+  await h.dispose()
+})
+
+const subtle = 'dsh-subtle-sidebar'
+
+async function disableStartupCollapse(h: ReturnType<typeof harness>) {
+  await h.mount()
+  await h.click('question', 'navigation')
+  await h.click('toggle', 'collapsed')
+  assert.deepEqual(h.changes(), ['collapsed'])
+  await h.click('apply')
+  assert.deepEqual(h.actions, [`${subtle}=false`])
+}
+
+test('closing the startup sidebar switch tolerates stale member and final reads without repeating the write', async () => {
+  for (const staleReads of [[1, 2], [2]]) {
+    const h = harness({ enabled: [subtle] })
+    const list = h.manager.listPlugins
+    const before = await list()
+    let reads = 0
+    h.manager.listPlugins = async () => !h.enabled.has(subtle) && staleReads.includes(++reads) ? before : list()
+    await disableStartupCollapse(h)
+    assert.match(h.text(), /已应用 1 项更改/)
+    assert.deepEqual(h.changes(), [])
+    assert.equal(h.one('toggle', 'collapsed').props.checked, false)
+    await h.click('undo')
+    assert.deepEqual(h.changes(), ['collapsed'])
+    await h.dispose()
+  }
+})
+
+test('a late plugin change reconciles an unconfirmed write, including its undo record', async () => {
+  const h = harness({ enabled: [subtle] })
+  const list = h.manager.listPlugins
+  const before = await list()
+  h.manager.listPlugins = async () => before
+  await disableStartupCollapse(h)
+  assert.match(h.text(), /尚未确认/)
+  assert.doesNotMatch(h.text(), /更高优先级/)
+  assert.deepEqual(h.changes(), ['collapsed'])
+  h.manager.listPlugins = list
+  await act(async () => h.notify())
+  assert.match(h.text(), /已应用 1 项更改/)
+  assert.deepEqual(h.changes(), [])
+  await h.click('undo')
+  assert.deepEqual(h.changes(), ['collapsed'])
+  assert.deepEqual(h.actions, [`${subtle}=false`])
+  await h.dispose()
+})
+
+test('a failed final inventory read recovers without claiming an override or losing undo', async () => {
+  const h = harness({ enabled: [subtle] })
+  const list = h.manager.listPlugins
+  let reads = 0
+  h.manager.listPlugins = async () => {
+    if (!h.enabled.has(subtle) && ++reads >= 2) throw new Error('offline')
+    return list()
+  }
+  await disableStartupCollapse(h)
+  assert.match(h.text(), /读取插件状态失败/)
+  h.manager.listPlugins = list
+  await act(async () => h.notify())
+  assert.match(h.text(), /已应用 1 项更改/)
+  assert.deepEqual(h.changes(), [])
+  await h.click('undo')
+  assert.deepEqual(h.changes(), ['collapsed'])
+  await h.dispose()
+})
+
+test('a transport error on the first member read retries only the inventory', async () => {
+  const h = harness({ enabled: [subtle] })
+  const list = h.manager.listPlugins
+  let reads = 0
+  h.manager.listPlugins = async () => {
+    if (!h.enabled.has(subtle) && ++reads === 1) throw new Error('connection reset')
+    return list()
+  }
+  await disableStartupCollapse(h)
+  assert.match(h.text(), /已应用 1 项更改/)
+  assert.deepEqual(h.changes(), [])
+  await h.click('undo')
+  assert.deepEqual(h.changes(), ['collapsed'])
+  await h.dispose()
+})
+
+test('a change event during the last stale read triggers a fresh check', async () => {
+  const h = harness({ enabled: [subtle] })
+  const list = h.manager.listPlugins
+  const before = await list()
+  let reads = 0
+  h.manager.listPlugins = async () => {
+    if (h.enabled.has(subtle) || ++reads === 1 || reads > 5) return list()
+    if (reads === 5) h.notify()
+    return before
+  }
+  await disableStartupCollapse(h)
+  assert.match(h.text(), /已应用 1 项更改/)
+  assert.deepEqual(h.changes(), [])
+  await h.dispose()
+})
+
+test('checking an unconfirmed change again updates the draft without writing', async () => {
+  const h = harness({ enabled: [subtle] })
+  const list = h.manager.listPlugins
+  const before = await list()
+  h.manager.listPlugins = async () => before
+  await disableStartupCollapse(h)
+  assert.equal(h.one('profile').findAllByProps({ role: 'alert' }).length, 0)
+  assert.equal(h.one('recheck').children[0], '重新核对')
+  h.manager.listPlugins = list
+  await h.click('recheck')
+  assert.match(h.text(), /已应用 1 项更改/)
+  assert.deepEqual(h.changes(), [])
+  assert.deepEqual(h.actions, [`${subtle}=false`])
+  await h.dispose()
+})
+
+test('an explicit override stays visible while the requested change is outstanding', async () => {
+  const h = harness({ enabled: [subtle] })
+  h.manager.setPluginEnabled = async () => {
+    h.actions.push(`${subtle}=false`)
+    return { ok: true, value: { changed: true, application: 'overridden' } }
+  }
+  await disableStartupCollapse(h)
+  assert.match(h.text(), /DSH 报告部分更改被覆盖/)
+  assert.deepEqual(h.changes(), ['collapsed'])
+  await h.click('dismiss')
+  await act(async () => h.notify())
+  assert.equal(h.nodes('dismiss').length, 0)
+  await h.click('cancel')
+  await act(async () => h.notify())
+  assert.deepEqual(h.changes(), [])
+  assert.equal(h.nodes('undo').length, 0)
   await h.dispose()
 })
 

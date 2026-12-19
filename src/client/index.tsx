@@ -21,7 +21,7 @@ import {
   type Draft, type Patch, type Settings,
 } from '../lib/choices.js'
 import {
-  buildMutationPlan, executeMutationPlan, inspectProfileState, listAllBundles,
+  buildMutationPlan, executeMutationPlan, inspectProfileState, listAllBundles, readAfterWrite,
   type ExecutionNotice, type ExecutionProgress, type MutationPlan, type RightSidebarConfigWriter,
 } from '../lib/planner.js'
 import { PendingChanges } from './changes.js'
@@ -54,6 +54,7 @@ type Inventory = { kind: 'loading' | 'failed' }
   | { kind: 'ready'; bundles: readonly BundleInfo[]; plugins: readonly PluginInfo[] }
 type Notice = ExecutionNotice | { kind: 'local' | 'changed' } | { kind: 'applied'; count: number }
 type Previous = { patch: Patch; sidebar?: { value: AggressiveOpeningMode; inherited: boolean } }
+type Verification = { changes: Patch; previous: Previous; notice?: Notice; dismissed?: boolean }
 interface State {
   inventory: Inventory
   activity?: ExecutionProgress
@@ -106,6 +107,7 @@ function message(t: Translate, notice: Notice): string {
     case 'local': return t('noticeLocal')
     case 'restart': return t('noticeRestart')
     case 'overridden': return t('noticeOverridden')
+    case 'unconfirmed': return t('noticeUnconfirmed')
     case 'cancelled': return t('noticeCancelled')
     case 'readOnly': return t('noticeReadOnly')
     case 'bundleMissing': return t('noticeBundleMissing', { detail: notice.detail ?? '' })
@@ -122,6 +124,8 @@ export function apply(ctx: ClientContext): void {
   const form = ctx.configForms.get<{ mode?: AggressiveOpeningMode }>(AGGRESSIVE_SIDEBAR_ENTRY_ID)
   const listeners = new Set<() => void>()
   let state: State = { inventory: { kind: 'loading' }, draft: EMPTY }
+  let pending: Verification | undefined
+  let refreshQueued = false
   let sequence = 0
   let disposed = false
   let observing = false
@@ -151,10 +155,16 @@ export function apply(ctx: ClientContext): void {
     return { kind: 'failed' }
   }
   async function refresh() {
-    if (disposed || state.activity) return
+    if (disposed) return
+    if (state.activity) {
+      refreshQueued = true
+      return
+    }
     const request = ++sequence
     const inventory = await load()
-    if (request === sequence) update({ inventory })
+    if (request !== sequence) return
+    if (pending) finish(inventory, pending)
+    else update({ inventory })
   }
   function read(inventory: Extract<Inventory, { kind: 'ready' }>, narrow = false) {
     const sidebar = form.getSnapshot()
@@ -163,9 +173,31 @@ export function apply(ctx: ClientContext): void {
     return { snapshot, base: readSettings(snapshot, devicePreferences()) }
   }
 
+  // Keep the original values until a later inventory event or a manual retry confirms the write.
+  function finish(inventory: Inventory, verification: Verification) {
+    if (inventory.kind !== 'ready') {
+      pending = verification
+      update({ inventory, activity: undefined })
+      return
+    }
+    const { changes, previous, notice } = verification
+    const after = read(inventory).base
+    const remaining = difference(after, changes)
+    const completed = difference(after, previous.patch)
+    const outstanding = keys(remaining).length > 0
+    const checking = !notice || notice.kind === 'unconfirmed' || notice.kind === 'overridden'
+    pending = checking && outstanding ? verification : undefined
+    const result: Notice = checking && !outstanding ? { kind: 'applied', count: keys(changes).length }
+      : notice ?? { kind: 'unconfirmed' }
+    update({ inventory, activity: undefined, notice: verification.dismissed ? undefined : result, restoring: false,
+      draft: { scenes: [], edits: remaining },
+      previous: keys(completed).length ? { patch: completed, sidebar: previous.sidebar } : state.previous })
+  }
+
   async function run(plan: MutationPlan, changes: Patch, base: Settings) {
     if (state.activity || disposed) return
     ++sequence
+    pending = undefined
     const previous: Previous = { patch: restore(base, changes) }
     const restoring = state.restoring && state.previous?.patch.right === changes.right ? state.previous?.sidebar : undefined
     update({ activity: 'applying', notice: undefined, dismissedIssue: undefined })
@@ -203,14 +235,14 @@ export function apply(ctx: ClientContext): void {
     } catch (error) {
       notice = { kind: 'applyFailed', detail: error instanceof Error ? error.message : String(error) }
     }
-    const inventory = await load()
-    const after = inventory.kind === 'ready' ? read(inventory).base : undefined
-    const remaining = after ? difference(after, changes) : changes
-    const completed = after ? difference(after, previous.patch) : previous.patch
-    if (keys(remaining).length && !notice) notice = { kind: 'overridden' }
-    update({ inventory, activity: undefined, notice: notice ?? { kind: 'applied', count: keys(changes).length }, restoring: false,
-      draft: { scenes: [], edits: remaining },
-      previous: keys(completed).length ? { patch: completed, sidebar: previous.sidebar } : state.previous })
+    const inventory = await readAfterWrite(() => {
+      refreshQueued = false
+      return load()
+    }, current => !disposed && (current.kind !== 'ready'
+      || ((!notice || notice.kind === 'overridden') && !matches(read(current).base, changes))))
+    if (disposed) return
+    finish(inventory, { changes, previous, notice })
+    if (refreshQueued && pending) await refresh()
   }
 
   function AtlasProfileSection({ close, useRemoteAccess }: SectionProps) {
@@ -266,6 +298,7 @@ export function apply(ctx: ClientContext): void {
     } : undefined
     const change = (next: Draft, restoring = state.restoring && next.edits.right === previous?.patch.right) => {
       if (state.activity) return
+      pending = undefined
       const reviewed = restoring ? next : reviewDraft(base, next)
       const empty = matches(base, compose(base, reviewed))
       update({ draft: empty ? EMPTY : reviewed, notice: undefined, dismissedIssue: undefined, restoring: !empty && restoring })
@@ -274,6 +307,7 @@ export function apply(ctx: ClientContext): void {
     // Blockers are derived from the current plan. Dismissing one must never authorize Apply.
     const issueKey = issue && JSON.stringify([issue, signature])
     const feedback = busy || (issueKey && issueKey === dismissedIssue) ? undefined : issue ?? notice
+    const feedbackError = feedback && feedback.kind !== 'applied' && feedback.kind !== 'unconfirmed'
     const blockedReason = issue ? message(t, issue) : changes.right ? layoutStatus : undefined
     const undo = previous && difference(base, previous.patch)
     const restoreButton = !busy && !changed.length && undo && keys(undo).length > 0 &&
@@ -298,17 +332,22 @@ export function apply(ctx: ClientContext): void {
         {busy ? <p className="ap-message" role="status"><StateDot state="ongoing" />
           {t(activity === 'configuring' ? 'progressConfiguring' : activity === 'installing' ? 'progressInstalling' : 'progressApplying')}</p> : <>
           {feedback && <div className="ap-row ap-feedback">
-            <div role={feedback.kind === 'applied' ? 'status' : 'alert'} className={`ap-message${feedback.kind === 'applied' ? '' : ' ap-error'}`}>
+            <div role={feedbackError ? 'alert' : 'status'} className={`ap-message${feedbackError ? ' ap-error' : ''}`}>
               {feedback.kind === 'applied' ? <IconCheckCircleOutlineRegular className="ap-success" size={18} />
-                : <StateDot state="error" appearance="step" size={16} />}
+                : <StateDot state={feedbackError ? 'error' : 'warning'} appearance="step" size={16} />}
               <span>{message(t, feedback)}</span>
             </div>
             <div className="ap-actions">
+              {feedback.kind === 'unconfirmed' &&
+                <Button variant="outline" size="sm" data-atlas-recheck="" onClick={refresh}>{t('recheck')}</Button>}
               {open && (feedback.kind === 'conflict' || feedback.kind === 'bundleMissing') &&
                 <Button variant="outline" size="sm" onClick={() => open()}>{t('openPluginsToFix')}</Button>}
               {restoreButton}
               <Button variant="ghost" className="ap-icon" data-atlas-dismiss=""
-                aria-label={t('dismiss')} title={t('dismiss')} onClick={() => update({ notice: undefined, dismissedIssue: issueKey })}>
+                aria-label={t('dismiss')} title={t('dismiss')} onClick={() => {
+                  if (pending) pending.dismissed = true
+                  update({ notice: undefined, dismissedIssue: issueKey })
+                }}>
                 <IconCloseOutlineRegular size={16} />
               </Button>
             </div>
@@ -316,7 +355,7 @@ export function apply(ctx: ClientContext): void {
           {changed.length > 0 && <PendingChanges t={t} base={base} settings={settings} changed={changed} plan={plan}
             signature={signature} blockedReason={blockedReason} layoutStatus={layoutStatus} restoring={restoring}
             onCancel={() => change(EMPTY)} onReset={key => change({ ...draft, edits: { ...draft.edits, [key]: base[key] } })}
-            onApply={() => { if (!blockedReason) void run(plan, changes, base) }} />}
+            onApply={() => { if (!blockedReason) return run(plan, changes, base) }} />}
         </>}
       </div>}
     </section>

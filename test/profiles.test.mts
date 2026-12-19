@@ -458,11 +458,12 @@ test('failed activation respects changed and the manager application result, inc
   assert.ok(result.notice?.kind === 'applyFailed' && result.notice.detail?.includes(visual))
 })
 
-test('row readback rejects ineffective and failed changes and does not write configuration', async () => {
-  for (const kind of ['overridden', 'applyFailed', 'restart']) {
+test('only explicit overrides report priority conflicts, and ineffective writes stop before configuration', async () => {
+  for (const kind of ['unconfirmed', 'overridden', 'applyFailed', 'restart']) {
     const h = makeManager([bundle(visual, [sidebar], { enabled: true })], [plugin(sidebar, false)])
     h.manager.setPluginEnabled = async entry => {
       if (kind === 'applyFailed') h.entries.set(entry, plugin(sidebar, true, { fiberPhase: 'failed', diagnostic: 'failed to start' }))
+      if (kind === 'overridden') return ok({ target: entry, stage: 'enable', changed: true, application: 'overridden' })
       if (kind === 'restart') return ok({ target: entry, stage: 'enable', changed: true, application: 'restart-required' })
       return ok(applied(entry))
     }

@@ -74,7 +74,7 @@ export interface MutationPlan {
 export type ExecutionProgress = 'installing' | 'applying' | 'configuring'
 
 export type ExecutionNotice =
-  | { readonly kind: 'restart' | 'overridden' | 'cancelled' | 'readOnly' }
+  | { readonly kind: 'restart' | 'overridden' | 'unconfirmed' | 'cancelled' | 'readOnly' }
   | { readonly kind: 'bundleMissing'; readonly detail?: string }
   | { readonly kind: 'conflict'; readonly bundle: string; readonly row: string }
   | { readonly kind: 'installFailed' | 'applyFailed' | 'configFailed'; readonly detail?: string }
@@ -327,6 +327,17 @@ function rowChanges(
   return changes
 }
 
+/** A live reload can publish its inventory after the write returns. Only retry reads. */
+export async function readAfterWrite<T>(read: () => Promise<T>, needsRetry: (value: T) => boolean): Promise<T> {
+  let value = await read()
+  for (const delay of [80, 240, 500]) {
+    if (!needsRetry(value)) break
+    await new Promise(resolve => setTimeout(resolve, delay))
+    value = await read()
+  }
+  return value
+}
+
 async function applyRows(
   manager: ProfileManagerClient,
   inventory: Inventory,
@@ -343,10 +354,15 @@ async function applyRows(
     const notice = outcome(result, 'applyFailed')
     if (notice) return notice
   }
-  const latest = await readInventory(manager)
-  const remaining = rowChanges(latest, targets)
+  const checked = await readAfterWrite(async () => {
+    const latest = await readInventory(manager).catch(() => undefined)
+    if (!latest) return undefined
+    return { latest, remaining: rowChanges(latest, targets) }
+  }, result => !result || (Array.isArray(result.remaining) && result.remaining.length > 0))
+  if (!checked) return { kind: 'unconfirmed' }
+  const { latest, remaining } = checked
   if (!Array.isArray(remaining)) return remaining
-  return remaining.length ? { kind: 'overridden' } : latest
+  return remaining.length ? { kind: 'unconfirmed' } : latest
 }
 
 /** Only compensate the layer this operation just selected. Leave prior selections and their configs alone. */

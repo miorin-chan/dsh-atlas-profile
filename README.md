@@ -53,6 +53,8 @@ Before enabling or re-enabling a bundle, Atlas warns that default features may l
 Atlas then turns off the ones you didn’t select.
 
 After a successful update, Atlas shows how many changes it applied.
+If some changes are still unconfirmed, select **Check again** to read the latest settings without saving again.
+Atlas removes confirmed changes from the list.
 Select **×** to dismiss a message without changing your settings or draft.
 Dismissed messages stay hidden when you reopen Settings.
 
