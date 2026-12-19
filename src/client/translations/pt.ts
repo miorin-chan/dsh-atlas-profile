@@ -32,7 +32,7 @@ export const pt: Messages = {
   track: 'Acompanhar tarefas em um só lugar', inspect: 'Revisar as alterações deste turno', pickUp: 'Guardar rascunhos e pendências', revise: 'Rever e editar mensagens',
   quiet: 'Simplificar a barra lateral', sounds: 'Alertas sonoros da sessão (app para macOS)', vcs: 'Revisar o histórico e as alterações do Git / jj',
   note: 'Anotar pendências no Sideby Note', caesura: 'Deixar uma nota privada no fim do turno', queue: 'Indicar se a mensagem entrará na fila de envio',
-  rewind: 'Voltar a uma mensagem anterior e editá-la', translate: 'Traduzir mensagens', next: 'Sugerir próximos passos após a resposta', preset: 'Trocar de modo quando a sessão estiver inativa',
+  rewind: 'Voltar a uma mensagem anterior e editá-la', translate: 'Traduzir mensagens', next: 'Sugerir próximos passos após a resposta', preset: 'Mudar a predefinição do agente quando a sessão estiver inativa',
   autoPin: 'Fixar a sessão após a primeira mensagem', defaultPreset: 'Definir um modo padrão por espaço de trabalho', badge: 'Exibir o espaço de trabalho ao lado do título da sessão',
   skin: 'Tema no estilo do Claude', brand: 'Ocultar ou personalizar a marca na barra lateral', account: 'Ocultar o cartão da conta após entrar', clock: 'Exibir horários de pico e fora de pico',
   context: 'Evitar abrir menus de contexto sem querer', resonance: 'Ler com o modelo no modo Ressonância', swipe: 'Deslizar da borda esquerda para voltar no celular', inset: 'Espaço no topo da tela no iOS',

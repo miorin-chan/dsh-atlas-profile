@@ -35,7 +35,8 @@ const members = {
     ['workspace-title-badge', true, 'dsh-workspace-title-badge'], ['workspace-default-preset', true, 'dsh-workspace-default-preset'],
   ],
   session: [
-    ['dsh-next-actions', true], ['dsh-session-caesura', true], ['dsh-preset-switch', true], ['dsh-session-sounds', true],
+    ['dsh-next-actions', true], ['dsh-session-caesura', true], ['dsh-preset-switch', true, 'dsh-agent-preset-switch'],
+    ['dsh-model-presets', true], ['dsh-session-sounds', true],
     ['dsh-session-title-history', true], ['dsh-session-rewind', true], ['dsh-message-translate', true],
     ['dsh-composer-queue-indicator', true], ['dsh-auto-pin-session', true],
   ],

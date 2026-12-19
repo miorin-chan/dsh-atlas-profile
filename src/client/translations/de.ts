@@ -30,7 +30,7 @@ export const de: Messages = {
   track: 'Aufgaben zentral verfolgen', inspect: 'Änderungen dieser Runde prüfen', pickUp: 'Entwürfe und offene Punkte sichern', revise: 'Nachrichten nachlesen und bearbeiten',
   quiet: 'Linke Leiste vereinfachen', sounds: 'Signaltöne für Sitzungen (macOS-Desktop)', vcs: 'Verlauf und Änderungen in Git und jj prüfen',
   note: 'Offene Punkte in Sideby Note festhalten', caesura: 'Am Rundenende eine private Notiz hinterlassen', queue: 'Anzeigen, wenn Nachrichten beim Senden in die Warteschlange kommen',
-  rewind: 'Zu einer früheren Nachricht zurückgehen und sie bearbeiten', translate: 'Nachrichten übersetzen', next: 'Nach einer Antwort nächste Schritte vorschlagen', preset: 'Modus in inaktiven Sitzungen wechseln',
+  rewind: 'Zu einer früheren Nachricht zurückgehen und sie bearbeiten', translate: 'Nachrichten übersetzen', next: 'Nach einer Antwort nächste Schritte vorschlagen', preset: 'Agentenvoreinstellung in inaktiven Sitzungen wechseln',
   autoPin: 'Sitzungen nach der ersten Nachricht anheften', defaultPreset: 'Standardmodus je Arbeitsbereich festlegen', badge: 'Arbeitsbereich neben dem Sitzungstitel anzeigen',
   skin: 'Design im Stil von Claude', brand: 'Logo der Seitenleiste ausblenden oder anpassen', account: 'Kontokarte nach der Anmeldung ausblenden', clock: 'Hoch- und Niedrigtarifzeiten anzeigen',
   context: 'Versehentlich geöffnete Kontextmenüs vermeiden', resonance: 'Im Resonanzmodus gemeinsam lesen', swipe: 'Auf dem Smartphone zum Zurückgehen vom linken Rand wischen', inset: 'Oberer Abstand unter iOS',

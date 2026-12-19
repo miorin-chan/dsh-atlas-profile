@@ -30,7 +30,7 @@ export const fr: Messages = {
   track: 'Suivre les tâches au même endroit', inspect: 'Vérifier les modifications de ce tour', pickUp: 'Conserver les brouillons et les points à reprendre', revise: 'Relire et modifier les messages',
   quiet: 'Simplifier le volet gauche', sounds: 'Alertes sonores de session (application macOS)', vcs: 'Consulter l’historique et les modifications Git et jj',
   note: 'Noter les points à reprendre dans Sideby Note', caesura: 'Ajouter une note privée en fin de tour', queue: 'Indiquer si le message sera mis en file d’attente à l’envoi',
-  rewind: 'Revenir à un ancien message pour le modifier', translate: 'Traduire les messages', next: 'Suggérer la suite après une réponse', preset: 'Changer de mode quand la session est inactive',
+  rewind: 'Revenir à un ancien message pour le modifier', translate: 'Traduire les messages', next: 'Suggérer la suite après une réponse', preset: 'Changer le préréglage de l’agent quand la session est inactive',
   autoPin: 'Épingler la session après le premier message', defaultPreset: 'Définir un mode par défaut pour chaque espace de travail', badge: 'Afficher l’espace de travail à côté du titre de la session',
   skin: 'Thème inspiré de Claude', brand: 'Masquer ou personnaliser le logo du volet gauche', account: 'Masquer la fiche du compte après connexion', clock: 'Afficher les heures pleines et creuses',
   context: 'Limiter l’ouverture accidentelle des menus contextuels', resonance: 'Lire ensemble en mode Résonance', swipe: 'Sur mobile, balayer depuis le bord gauche pour revenir en arrière', inset: 'Marge supérieure sur iOS',
