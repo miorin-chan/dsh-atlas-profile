@@ -1,6 +1,6 @@
 {
   "name": "@miorin/dsh-atlas-profile",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "license": "MIT",
   "description": "Combine navigation and sidebar preferences in Settings, preview the layout and apply only selected changes.",
   "type": "module",

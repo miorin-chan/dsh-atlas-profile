@@ -33,6 +33,7 @@ const members = {
   workspace: [
     ['workspace-switcher', true, 'dsh-workspace-switcher'], ['dsh-preview-file-navigation', true],
     ['workspace-title-badge', true, 'dsh-workspace-title-badge'], ['workspace-default-preset', true, 'dsh-workspace-default-preset'],
+    ['dsh-workspace-after-archive', true],
   ],
   session: [
     ['dsh-next-actions', true], ['dsh-session-caesura', true], ['dsh-preset-switch', true, 'dsh-agent-preset-switch'],
