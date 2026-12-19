@@ -54,7 +54,7 @@ const members = {
     ['dsh-plugin-panel-toggle', true], ['dsh-plugin-entry', true], ['dsh-plugin-tab-order', true],
     ['dsh-plugin-search', true], ['dsh-local-plugin-reload', true], ['dsh-plugin-security-audit', true],
   ],
-  mobile: [['dsh-swipe-back', true], ['dsh-ios-top-clearance', true]],
+  mobile: [['dsh-swipe-back', true], ['dsh-ios-top-clearance', true], ['dsh-mobile-composer-focus', true]],
   runtime: [['dsh-byo-service-hosts', false], ['dsh-acp-agents', false]],
 } as const satisfies Record<AtlasTopic, readonly (readonly [string, boolean, string?])[]>
 
