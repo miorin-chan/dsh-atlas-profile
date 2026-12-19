@@ -42,7 +42,8 @@ const members = {
   ],
   list: [
     ['dsh-session-list-toggle', true], ['dsh-session-draft', true], ['dsh-session-workspace-label', true],
-    ['dsh-watched-sessions', true], ['dsh-background-jobs-sidebar', true], ['dsh-collapsed-sidebar-status', true],
+    ['dsh-watched-sessions', true], ['dsh-approval-inbox', true], ['dsh-background-jobs-sidebar', true],
+    ['dsh-collapsed-sidebar-status', true],
   ],
   continuity: [['dsh-vcs-panel', true, 'dsh-repo-atelier'], ['dsh-sideby-note', true], ['dsh-resonance', false]],
   visual: [
