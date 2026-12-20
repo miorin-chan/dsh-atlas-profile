@@ -98,6 +98,36 @@ test('require protocol 1 on reads, previews and apply responses including empty 
   }
 })
 
+test('use the page fetch when the desktop transport has no fetch method and keep a supplied transport', async t => {
+  const items = inventory()
+  const calls: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    calls.push(`page:${url}`)
+    return Response.json({ protocol: 1, items: Object.values(items) })
+  })
+  const globals = globalThis as { __DSH_TRANSPORT__?: unknown }
+  const previous = globals.__DSH_TRANSPORT__
+  try {
+    globals.__DSH_TRANSPORT__ = { ownHost: true, streamBaseUrl: 'http://127.0.0.1:1/' }
+    assert.deepEqual((await request()).items, items)
+    assert.deepEqual(calls, ['page:/api/dsh-atlas-requests'])
+    const bridge = {
+      owner: 'desktop-transport',
+      fetch(this: { owner: string }, url: string) {
+        assert.equal(this.owner, 'desktop-transport')
+        calls.push(`bridge:${url}`)
+        return Promise.resolve(Response.json({ protocol: 1, items: Object.values(items) }))
+      },
+    }
+    globals.__DSH_TRANSPORT__ = bridge
+    assert.deepEqual((await request()).items, items)
+    assert.deepEqual(calls, ['page:/api/dsh-atlas-requests', 'bridge:/api/dsh-atlas-requests'])
+  } finally {
+    if (previous === undefined) delete globals.__DSH_TRANSPORT__
+    else globals.__DSH_TRANSPORT__ = previous
+  }
+})
+
 test('each scenario member has a unique and exact package identity among unrelated manager rows', async t => {
   const items = inventory()
   const rows = [...Object.values(items), { leaf: 'clock', packageName: '@miorin/dsh-peak-clock' }]

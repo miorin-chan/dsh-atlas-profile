@@ -149,6 +149,23 @@ async function mount(t: TestContext, denied: string[] = []) {
   return { open, unmount, find, action, click, checkbox, select, text, description }
 }
 
+test('the settings section loads under a desktop transport object without fetch', async t => {
+  const globals = globalThis as { __DSH_TRANSPORT__?: unknown }
+  const previous = globals.__DSH_TRANSPORT__
+  globals.__DSH_TRANSPORT__ = { ownHost: true, streamBaseUrl: 'http://127.0.0.1:1/' }
+  t.after(() => {
+    if (previous === undefined) delete globals.__DSH_TRANSPORT__
+    else globals.__DSH_TRANSPORT__ = previous
+  })
+  const h = host(t), ui = await mount(t)
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+  assert.match(ui.text(), /把屏幕留给对话/)
+  assert.doesNotMatch(ui.text(), /无法读取来源/)
+  await ui.select('focus')
+  assert.equal(ui.checkbox('focus').checked, true)
+  assert.equal(h.writes.length, 0)
+})
+
 test('a missing protocol invalidates a pending installation and a wrong package blocks the next preview', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const h = host(t), ui = await mount(t)

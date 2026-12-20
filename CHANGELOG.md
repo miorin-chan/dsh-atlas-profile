@@ -2,6 +2,8 @@
 
 ## 0.1.4 — 2026-12-20
 
+- Use the page fetch when the DSH Desktop transport object has no `fetch` method,
+  so the Settings section can read Atlas requests in the desktop app.
 - Pair Settings with `@miorin/dsh-atlas-atlas` 0.2.11 using Atlas request protocol 1.
   The two scenarios now request five independent plugins.
   Legacy aggregate bundles are incompatible.

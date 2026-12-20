@@ -104,8 +104,9 @@ export async function request(command?: Command, previous?: Items): Promise<Resu
     if (!uniqueSubset(command.installs, new Set(touched.map(leaf => SCENE_PACKAGES[leaf])))
       || !uniqueSubset(command.stops, new Set(touched))) throw new Error('Invalid scene approval')
   }
-  const transport = (globalThis as { __DSH_TRANSPORT__?: Pick<typeof globalThis, 'fetch'> }).__DSH_TRANSPORT__ ?? globalThis
-  const response = await transport.fetch(ROUTE, command ? {
+  const bridge = (globalThis as { __DSH_TRANSPORT__?: Partial<Pick<typeof globalThis, 'fetch'>> }).__DSH_TRANSPORT__
+  const transport = bridge?.fetch?.bind(bridge) ?? globalThis.fetch.bind(globalThis)
+  const response = await transport(ROUTE, command ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...command, protocol: ATLAS_REQUEST_PROTOCOL }),
   } : { cache: 'no-store' })
