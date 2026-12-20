@@ -14,6 +14,11 @@ previous title lookup and session counts.
 **Work in the background** requests background jobs and the same session counts.
 Both tasks share one counter. Removing either request keeps the other one active.
 
+The List Modular Improvement Plan can also request counts and background jobs.
+The Session Modular Improvement Plan can request previous title lookup.
+Each task keeps its own selection even if a topic already runs the plugin.
+When you restore settings, expand the changes to see which plugins will keep running and who still needs them.
+
 Select a task or adjust its switches individually.
 The checkbox shows a partial selection after a manual edit.
 Each row shows the current state and saved requests separately from your draft.
