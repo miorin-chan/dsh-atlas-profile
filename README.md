@@ -7,7 +7,7 @@ organize the left sidebar and open the right panel.
 Change one setting or combine tasks, then preview the layout before applying.
 
 Requires DeepSeek Harness `0.2.2-rc.5` or newer. This plugin comes with `@miorin/dsh-atlas-atlas`.
-If you do not use the manager, run `pnpm install` in this directory and link the directory from **Plugins**.
+If you do not use the manager, link the built plugin directory from **Plugins**.
 Choose one installation method. Both provide the same settings section.
 
 ## Try combining two tasks
@@ -70,5 +70,13 @@ upload brand images or remove bundles.
 If the module manager is missing, **Open Plugins** takes you to the plugin list.
 Disabling **Profile Modular Improvement Plan** in **Plugins** removes the settings section.
 Other modules keep their existing settings and continue running.
+
+## Build from source
+
+Use Node.js 22.18 or newer and pnpm. Keep `@miorin/dsh-session-list` at `../../packages/dsh-session-list`.
+From this plugin directory, run `pnpm --dir ../../packages/dsh-session-list install --frozen-lockfile`
+and then `pnpm install --frozen-lockfile`.
+The build includes the shared device preference helpers.
+Users need no separate installation of the library.
 
 [Project documentation](docs/README.md)

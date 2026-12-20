@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { getEventListeners } from 'node:events'
+import { test, type TestContext } from 'node:test'
 import * as React from 'react'
 import * as jsx from 'react/jsx-runtime'
 import { act, create, type ReactTestRenderer, type ReactTestInstance } from 'react-test-renderer'
@@ -673,19 +674,32 @@ test('readback keeps only outstanding changes after a rejected mode save', async
   await h.dispose()
 })
 
-test('device preferences use the original keys and notify the owner only on Apply, failures remain pending', async t => {
+const hideKey = 'dsh.session-list-toggle.hide-list.v1'
+const countSearchKey = 'dsh.collapsed-sidebar-status.use-switcher.v1'
+const deviceOwners = ['dsh-watched-sessions', 'dsh-session-list-toggle', 'dsh-collapsed-sidebar-status', 'workspace-switcher']
+
+function deviceWindow(t: TestContext) {
   const data = new Map<string, string>()
-  const writes: string[] = []
-  const win = new EventTarget()
-  let denied = false
-  globals.window = Object.assign(win, { localStorage: {
+  const localStorage = {
+    deniedKey: undefined as string | undefined,
     getItem: (key: string) => data.get(key) ?? null,
-    setItem(key: string, value: string) { if (denied) throw new Error('denied'); data.set(key, value) },
-  } })
+    setItem(key: string, value: string) {
+      if (key === this.deniedKey) throw new Error('denied')
+      data.set(key, value)
+    },
+  }
+  const win = Object.assign(new EventTarget(), { localStorage })
+  globals.window = win
   globals.StorageEvent = class extends Event { constructor(type: string, init: object) { super(type); Object.assign(this, init) } }
   t.after(() => { delete globals.window; delete globals.StorageEvent })
-  win.addEventListener('storage', event => writes.push((event as StorageEvent).key!))
-  const h = harness({ enabled: ['dsh-watched-sessions', 'dsh-session-list-toggle', 'dsh-collapsed-sidebar-status', 'workspace-switcher'] })
+  return { win, data, localStorage }
+}
+
+test('Apply notifies this window once per changed device key and retries only outstanding edits', async t => {
+  const { win, data, localStorage } = deviceWindow(t)
+  const events: StorageEvent[] = []
+  win.addEventListener('storage', event => events.push(event as StorageEvent))
+  const h = harness({ enabled: deviceOwners })
   await h.mount()
   await h.click('question', 'list')
   await h.click('option', 'favorites')
@@ -693,19 +707,107 @@ test('device preferences use the original keys and notify the owner only on Appl
   await h.click('question', 'navigation')
   await h.click('toggle', 'countSearch')
   assert.equal(data.size, 0)
+  assert.equal(events.length, 0)
   await h.click('apply')
-  assert.deepEqual(writes, ['dsh.session-list-toggle.hide-list.v1', 'dsh.collapsed-sidebar-status.use-switcher.v1'])
+  assert.deepEqual(events.map(e => [e.key, e.oldValue, e.newValue]), [
+    [hideKey, null, 'true'], [countSearchKey, null, 'true'],
+  ])
+  for (const event of events) assert.equal(event.storageArea, localStorage)
   assert.deepEqual([...data.values()], ['true', 'true'])
   assert.deepEqual(h.actions, [])
   await h.click('undo')
-  denied = true
+  localStorage.deniedKey = hideKey
   await h.click('apply')
   assert.match(h.text(), /存储权限/)
   assert.deepEqual(h.changes(), ['countSearch', 'hide'])
-  denied = false
+  assert.equal(events.length, 2)
+  localStorage.deniedKey = countSearchKey
+  await h.click('apply')
+  assert.match(h.text(), /存储权限/)
+  assert.deepEqual(h.changes(), ['countSearch'])
+  assert.deepEqual([...data.values()], ['false', 'true'])
+  assert.equal(events.length, 3)
+  localStorage.deniedKey = undefined
   await h.click('apply')
   assert.deepEqual([...data.values()], ['false', 'false'])
+  assert.deepEqual(events.slice(2).map(e => [e.key, e.oldValue, e.newValue]), [
+    [hideKey, 'true', 'false'], [countSearchKey, 'true', 'false'],
+  ])
+  assert.deepEqual(h.changes(), [])
   await h.dispose()
+})
+
+test('a second flag already updated during Apply receives no duplicate write or notification', async t => {
+  const { win, data, localStorage } = deviceWindow(t)
+  const write = t.mock.method(localStorage, 'setItem')
+  const events: (string | null)[] = []
+  win.addEventListener('storage', event => {
+    const { key } = event as StorageEvent
+    events.push(key)
+    if (key === hideKey) data.set(countSearchKey, 'true')
+  })
+  const h = harness({ enabled: deviceOwners })
+  await h.mount()
+  await h.click('question', 'list')
+  await h.click('toggle', 'hide')
+  await h.click('question', 'navigation')
+  await h.click('toggle', 'countSearch')
+  assert.deepEqual(h.changes(), ['countSearch', 'hide'])
+  await h.click('apply')
+  assert.deepEqual(write.mock.calls.map(call => call.arguments), [[hideKey, 'true']])
+  assert.deepEqual(events, [hideKey])
+  assert.deepEqual(h.changes(), [])
+  await h.dispose()
+})
+
+test('storage and focus refresh device preferences without discarding a draft or writing the other key', async t => {
+  const { win, data, localStorage } = deviceWindow(t)
+  const write = t.mock.method(localStorage, 'setItem')
+  const notify = (key: string | null) => act(async () => { win.dispatchEvent(new StorageEvent('storage', { key })) })
+  const h = harness({ enabled: deviceOwners })
+  await h.mount()
+  await h.click('question', 'list')
+  data.set(hideKey, 'true')
+  await notify('unrelated')
+  assert.equal(h.one('toggle', 'hide').props.checked, false)
+  await notify(hideKey)
+  assert.equal(h.one('toggle', 'hide').props.checked, true)
+  data.clear()
+  await notify(null)
+  assert.equal(h.one('toggle', 'hide').props.checked, false)
+  await h.click('toggle', 'hide')
+  await h.click('question', 'navigation')
+  data.set(countSearchKey, 'true')
+  await notify(countSearchKey)
+  assert.equal(h.one('toggle', 'countSearch').props.checked, true)
+  data.set(countSearchKey, '1')
+  await act(async () => { win.dispatchEvent(new Event('focus')) })
+  assert.equal(h.one('toggle', 'countSearch').props.checked, false)
+  assert.deepEqual(h.changes(), ['hide'])
+  assert.equal(write.mock.callCount(), 0)
+  await h.click('apply')
+  assert.deepEqual(write.mock.calls.map(call => call.arguments), [[hideKey, 'true']])
+  assert.equal(data.get(countSearchKey), '1')
+  await h.dispose()
+  for (const type of ['storage', 'focus']) assert.equal(getEventListeners(win, type).length, 0)
+})
+
+test('a missing window or a denied localStorage getter keeps the device change pending', async t => {
+  t.after(() => { delete globals.window })
+  const denied = Object.defineProperty(new EventTarget(), 'localStorage', { get() { throw new Error('blocked') } })
+  for (const win of [undefined, denied]) {
+    if (win) globals.window = win
+    const h = harness({ enabled: deviceOwners })
+    await h.mount()
+    await h.click('question', 'list')
+    assert.equal(h.one('toggle', 'hide').props.checked, false)
+    await h.click('toggle', 'hide')
+    await h.click('apply')
+    assert.match(h.text(), /存储权限/)
+    assert.deepEqual(h.changes(), ['hide'])
+    assert.deepEqual(h.actions, [])
+    await h.dispose()
+  }
 })
 
 test('conflict, read-only, permission and loading failures never silently apply', async () => {
