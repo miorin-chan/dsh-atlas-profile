@@ -276,12 +276,18 @@ test('selected and dormant standalone providers are reused without disabling the
 })
 
 test('active providers reserve even disabled rows, and unrelated disabled bundles do not conflict', async () => {
-  for (const [id, requested] of [[vcs, resonance], [resonance, vcs]] as const) {
+  for (const [id, requested, targetBundle] of [
+    [vcs, resonance, continuity], [resonance, vcs, continuity],
+    ['dsh-iceberg', 'workspace-switcher', ATLAS_BUNDLES.workspace],
+    ['dsh-archived-session-viewer', 'dsh-session-title-history', ATLAS_BUNDLES.session],
+    ['dsh-question-inbox', 'dsh-watched-sessions', ATLAS_BUNDLES.list],
+    ['dsh-whale-post', 'dsh-watched-sessions', ATLAS_BUNDLES.list],
+  ] as const) {
     const name = moduleOf(id)
     for (const enabled of [true, false]) {
       const h = makeManager([bundle(name, [id], { enabled: true })], [plugin(id, enabled)])
       const request = h.plan({ [requested]: true })
-      assert.deepEqual(request.conflicts, [{ targetBundle: continuity, existingBundle: name, rowId: id }])
+      assert.deepEqual(request.conflicts, [{ targetBundle, existingBundle: name, rowId: id }])
       assert.deepEqual(await h.run(request), { ok: false, notice: { kind: 'conflict', bundle: name, row: id } })
       assert.deepEqual(h.log, [])
     }
@@ -539,6 +545,10 @@ test('the catalog and sibling aggregate manifests agree in both directions, incl
   assert.equal(MEMBER_BY_ROW_ID.get('dsh-peak-clock')?.defaultInBundle, true)
   assert.equal(MEMBER_BY_ROW_ID.get(quietMenu)?.defaultInBundle, true)
   assert.equal(MEMBER_BY_ROW_ID.get('dsh-session-workspace-label')?.topic, 'list')
+  assert.equal(MEMBER_BY_ROW_ID.get('dsh-iceberg')?.defaultInBundle, false)
+  assert.equal(MEMBER_BY_ROW_ID.get('dsh-archived-session-viewer')?.defaultInBundle, true)
+  assert.equal(MEMBER_BY_ROW_ID.get('dsh-question-inbox')?.defaultInBundle, true)
+  assert.equal(MEMBER_BY_ROW_ID.get('dsh-whale-post')?.defaultInBundle, false)
   assert.equal(MEMBER_BY_ROW_ID.get('dsh-acp-agents')?.defaultInBundle, false)
   assert.equal(MEMBER_BY_ROW_ID.get('dsh-byo-service-hosts')?.defaultInBundle, false)
   const root = fileURLToPath(new URL('..', import.meta.url))

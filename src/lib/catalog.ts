@@ -33,18 +33,19 @@ const members = {
   workspace: [
     ['workspace-switcher', true, 'dsh-workspace-switcher'], ['dsh-preview-file-navigation', true],
     ['workspace-title-badge', true, 'dsh-workspace-title-badge'], ['workspace-default-preset', true, 'dsh-workspace-default-preset'],
-    ['dsh-workspace-after-archive', true],
+    ['dsh-workspace-after-archive', true], ['dsh-iceberg', false],
   ],
   session: [
     ['dsh-next-actions', true], ['dsh-session-caesura', true], ['dsh-preset-switch', true, 'dsh-agent-preset-switch'],
     ['dsh-model-presets', true], ['dsh-session-sounds', true],
-    ['dsh-session-title-history', true], ['dsh-session-rewind', true], ['dsh-session-mention', true], ['dsh-message-translate', true],
+    ['dsh-session-title-history', true], ['dsh-session-rewind', true], ['dsh-session-mention', true],
+    ['dsh-archived-session-viewer', true], ['dsh-message-translate', true],
     ['dsh-composer-queue-indicator', true], ['dsh-auto-pin-session', true],
   ],
   list: [
     ['dsh-session-list-toggle', true], ['dsh-session-draft', true], ['dsh-session-workspace-label', true],
-    ['dsh-watched-sessions', true], ['dsh-activity-hub', true], ['dsh-approval-inbox', true], ['dsh-background-jobs-sidebar', true],
-    ['dsh-collapsed-sidebar-status', true],
+    ['dsh-watched-sessions', true], ['dsh-activity-hub', true], ['dsh-approval-inbox', true], ['dsh-question-inbox', true],
+    ['dsh-background-jobs-sidebar', true], ['dsh-collapsed-sidebar-status', true], ['dsh-whale-post', false],
   ],
   continuity: [['dsh-vcs-panel', true, 'dsh-repo-atelier'], ['dsh-sideby-note', true], ['dsh-resonance', false]],
   visual: [
