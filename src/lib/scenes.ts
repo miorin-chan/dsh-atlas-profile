@@ -2,11 +2,22 @@
 export const ROUTE = '/api/dsh-atlas-requests'
 export const ATLAS_REQUEST_PROTOCOL = 1
 export const SCENES = {
-  focus: ['collapsed', 'quick', 'history', 'counts'],
-  background: ['jobs', 'counts'],
+  focus: ['quick', 'history', 'counts'],
+  background: ['jobs', 'counts', 'activity'],
+  projects: ['badge', 'workspaceLabel', 'views'],
+  files: ['preview', 'atelier'],
 } as const
 export type Scene = keyof typeof SCENES
-export type Leaf = typeof SCENES[Scene][number]
+export const HABITS = {
+  resume: ['drafts', 'notes', 'caesura', 'watched', 'sounds'],
+  conversation: ['queue', 'rewind', 'translate', 'agentPreset', 'nextActions'],
+  extras: ['preset', 'resonance', 'clock', 'quiet', 'swipe', 'clearance'],
+  advanced: ['brand', 'hideAccount', 'skin', 'autoPin', 'aggressive'],
+} as const
+// Keep the original request key and revision for launch preferences, outside every bulk edit.
+const members = { ...SCENES, focus: [...SCENES.focus, 'collapsed'], habits: Object.values(HABITS).flat() } as const
+export type Source = keyof typeof members
+export type Leaf = typeof members[Source][number]
 // Bind each scenario member to the same independent package as the manager's catalog.
 export const SCENE_PACKAGES = {
   collapsed: '@miorin/dsh-subtle-sidebar',
@@ -14,10 +25,20 @@ export const SCENE_PACKAGES = {
   history: '@miorin/dsh-session-title-history',
   counts: '@miorin/dsh-collapsed-sidebar-status',
   jobs: '@miorin/dsh-background-jobs-sidebar',
+  activity: '@miorin/dsh-activity-hub',
+  badge: '@miorin/dsh-workspace-title-badge', workspaceLabel: '@miorin/dsh-session-workspace-label',
+  views: '@miorin/dsh-session-list-toggle', preview: '@miorin/dsh-preview-file-navigation', atelier: '@miorin/dsh-repo-atelier',
+  drafts: '@miorin/dsh-session-draft', notes: '@miorin/dsh-sideby-note', caesura: '@miorin/dsh-session-caesura',
+  watched: '@miorin/dsh-watched-sessions', sounds: '@miorin/dsh-session-sounds', queue: '@miorin/dsh-composer-queue-indicator',
+  rewind: '@miorin/dsh-session-rewind', translate: '@miorin/dsh-message-translate', agentPreset: '@miorin/dsh-agent-preset-switch',
+  nextActions: '@miorin/dsh-next-actions', preset: '@miorin/dsh-workspace-default-preset', resonance: '@miorin/dsh-resonance',
+  clock: '@miorin/dsh-peak-clock', quiet: '@miorin/dsh-quiet-context-menu', swipe: '@miorin/dsh-swipe-back',
+  clearance: '@miorin/dsh-ios-top-clearance', brand: '@miorin/dsh-sidebar-brand', hideAccount: '@miorin/dsh-hide-signed-in-card',
+  skin: '@miorin/dsh-claudelike-ui', autoPin: '@miorin/dsh-auto-pin-session', aggressive: '@miorin/dsh-aggressive-sidebar',
 } satisfies Record<Leaf, string>
-export type Owner = `scenario:${Scene}`
+export type Owner = `scenario:${Source}`
 // Topics and individual choices affect the outcome but cannot be edited by a scenario.
-export const topics = ['workspace', 'session', 'list', 'visual'] as const
+export const topics = ['workspace', 'session', 'list', 'continuity', 'visual', 'mobile'] as const
 type Requester = Owner | `topic:${typeof topics[number]}`
 export type Change = { leaf: Leaf; owner: Owner; demand: 'run' | 'release'; revision: number }
 export type Command = { action: 'preview'; changes: Change[] }
@@ -36,13 +57,14 @@ export type Items = Record<Leaf, Item>
 export type Failure = 'invalid' | 'stale' | 'confirmation' | 'failed' | 'restart-required' | 'unverified' | 'conflict' | 'read-only'
 export type Result = { items: Items; error?: Failure; installs: string[]; undo?: Change[] }
 export const scenarios = Object.keys(SCENES) as Scene[]
-const leaves = [...new Set(Object.values(SCENES).flat())]
+export const sources = Object.keys(members) as Source[]
+const leaves = Object.keys(SCENE_PACKAGES) as Leaf[]
 
-export function sceneOf(owner: Owner): Scene {
-  return owner === 'scenario:focus' ? 'focus' : 'background'
+export function sceneOf(owner: Owner): Source {
+  return owner.slice('scenario:'.length) as Source
 }
 
-export function selected(item: Item, scene: Scene, changes: Change[]) {
+export function selected(item: Item, scene: Source, changes: Change[]) {
   const owner = `scenario:${scene}` as const
   const edit = changes.find(change => change.leaf === item.leaf && change.owner === owner)
   return (edit?.demand ?? item.requests[owner]) === 'run'
@@ -54,12 +76,13 @@ export function selection(items: Items, scene: Scene, changes: Change[]) {
 }
 
 /** A repeated edit never rebases an existing request (including a restored request) on a newer revision. */
-export function edit(items: Items, draft: Change[], scene: Scene, on: boolean, member?: Leaf): Change[] {
+export function edit(items: Items, draft: Change[], scene: Source, on: boolean, member?: Leaf): Change[] {
   const owner = `scenario:${scene}` as const
   const demand = on ? 'run' : 'release'
   const changes = draft.slice()
-  for (const leaf of SCENES[scene]) {
-    if (member && member !== leaf) continue
+  const targets = member === undefined ? (scene === 'habits' ? [] : SCENES[scene])
+    : members[scene].filter(leaf => leaf === member)
+  for (const leaf of targets) {
     const index = changes.findIndex(change => change.owner === owner && change.leaf === leaf)
     if (index !== -1) {
       if (changes[index].demand !== demand) changes.splice(index, 1)
@@ -88,7 +111,7 @@ export function willRun(item: Item, changed: boolean) {
 }
 
 function validChange(value: Change) {
-  return value && scenarios.some(scene => value.owner === `scenario:${scene}` && SCENES[scene].some(leaf => leaf === value.leaf))
+  return value && sources.some(scene => value.owner === `scenario:${scene}` && members[scene].some(leaf => leaf === value.leaf))
     && (value.demand === 'run' || value.demand === 'release') && Number.isSafeInteger(value.revision) && value.revision >= 0
 }
 
@@ -126,12 +149,12 @@ export async function request(command?: Command, previous?: Items): Promise<Resu
       || !item.requests || typeof item.requests !== 'object' || Array.isArray(item.requests)
       || !item.revisions || typeof item.revisions !== 'object' || Array.isArray(item.revisions) || !statuses.includes(item.status)
       || !['running', 'stopped', 'absent'].includes(item.actual)) throw new Error('Incomplete snapshot')
-    for (const scene of scenarios) {
+    for (const scene of sources) {
       const owner = `scenario:${scene}` as const
       const revision = item.revisions[owner]
       if ((revision !== undefined && (!Number.isSafeInteger(revision) || revision < 0))
         || (item.requests[owner] !== undefined && item.requests[owner] !== 'run')
-        || ((revision !== undefined || item.requests[owner] !== undefined) && !SCENES[scene].some(member => member === leaf))) {
+        || ((revision !== undefined || item.requests[owner] !== undefined) && !members[scene].some(member => member === leaf))) {
         throw new Error('Invalid scene request')
       }
     }

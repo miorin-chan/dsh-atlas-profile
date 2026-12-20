@@ -3,7 +3,7 @@ import { test, type TestContext } from 'node:test'
 import * as React from 'react'
 import * as jsx from 'react/jsx-runtime'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
-import type { Command, Change, Item } from '../lib/scenes.js'
+import { SCENE_PACKAGES, type Command, type Change, type Item } from '../lib/scenes.js'
 
 const globals = globalThis as Record<string, any>
 globals.IS_REACT_ACT_ENVIRONMENT = true
@@ -31,11 +31,7 @@ const plugin = registration!.factory(id => {
 
 // Model the endpoint only. Tests drive the built client and never touch the local profile.
 function host(t: TestContext) {
-  const items: Item[] = Object.entries({
-    collapsed: '@miorin/dsh-subtle-sidebar', quick: '@miorin/dsh-workspace-switcher',
-    history: '@miorin/dsh-session-title-history', jobs: '@miorin/dsh-background-jobs-sidebar',
-    counts: '@miorin/dsh-collapsed-sidebar-status',
-  }).map(([leaf, packageName]) => ({
+  const items: Item[] = Object.entries(SCENE_PACKAGES).map(([leaf, packageName]) => ({
     leaf: leaf as Item['leaf'], requests: {}, revisions: {}, actual: 'absent', status: 'idle', packageName,
   }))
   const options = { partial: false, stale: false, offline: false, protocol: 1 as unknown, badPreview: false }
@@ -121,7 +117,7 @@ async function mount(t: TestContext, denied: string[] = []) {
   for (const language of Object.values(labels)) {
     for (const [key, value] of Object.entries(labels.zh)) {
       assert.ok(language[key], key)
-      assert.deepEqual(language[key].match(/\{\w+\}/g), value.match(/\{\w+\}/g))
+      assert.deepEqual(language[key].match(/\{\w+\}/g)?.sort(), value.match(/\{\w+\}/g)?.sort(), key)
     }
   }
   let renderer: ReactTestRenderer
@@ -146,7 +142,9 @@ async function mount(t: TestContext, denied: string[] = []) {
   const text = () => JSON.stringify(renderer.toJSON())
   const description = (kind: 'change' | 'member', key: string) => find(kind, key).findAllByType('small')
     .map(node => node.children.join('')).join('\n')
-  return { open, unmount, find, action, click, checkbox, select, text, description }
+  const toggle = (key: string, on: boolean) => act(async () => find('member', key).findByType('switch-stub' as any).props.onChange(on))
+  const members = () => renderer.root.findAllByType('div').map(node => node.props['data-member']).filter(Boolean)
+  return { open, unmount, find, action, click, checkbox, select, text, description, toggle, members }
 }
 
 test('the settings section loads under a desktop transport object without fetch', async t => {
@@ -159,11 +157,67 @@ test('the settings section loads under a desktop transport object without fetch'
   })
   const h = host(t), ui = await mount(t)
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
-  assert.match(ui.text(), /把屏幕留给对话/)
+  assert.match(ui.text(), /快速找回会话/)
   assert.doesNotMatch(ui.text(), /无法读取来源/)
   await ui.select('focus')
   assert.equal(ui.checkbox('focus').checked, true)
   assert.equal(h.writes.length, 0)
+})
+
+test('all cards leave the last switch alone and habits stay editable across preview, apply and restore', async t => {
+  const h = host(t), ui = await mount(t)
+  assert.equal(ui.members().length, 33)
+  assert.equal(ui.members().at(-1), 'focus:collapsed')
+  for (const scene of ['focus', 'background', 'projects', 'files']) await ui.select(scene)
+  assert.equal(ui.find('atlas-preview', 'start').props['data-mode'], 'browse')
+  assert.match(ui.find('atlas-preview', 'open').props['aria-label'], /浏览本轮和工作区文件/)
+  await ui.toggle('habits:drafts', true)
+  await ui.toggle('habits:aggressive', true)
+  assert.equal(ui.find('atlas-preview', 'open').props['data-mode'], 'wide')
+  await ui.click('apply')
+  assert.doesNotMatch(ui.text(), /@miorin\/dsh-subtle-sidebar/)
+  await ui.click('confirm')
+  assert.equal(h.writes[0].changes.length, 13)
+  assert.equal(h.writes[0].installs.length, 12)
+  assert.equal(h.get('collapsed').actual, 'absent')
+  assert.deepEqual(h.get('drafts').requests, { 'scenario:habits': 'run' })
+  await ui.click('restore')
+  assert.ok(ui.find('change', 'files:preview'))
+  await act(async () => ui.find('atlas-reset', 'habits:drafts').props.onClick({ detail: 1 }))
+  await ui.click('apply')
+  assert.equal(h.get('drafts').actual, 'running')
+  assert.equal(h.get('preview').actual, 'stopped')
+  assert.equal(h.get('badge').actual, 'stopped')
+})
+
+test('startup stays independent of full and partial selection, including an old request', async t => {
+  const h = host(t)
+  Object.assign(h.get('collapsed'), { actual: 'running', status: 'satisfied', requests: { 'scenario:focus': 'run' }, revisions: { 'scenario:focus': 9 } })
+  const ui = await mount(t)
+  assert.match(ui.description('member', 'focus:collapsed'), /启动布局/)
+  assert.equal(ui.checkbox('focus').indeterminate, false)
+  await ui.toggle('focus:quick', true)
+  await ui.select('focus')
+  await ui.select('focus')
+  assert.equal(ui.find('atlas-preview', 'start').props['data-mode'], 'compact')
+  await ui.toggle('focus:collapsed', false)
+  assert.equal(ui.find('atlas-preview', 'start').props['data-mode'], 'browse')
+  await ui.click('apply')
+  assert.deepEqual(h.writes[0].changes, [{ leaf: 'collapsed', owner: 'scenario:focus', revision: 9, demand: 'release' }])
+  await ui.click('restore')
+  assert.equal(ui.find('atlas-preview', 'start').props['data-mode'], 'compact')
+  await ui.click('apply')
+  assert.equal(h.get('collapsed').actual, 'running')
+})
+
+test('background jobs only appear with the activity hub', async t => {
+  host(t)
+  const ui = await mount(t)
+  await ui.select('background')
+  assert.match(ui.find('atlas-preview', 'start').props['aria-label'], /汇总后台任务/)
+  await ui.toggle('background:activity', false)
+  assert.match(ui.text(), /开启侧栏中控台后/)
+  assert.doesNotMatch(ui.find('atlas-preview', 'start').props['aria-label'], /汇总后台任务/)
 })
 
 test('a missing protocol invalidates a pending installation and a wrong package blocks the next preview', async t => {
@@ -196,7 +250,7 @@ test('a missing protocol invalidates a pending installation and a wrong package 
 test('draft, individual reset, install cancellation, reopen and discard never apply requests', async t => {
   const h = host(t), ui = await mount(t)
   await ui.select('focus')
-  assert.equal(ui.find('atlas-preview', 'start').props['data-mode'], 'compact')
+  assert.equal(ui.find('atlas-preview', 'start').props['data-mode'], 'browse')
   await ui.click('preview')
   assert.equal(ui.action('preview').props['aria-expanded'], true)
   await act(async () => ui.find('atlas-reset', 'focus:counts').props.onClick({ detail: 1 }))
@@ -232,13 +286,13 @@ test('restore is editable and preserves another window’s later request for the
   await a.click('apply')
   assert.deepEqual(h.get('counts').requests, { 'scenario:background': 'run' })
   assert.equal(h.get('counts').actual, 'running')
-  assert.equal(h.get('collapsed').actual, 'stopped')
+  assert.equal(h.get('collapsed').actual, 'absent')
   assert.equal(h.writes.length, 3)
 })
 
 test('both scenes share running plugins with List, Session and independent choices without claiming their requests', async t => {
   const h = host(t)
-  for (const leaf of ['history', 'jobs', 'counts']) {
+  for (const leaf of ['history', 'jobs', 'counts', 'activity']) {
     const topic = leaf === 'history' ? 'topic:session' : 'topic:list'
     Object.assign(h.get(leaf), { actual: 'running', status: 'satisfied',
       requests: { [topic]: 'run', user: leaf === 'counts' ? 'run' : 'keep' }, revisions: { [topic]: 3, user: 1 } })
@@ -252,12 +306,12 @@ test('both scenes share running plugins with List, Session and independent choic
   await ui.select('focus')
   await ui.select('background')
   await ui.click('preview')
-  assert.match(ui.description('change', 'focus:counts'), /继续运行 · 请求启用 · 把屏幕留给对话 \/ 让助手在后台工作 \/ 列表模块化改良计划 \/ 独立启用/)
+  assert.match(ui.description('change', 'focus:counts'), /继续运行 · 请求启用 · 快速找回会话 \/ 让助手在后台工作 \/ 列表模块化改良计划 \/ 独立启用/)
   await ui.click('apply')
   await ui.click('confirm')
-  assert.deepEqual(h.writes[0].installs, ['@miorin/dsh-subtle-sidebar', '@miorin/dsh-workspace-switcher'])
+  assert.deepEqual(h.writes[0].installs, ['@miorin/dsh-workspace-switcher'])
   assert.equal(h.writes[0].changes.length, 6)
-  assert.match(ui.description('member', 'background:counts'), /把屏幕留给对话 \/ 让助手在后台工作 \/ 列表模块化改良计划 \/ 独立启用/)
+  assert.match(ui.description('member', 'background:counts'), /快速找回会话 \/ 让助手在后台工作 \/ 列表模块化改良计划 \/ 独立启用/)
   await ui.click('restore')
   assert.match(ui.description('member', 'background:counts'), /待应用 · 未请求 · 继续运行/)
   for (const count of ['focus:counts', 'background:counts']) {
@@ -267,16 +321,16 @@ test('both scenes share running plugins with List, Session and independent choic
   assert.equal(ui.description('change', 'background:jobs'), '继续运行 · 请求启用 · 列表模块化改良计划 · 独立保留安装')
   assert.match(ui.find('atlas-preview', 'start').props['aria-label'], /汇总后台任务/)
   await ui.click('apply')
-  assert.deepEqual(h.writes[1].stops, ['collapsed', 'quick'])
+  assert.deepEqual(h.writes[1].stops, ['quick'])
   for (const command of h.writes) assert.ok(command.changes.every(c => c.owner.startsWith('scenario:')))
   assert.deepEqual(h.get('counts').requests, { 'topic:list': 'run', user: 'run' })
   assert.deepEqual(h.get('history').requests, { 'topic:session': 'run', user: 'keep' })
   assert.deepEqual(h.get('jobs').requests, { 'topic:list': 'run', user: 'keep' })
   for (const leaf of ['history', 'jobs', 'counts']) assert.equal(h.get(leaf).actual, 'running')
-  assert.doesNotMatch(ui.description('member', 'focus:counts'), /把屏幕留给对话|让助手在后台工作/)
+  assert.doesNotMatch(ui.description('member', 'focus:counts'), /快速找回会话|让助手在后台工作/)
 })
 
-test('all five topic-owned members stay active through a scene withdrawal and its inverse', async t => {
+test('topic-owned members stay active through a scene withdrawal and its inverse', async t => {
   const h = host(t)
   const shared = [
     ['collapsed', 'topic:visual', '外观模块化改良计划'],
@@ -284,6 +338,7 @@ test('all five topic-owned members stay active through a scene withdrawal and it
     ['history', 'topic:session', '会话模块化改良计划'],
     ['counts', 'topic:list', '列表模块化改良计划'],
     ['jobs', 'topic:list', '列表模块化改良计划'],
+    ['activity', 'topic:list', '列表模块化改良计划'],
   ] as const
   for (const [leaf, topic] of shared) {
     Object.assign(h.get(leaf), { actual: 'running', status: 'satisfied', requests: { [topic]: 'run' }, revisions: { [topic]: 5 } })
@@ -296,8 +351,12 @@ test('all five topic-owned members stay active through a scene withdrawal and it
     await ui.select(scene)
   }
   for (const [leaf, topic, name] of shared) {
-    const key = `${leaf === 'jobs' ? 'background' : 'focus'}:${leaf}`
+    const key = `${leaf === 'jobs' || leaf === 'activity' ? 'background' : 'focus'}:${leaf}`
     assert.equal(ui.find('member', key).props['data-owners'], topic)
+    if (leaf === 'collapsed') {
+      assert.doesNotMatch(ui.description('member', key), /待应用/)
+      continue
+    }
     assert.equal(ui.description('member', key), `当前 · 运行中 · 请求启用 · ${name}\n待应用 · 请求启用`)
   }
   await ui.click('apply')
@@ -305,7 +364,8 @@ test('all five topic-owned members stay active through a scene withdrawal and it
   await ui.select('background')
   await ui.click('preview')
   for (const [leaf, , name] of shared) {
-    const key = `${leaf === 'jobs' ? 'background' : 'focus'}:${leaf}`
+    if (leaf === 'collapsed') continue
+    const key = `${leaf === 'jobs' || leaf === 'activity' ? 'background' : 'focus'}:${leaf}`
     assert.match(ui.description('member', key), /待应用 · 未请求 · 继续运行/)
     assert.equal(ui.description('change', key), `继续运行 · 请求启用 · ${name}`)
   }
@@ -314,8 +374,8 @@ test('all five topic-owned members stay active through a scene withdrawal and it
   await ui.click('apply')
   for (const [leaf, topic] of shared) assert.deepEqual(h.get(leaf).requests, { [topic]: 'run' })
   await ui.click('restore')
-  assert.equal(ui.description('change', 'focus:quick'), '继续运行 · 请求启用 · 把屏幕留给对话 / 工作区模块化改良计划')
-  assert.equal(ui.description('change', 'focus:collapsed'), '继续运行 · 请求启用 · 把屏幕留给对话 / 外观模块化改良计划')
+  assert.equal(ui.description('change', 'focus:quick'), '继续运行 · 请求启用 · 快速找回会话 / 工作区模块化改良计划')
+  assert.doesNotMatch(ui.text(), /"data-change":"focus:collapsed"/)
   await ui.click('apply')
   assert.equal(h.writes.length, 3)
   for (const command of h.writes) {
@@ -335,6 +395,7 @@ test('Workspace and Visual join a pending restore independently of the original 
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const h = host(t), ui = await mount(t)
   await ui.select('focus')
+  await ui.toggle('focus:collapsed', true)
   await ui.click('apply')
   await ui.click('confirm')
   await ui.click('restore')
@@ -380,7 +441,7 @@ test('a later topic request refreshes the restore, but a changed scene revision 
   assert.equal(ui.description('change', 'background:counts'), '此项已变更')
   await act(async () => ui.find('atlas-reset', 'background:counts').props.onClick({ detail: 1 }))
   await ui.click('apply')
-  assert.deepEqual(h.writes[1].changes.map(change => change.leaf), ['jobs'])
+  assert.deepEqual(h.writes[1].changes.map(change => change.leaf), ['jobs', 'activity'])
   assert.deepEqual(counts.requests, { 'scenario:background': 'run', 'topic:list': 'run' })
   assert.equal(counts.actual, 'running')
 })

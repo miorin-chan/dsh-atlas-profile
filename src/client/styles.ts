@@ -41,6 +41,16 @@ export const CSS = `
   background: var(--dsw-alias-settings-card-fill, transparent);
 }
 [data-atlas-profile] .ap-item + .ap-item { border-top: var(--ap-divider); }
+[data-atlas-profile] .ap-hint { margin-bottom: 10px; }
+[data-atlas-profile] .ap-group summary {
+  display: flex; align-items: center; gap: 8px; min-height: 46px; padding-block: 6px; box-sizing: border-box;
+  list-style: none; cursor: pointer; scroll-margin-block: 32px 200px;
+}
+[data-atlas-profile] .ap-group summary::-webkit-details-marker { display: none; }
+[data-atlas-profile] .ap-group summary small { margin: 0 0 0 auto; text-align: end; max-width: 50%; }
+[data-atlas-profile] .ap-group summary:focus-visible { outline: 2px solid var(--ap-accent); outline-offset: -2px; }
+[data-atlas-profile] .ap-group:not([open]) summary .ap-chevron { transform: rotate(180deg); }
+[data-atlas-profile] .ap-group .ap-toggle { margin-inline-start: 12px; border-top: var(--ap-divider); }
 [data-atlas-profile] .ap-chevron { color: var(--ap-secondary); flex: none; transition: transform .16s ease; }
 [data-atlas-profile] [aria-expanded=true] > .ap-chevron { transform: rotate(180deg); }
 [data-atlas-profile] .ap-scenes { padding-top: 16px; }
@@ -53,8 +63,9 @@ export const CSS = `
 [data-atlas-profile] .ap-scene label::after { content: ''; position: absolute; inset: 0; }
 [data-atlas-profile] .ap-scene small { margin-top: 3px; margin-inline-start: 26px; text-wrap: balance; }
 [data-atlas-profile] .ap-scene:has(input:disabled) small { color: var(--dsw-alias-label-tertiary); }
+[data-atlas-profile] .ap-preview-title { margin: 16px 0 8px; }
 [data-atlas-profile] .ap-diagrams {
-  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; padding: 16px 0; align-items: center;
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; padding-bottom: 16px; align-items: center;
 }
 [data-atlas-profile] figure { display: grid; align-self: start; gap: 7px; text-align: center; text-wrap: balance; }
 [data-atlas-profile] figure svg {
@@ -129,6 +140,7 @@ export const CSS = `
 .ap-install-dialog li + li { margin-top: 4px; }
 .ap-install-dialog .ap-actions { flex-wrap: wrap; }
 @media (hover: hover) {
+  [data-atlas-profile] .ap-group summary:hover { color: var(--ap-accent); }
   [data-atlas-profile] .ap-scene:has(input:enabled:not(:checked,:indeterminate)):hover { background-color: var(--dsw-alias-interactive-bg-hover); }
 }
 @container atlas-profile (min-width: 520px) {

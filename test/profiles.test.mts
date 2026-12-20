@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { name, apply } from '../index.js'
 import {
-  ATLAS_REQUEST_PROTOCOL, SCENE_PACKAGES, edit, request, selected, selection, stale, willRun,
+  ATLAS_REQUEST_PROTOCOL, SCENE_PACKAGES, edit, request, scenarios, selected, selection, stale, willRun,
   type Change, type Command, type Items,
 } from '../lib/scenes.js'
 
@@ -24,6 +24,7 @@ test('an already running counter still needs its second owner', () => {
   assert.deepEqual(draft, [
     { owner: 'scenario:background', leaf: 'jobs', demand: 'run', revision: 0 },
     { owner: 'scenario:background', leaf: 'counts', demand: 'run', revision: 0 },
+    { owner: 'scenario:background', leaf: 'activity', demand: 'run', revision: 0 },
   ])
   assert.deepEqual(edit(items, draft, 'background', true), draft)
   assert.equal(selection(items, 'background', draft), 'all')
@@ -43,6 +44,30 @@ test('two tasks can request the same leaf and reset each request separately', ()
   assert.equal(selected(items.counts, 'focus', partial), false)
   assert.deepEqual(edit(items, partial, 'focus', false), edit(items, [], 'background', true))
   assert.deepEqual(edit(items, [], 'focus', true, 'jobs'), [])
+})
+
+test('bulk changes leave startup, personal choices and historical launch revisions alone', async t => {
+  const items = inventory()
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ protocol: 1, items: Object.values(items) }))
+  items.collapsed.revisions['scenario:focus'] = 4
+  assert.deepEqual((await request()).items, items)
+  assert.deepEqual(edit(items, [], 'habits', true), [])
+  for (const alreadyOn of [false, true]) {
+    if (alreadyOn) items.collapsed.requests['scenario:focus'] = 'run'
+    assert.deepEqual((await request()).items, items)
+    assert.equal(selection(items, 'focus', []), 'none')
+    const all = scenarios.reduce((draft, scene) => edit(items, draft, scene, true), [] as Change[])
+    assert.equal(all.length, 11)
+    assert.ok(all.every(c => c.leaf !== 'collapsed' && c.owner !== 'scenario:habits'))
+    assert.equal(selected(items.collapsed, 'focus', all), alreadyOn)
+    const explicit = edit(items, all, 'focus', !alreadyOn, 'collapsed')
+    assert.equal(selection(items, 'focus', explicit), 'all')
+    const rest = scenarios.reduce((draft, scene) => edit(items, draft, scene, false), explicit)
+    assert.deepEqual(rest, [{ leaf: 'collapsed', owner: 'scenario:focus', demand: alreadyOn ? 'release' : 'run', revision: 4 }])
+  }
+  items.collapsed.requests['scenario:habits'] = 'run'
+  await assert.rejects(request(), /Invalid scene request/)
+  assert.deepEqual(edit(items, [], 'habits', true, 'collapsed'), [])
 })
 
 test('editing a restore preserves its original revision, including change-then-revert in another window', () => {
@@ -130,7 +155,7 @@ test('use the page fetch when the desktop transport has no fetch method and keep
 
 test('each scenario member has a unique and exact package identity among unrelated manager rows', async t => {
   const items = inventory()
-  const rows = [...Object.values(items), { leaf: 'clock', packageName: '@miorin/dsh-peak-clock' }]
+  const rows = [...Object.values(items), { leaf: 'panel', packageName: '@miorin/dsh-plugin-panel-toggle' }]
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ protocol: 1, items: rows }))
   assert.deepEqual((await request()).items, items)
   for (const row of Object.values(items)) {

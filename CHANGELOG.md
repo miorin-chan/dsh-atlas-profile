@@ -4,8 +4,10 @@
 
 - Use the page fetch when the DSH Desktop transport object has no `fetch` method,
   so the Settings section can read Atlas requests in the desktop app.
+- Combine four tasks and adjust work habits across 32 independent plugins.
+  Keep startup collapse as a separate opt-in, preserving existing choices when tasks change.
+  Include Activity hub so background jobs have a place to appear.
 - Pair Settings with `@miorin/dsh-atlas-atlas` 0.2.11 using Atlas request protocol 1.
-  The two scenarios now request five independent plugins.
   Legacy aggregate bundles are incompatible.
 - Reject incompatible responses and mismatched package names before approving changes.
   Keep the draft when a preview fails and require fresh confirmation after recovery.

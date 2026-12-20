@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button, IconChevronUpOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { sceneOf, stale, type Change, type Item, type Items, type Result } from '../lib/scenes.js'
-import { sources, warning } from './questions.js'
+import { rowLabel, sources, warning } from './questions.js'
 import type { Translate } from './messages.js'
 
 interface PendingProps {
@@ -76,7 +76,7 @@ export function PendingChanges({
       {changed.map((change, index) => {
         const { owner, leaf, demand } = change
         const key = `${sceneOf(owner)}:${leaf}`
-        const label = `${t(sceneOf(owner))} · ${t(leaf)}`
+        const label = rowLabel(t, sceneOf(owner), leaf)
         const valueId = `${listId}-${key}`
         return <li key={key} data-change={key} data-atlas-change={key}>
           <span>{label}</span>

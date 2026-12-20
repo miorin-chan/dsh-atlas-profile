@@ -2,7 +2,7 @@
   "name": "@miorin/dsh-atlas-profile",
   "version": "0.1.4",
   "license": "MIT",
-  "description": "Combine two Atlas scenarios in Settings and review which independent plugins will be installed, started or stopped.",
+  "description": "Combine Atlas tasks in Settings, adjust individual features and review changes before applying them.",
   "type": "module",
   "keywords": [
     "deepseek-harness",

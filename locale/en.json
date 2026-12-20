@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Profile Modular Improvement Plan",
-    "description": "In Settings → Atlas, combine Make room for chat and Work in the background, then review plugin changes before applying them.",
+    "description": "Combine everyday tasks in Settings → Atlas, fine-tune individual features and review the changes before applying them.",
     "detail": "docs/DETAIL.en.md"
   }
 }
