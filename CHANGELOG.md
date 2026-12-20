@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.4 — 2026-12-20
+
+- Pair Settings with `@miorin/dsh-atlas-atlas` 0.2.11 using Atlas request protocol 1.
+  The two scenarios now request five independent plugins.
+  Legacy aggregate bundles are incompatible.
+- Reject incompatible responses and mismatched package names before approving changes.
+  Keep the draft when a preview fails and require fresh confirmation after recovery.
+- Update the eight localized descriptions and details, remove the local development dependency,
+  and check for obsolete generated modules during builds.
+
 ## 0.1.3 — 2026-12-19
 
 - Compose Atlas settings with live previews, scoped changes, a compact native action bar, direct links

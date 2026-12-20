@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Profile Modular Improvement Plan",
-    "description": "In Settings → Atlas, choose how to switch sessions, organize the left sidebar and open the right panel.",
+    "description": "In Settings → Atlas, combine Make room for chat and Work in the background, then review plugin changes before applying them.",
     "detail": "docs/DETAIL.en.md"
   }
 }

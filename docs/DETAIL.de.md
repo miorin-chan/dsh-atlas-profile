@@ -1,5 +1,6 @@
-Kombinieren Sie Aufgaben, um mit eingeklappter linker Seitenleiste zu starten.
-Klappen Sie sie bei Bedarf auf, um links Dateien auszuwählen und rechts die große Vorschau zu sehen.
+Starten Sie mit eingeklappter Seitenleiste und finden Sie Sitzungen über frühere Titel in der Schnellsuche.
+Beide Aufgaben nutzen denselben Sitzungszähler.
+Er bleibt sichtbar, wenn Sie eine der Aufgaben deaktivieren.
 Prüfen Sie vor dem Anwenden das Layout und die Änderungen.
 Die Installation neuer Pakete bestätigen Sie separat.
 

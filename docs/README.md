@@ -9,6 +9,11 @@
 
 - `src/host/index.ts` 只提供宿主入口。请求统一交由总管理卡的 `/api/dsh-atlas-requests` 处理。
   本阶段只接入专注对话和后台工作，未接入的设备偏好、其他场景和旧聚合包不参与读写。
+- `src/lib/scenes.ts` 与总管理卡约定 `ATLAS_REQUEST_PROTOCOL = 1`。
+  每个 `POST` 请求体和每个 `GET`、`POST` 响应体（含错误）都在顶层携带数字 `protocol: 1`。
+  设置页按 `SCENE_PACKAGES` 核对五个成员及其完整包名，忽略管理卡的其他成员。
+  协议不符、成员缺失、重复或包名错配时，读取或预览失败，已有安装确认作废。
+  应用响应无效时不能据此认定已保存或生成恢复记录，需重新读取实际状态。
 - `src/lib/scenes.ts` 声明五个成员及其场景，按来源和成员记录请求变化，保留原始修订号。
   `topic:workspace` 通过工作区切换提供快捷搜索，`topic:visual` 通过低调侧边栏在启动时收起左栏。
   `topic:list` 请求计数或后台任务，`topic:session` 请求旧标题查找。
@@ -26,6 +31,12 @@
   关闭提示不会解除应用限制。
 - `src/client/messages.ts` 定义中英文界面文案和翻译键。
   `src/client/labels.ts` 汇集各语言资源，`src/client/styles.ts` 维护样式。
+
+## 构建产物
+
+`node scripts/build.mjs --check` 只核对产物，发现 `lib/` 中多余的 JavaScript 文件时失败。
+构建时先检查整个目录，只清理带有本包生成标记且已无对应源码的 JavaScript 文件。
+如遇未知文件或符号链接，先核实并移走这些文件，再重新构建。
 
 ## 设置页的原生控件与排版
 

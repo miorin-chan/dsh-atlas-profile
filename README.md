@@ -2,10 +2,10 @@
 
 [简体中文](README.zh.md)
 
-Open **Settings → Atlas** in DeepSeek Harness.
-This source revision requires the matching `@miorin/dsh-atlas-atlas` manager and its request service.
-The manager includes this settings plugin.
-If the service is unavailable, open **Plugins** to check the manager.
+Install and enable `@miorin/dsh-atlas-atlas` 0.2.11 in DeepSeek Harness, then open **Settings → Atlas**.
+The manager includes this settings plugin (0.1.4).
+Both use Atlas request protocol 1.
+If requests cannot be read, use **Open Plugins** to check that the matching manager is enabled.
 
 ## Combine two tasks
 
@@ -15,8 +15,9 @@ previous title lookup and session counts.
 Both tasks share one counter. Removing either request keeps the other one active.
 
 Every plugin in these tasks can also be enabled from a topic.
-The Workspace Modular Improvement Plan provides quick search, and the Visual Modular Improvement Plan can collapse
-the sidebar on launch. The Session Modular Improvement Plan offers previous title lookup.
+The Workspace Modular Improvement Plan provides quick search,
+and the Visual Modular Improvement Plan can collapse the sidebar on launch.
+The Session Modular Improvement Plan offers previous title lookup.
 The List Modular Improvement Plan includes counts and background jobs.
 Each task keeps its own selection even if a topic already runs the plugin.
 When you restore settings, expand the changes to see which plugins will keep running and who still needs them.
@@ -46,12 +47,12 @@ Refreshing the page or disabling this plugin clears the draft and restore record
 Saved requests and independent plugins remain in place.
 
 The two tasks cover five independent plugins. Other tasks and device preferences are still pending.
-The settings page does not install or change legacy aggregate bundles.
+Legacy aggregate bundles are incompatible.
+The settings page neither manages them nor imports their settings.
 
 ## Build from source
 
 Use Node.js 22.18 or newer and pnpm.
-Keep `@miorin/dsh-session-list` at `../../packages/dsh-session-list` for the development dependency.
 Run `pnpm install --frozen-lockfile`, `npm test` and `npm run check`.
 
 [Project documentation](docs/README.md)

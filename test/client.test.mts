@@ -31,21 +31,26 @@ const plugin = registration!.factory(id => {
 
 // Model the endpoint only. Tests drive the built client and never touch the local profile.
 function host(t: TestContext) {
-  const items: Item[] = ['collapsed', 'quick', 'history', 'jobs', 'counts'].map(leaf => ({
-    leaf: leaf as Item['leaf'], requests: {}, revisions: {}, actual: 'absent', status: 'idle', packageName: `@example/${leaf}`,
+  const items: Item[] = Object.entries({
+    collapsed: '@miorin/dsh-subtle-sidebar', quick: '@miorin/dsh-workspace-switcher',
+    history: '@miorin/dsh-session-title-history', jobs: '@miorin/dsh-background-jobs-sidebar',
+    counts: '@miorin/dsh-collapsed-sidebar-status',
+  }).map(([leaf, packageName]) => ({
+    leaf: leaf as Item['leaf'], requests: {}, revisions: {}, actual: 'absent', status: 'idle', packageName,
   }))
-  const options = { partial: false, stale: false, offline: false }
+  const options = { partial: false, stale: false, offline: false, protocol: 1 as unknown, badPreview: false }
   const writes: Extract<Command, { action: 'apply' }>[] = []
   const get = (leaf: string) => items.find(item => item.leaf === leaf)!
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     assert.equal(url, '/api/dsh-atlas-requests')
     if (options.offline) throw new Error('Offline')
-    if (!init.body) return Response.json({ items })
-    const command: Command = JSON.parse(String(init.body))
+    if (!init.body) return Response.json({ protocol: options.protocol, items })
+    const command: Command & { protocol: number } = JSON.parse(String(init.body))
+    assert.equal(command.protocol, 1)
     const applying = command.action === 'apply'
     if (applying) writes.push(command)
     if ((applying && options.stale) || command.changes.some(c => (get(c.leaf).revisions[c.owner] ?? 0) !== c.revision)) {
-      return Response.json({ items, error: 'stale' }, { status: 409 })
+      return Response.json({ protocol: 1, items, error: 'stale' }, { status: 409 })
     }
     const target = structuredClone(items)
     const undo: Change[] = []
@@ -63,10 +68,13 @@ function host(t: TestContext) {
       if (item.actual === 'absent') installs.add(item.packageName)
       item.status = item.actual === 'absent' ? 'install' : !run ? 'stop' : item.actual === 'running' ? 'satisfied' : 'start'
     }
-    if (!applying) return Response.json({ items: target, installs: [...installs] })
+    if (!applying) {
+      if (options.badPreview) target.find(item => item.leaf === 'counts')!.packageName = '@miorin/dsh-atlas-list'
+      return Response.json({ protocol: 1, items: target, installs: [...installs] })
+    }
     assert.deepEqual(command.installs, [...installs])
     if (target.some(item => item.status === 'stop' && !command.stops.includes(item.leaf))) {
-      return Response.json({ items, error: 'confirmation' }, { status: 409 })
+      return Response.json({ protocol: 1, items, error: 'confirmation' }, { status: 409 })
     }
     for (const item of target) {
       if (!options.partial && ['install', 'start', 'stop'].includes(item.status)) {
@@ -75,7 +83,7 @@ function host(t: TestContext) {
       }
       Object.assign(get(item.leaf), item)
     }
-    return Response.json({ items, undo, error: options.partial ? 'failed' : undefined }, { status: options.partial ? 500 : 200 })
+    return Response.json({ protocol: 1, items, undo, error: options.partial ? 'failed' : undefined }, { status: options.partial ? 500 : 200 })
   })
   return { options, writes, get }
 }
@@ -141,6 +149,33 @@ async function mount(t: TestContext, denied: string[] = []) {
   return { open, unmount, find, action, click, checkbox, select, text, description }
 }
 
+test('a missing protocol invalidates a pending installation and a wrong package blocks the next preview', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const h = host(t), ui = await mount(t)
+  await ui.select('background')
+  await ui.click('apply')
+  assert.ok(ui.action('confirm'))
+  h.options.protocol = undefined
+  await act(async () => t.mock.timers.tick(1700))
+  assert.ok(ui.find('error', 'failed'))
+  assert.doesNotMatch(ui.text(), /"data-action":"confirm"/)
+  assert.ok(ui.action('apply').props.disabled)
+  await ui.click('apply')
+  h.options.protocol = 1
+  h.options.badPreview = true
+  await act(async () => t.mock.timers.tick(1700))
+  assert.ok(ui.find('error', 'failed'))
+  assert.ok(ui.action('apply').props.disabled)
+  await ui.click('apply')
+  assert.deepEqual(h.writes, [])
+  assert.equal(ui.checkbox('background').checked, true)
+  h.options.badPreview = false
+  await act(async () => t.mock.timers.tick(1700))
+  await ui.click('apply')
+  await ui.click('confirm')
+  assert.equal(h.writes.length, 1)
+})
+
 test('draft, individual reset, install cancellation, reopen and discard never apply requests', async t => {
   const h = host(t), ui = await mount(t)
   await ui.select('focus')
@@ -150,8 +185,8 @@ test('draft, individual reset, install cancellation, reopen and discard never ap
   await act(async () => ui.find('atlas-reset', 'focus:counts').props.onClick({ detail: 1 }))
   assert.equal(ui.checkbox('focus').indeterminate, true)
   await ui.click('apply')
-  assert.match(ui.text(), /@example\/quick/)
-  assert.doesNotMatch(ui.text(), /@example\/counts/)
+  assert.match(ui.text(), /@miorin\/dsh-workspace-switcher/)
+  assert.doesNotMatch(ui.text(), /@miorin\/dsh-collapsed-sidebar-status/)
   await ui.click('cancel-install')
   await ui.unmount()
   await ui.open()
@@ -203,7 +238,7 @@ test('both scenes share running plugins with List, Session and independent choic
   assert.match(ui.description('change', 'focus:counts'), /继续运行 · 请求启用 · 把屏幕留给对话 \/ 让助手在后台工作 \/ 列表模块化改良计划 \/ 独立启用/)
   await ui.click('apply')
   await ui.click('confirm')
-  assert.deepEqual(h.writes[0].installs, ['@example/collapsed', '@example/quick'])
+  assert.deepEqual(h.writes[0].installs, ['@miorin/dsh-subtle-sidebar', '@miorin/dsh-workspace-switcher'])
   assert.equal(h.writes[0].changes.length, 6)
   assert.match(ui.description('member', 'background:counts'), /把屏幕留给对话 \/ 让助手在后台工作 \/ 列表模块化改良计划 \/ 独立启用/)
   await ui.click('restore')

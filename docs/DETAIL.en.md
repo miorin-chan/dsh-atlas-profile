@@ -1,4 +1,5 @@
-Combine tasks to start with the left sidebar collapsed, then expand it to browse files alongside a wide preview.
+Start with the sidebar collapsed and find sessions by previous titles using quick search.
+Both tasks share session counts, so turning off one keeps counts available for the other.
 Review the layout and changes before applying.
 Atlas asks for confirmation before installing any missing bundles.
 

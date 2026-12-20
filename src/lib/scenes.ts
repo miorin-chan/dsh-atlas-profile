@@ -1,11 +1,20 @@
 /** Only the scenario slice of the Atlas request endpoint belongs to this client. */
 export const ROUTE = '/api/dsh-atlas-requests'
+export const ATLAS_REQUEST_PROTOCOL = 1
 export const SCENES = {
   focus: ['collapsed', 'quick', 'history', 'counts'],
   background: ['jobs', 'counts'],
 } as const
 export type Scene = keyof typeof SCENES
 export type Leaf = typeof SCENES[Scene][number]
+// Bind each scenario member to the same independent package as the manager's catalog.
+export const SCENE_PACKAGES = {
+  collapsed: '@miorin/dsh-subtle-sidebar',
+  quick: '@miorin/dsh-workspace-switcher',
+  history: '@miorin/dsh-session-title-history',
+  counts: '@miorin/dsh-collapsed-sidebar-status',
+  jobs: '@miorin/dsh-background-jobs-sidebar',
+} satisfies Record<Leaf, string>
 export type Owner = `scenario:${Scene}`
 // Topics and individual choices affect the outcome but cannot be edited by a scenario.
 export const topics = ['workspace', 'session', 'list', 'visual'] as const
@@ -13,12 +22,13 @@ type Requester = Owner | `topic:${typeof topics[number]}`
 export type Change = { leaf: Leaf; owner: Owner; demand: 'run' | 'release'; revision: number }
 export type Command = { action: 'preview'; changes: Change[] }
   | { action: 'apply'; changes: Change[]; installs: string[]; stops: Leaf[] }
+const statuses = ['satisfied', 'idle', 'cleanup-candidate', 'external-start', 'external-stop', 'removed',
+  'source-changed', 'conflict', 'unverified', 'install', 'start', 'stop'] as const
 export type Item = {
   leaf: Leaf
   packageName: string
   actual: 'absent' | 'running' | 'stopped'
-  status: 'satisfied' | 'idle' | 'cleanup-candidate' | 'external-start' | 'external-stop' | 'removed'
-    | 'source-changed' | 'conflict' | 'unverified' | 'install' | 'start' | 'stop'
+  status: typeof statuses[number]
   requests: Partial<Record<Requester, 'run'>> & { user?: 'run' | 'keep' }
   revisions: Partial<Record<Requester | 'user', number>>
 }
@@ -77,39 +87,59 @@ export function willRun(item: Item, changed: boolean) {
   return item.actual === 'running'
 }
 
-function validUndo(value: Change) {
+function validChange(value: Change) {
   return value && scenarios.some(scene => value.owner === `scenario:${scene}` && SCENES[scene].some(leaf => leaf === value.leaf))
     && (value.demand === 'run' || value.demand === 'release') && Number.isSafeInteger(value.revision) && value.revision >= 0
 }
 
+function uniqueSubset<T>(values: T[], allowed: Set<T>) {
+  return Array.isArray(values) && new Set(values).size === values.length && values.every(value => allowed.has(value))
+}
+
 /** A missing manager, partial inventory or invalid undo cannot authorize any writes. */
 export async function request(command?: Command, previous?: Items): Promise<Result> {
+  if (command && !command.changes.every(validChange)) throw new Error('Invalid scene change')
+  if (command?.action === 'apply') {
+    const touched = command.changes.map(change => change.leaf)
+    if (!uniqueSubset(command.installs, new Set(touched.map(leaf => SCENE_PACKAGES[leaf])))
+      || !uniqueSubset(command.stops, new Set(touched))) throw new Error('Invalid scene approval')
+  }
   const transport = (globalThis as { __DSH_TRANSPORT__?: Pick<typeof globalThis, 'fetch'> }).__DSH_TRANSPORT__ ?? globalThis
   const response = await transport.fetch(ROUTE, command ? {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command),
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...command, protocol: ATLAS_REQUEST_PROTOCOL }),
   } : { cache: 'no-store' })
-  const data: Omit<Result, 'items'> & { items: Item[] } = await response.json()
+  const data: Omit<Result, 'items'> & { protocol: unknown; items: Item[] } = await response.json()
+  if (data?.protocol !== ATLAS_REQUEST_PROTOCOL) throw new Error('Invalid Atlas protocol')
   if ((!response.ok && !data.error) || !Array.isArray(data.items)) throw new Error('Atlas unavailable')
   const undo = data.undo
-  if (undo && (!Array.isArray(undo) || command?.action !== 'apply' || undo.some(change => !validUndo(change)
+  if (undo !== undefined && (!Array.isArray(undo) || command?.action !== 'apply' || undo.some(change => !validChange(change)
     || !command.changes.some(sent => sent.owner === change.owner && sent.leaf === change.leaf
       && sent.demand !== change.demand && sent.revision + 1 === change.revision)))) throw new Error('Invalid undo')
   if (data.error && !data.items.length && previous) return { items: previous, error: data.error, undo, installs: [] }
   const items = {} as Items
   for (const leaf of leaves) {
-    const item = data.items.find(item => item.leaf === leaf)
-    if (typeof item?.packageName !== 'string' || !item.requests || !item.revisions || !item.status
+    const matches = data.items.filter(item => item?.leaf === leaf || item?.packageName === SCENE_PACKAGES[leaf])
+    const item = matches[0]
+    if (matches.length !== 1 || item.leaf !== leaf || item.packageName !== SCENE_PACKAGES[leaf]
+      || !item.requests || typeof item.requests !== 'object' || Array.isArray(item.requests)
+      || !item.revisions || typeof item.revisions !== 'object' || Array.isArray(item.revisions) || !statuses.includes(item.status)
       || !['running', 'stopped', 'absent'].includes(item.actual)) throw new Error('Incomplete snapshot')
     for (const scene of scenarios) {
       const owner = `scenario:${scene}` as const
-      const revision = item.revisions[owner] ?? 0
-      if (!Number.isSafeInteger(revision) || revision < 0 || (item.requests[owner] !== undefined && item.requests[owner] !== 'run')) {
+      const revision = item.revisions[owner]
+      if ((revision !== undefined && (!Number.isSafeInteger(revision) || revision < 0))
+        || (item.requests[owner] !== undefined && item.requests[owner] !== 'run')
+        || ((revision !== undefined || item.requests[owner] !== undefined) && !SCENES[scene].some(member => member === leaf))) {
         throw new Error('Invalid scene request')
       }
     }
     items[leaf] = item
   }
-  if (command?.action === 'preview' && !data.error && (!Array.isArray(data.installs)
-    || !data.installs.every(name => command.changes.some(({ leaf }) => items[leaf].packageName === name)))) throw new Error('Invalid preview')
+  if (command?.action === 'preview' && !data.error) {
+    const expected = new Set(command.changes.filter(({ leaf }) => items[leaf].status === 'install')
+      .map(({ leaf }) => SCENE_PACKAGES[leaf]))
+    if (!uniqueSubset(data.installs, expected) || data.installs.length !== expected.size) throw new Error('Invalid preview')
+  }
   return { items, error: data.error, undo: data.undo, installs: data.installs ?? [] }
 }

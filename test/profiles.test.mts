@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { name, apply } from '../index.js'
-import { edit, request, selected, selection, stale, willRun, type Change, type Items } from '../lib/scenes.js'
+import {
+  ATLAS_REQUEST_PROTOCOL, SCENE_PACKAGES, edit, request, selected, selection, stale, willRun,
+  type Change, type Command, type Items,
+} from '../lib/scenes.js'
 
 function inventory(): Items {
-  return Object.fromEntries(['quick', 'history', 'collapsed', 'counts', 'jobs'].map(leaf => [leaf, {
-    leaf, packageName: `@example/${leaf}`, requests: {}, revisions: {}, actual: 'absent', status: 'idle',
+  return Object.fromEntries(Object.entries(SCENE_PACKAGES).map(([leaf, packageName]) => [leaf, {
+    leaf, packageName, requests: {}, revisions: {}, actual: 'absent', status: 'idle',
   }])) as Items
 }
 
@@ -71,11 +74,74 @@ test('layout reflects only touched plans, and honors manual overrides', () => {
   assert.equal(willRun(item, true), false)
 })
 
+test('require protocol 1 on reads, previews and apply responses including empty error snapshots', async t => {
+  assert.equal(ATLAS_REQUEST_PROTOCOL, 1)
+  const items = inventory(), changes = edit(items, [], 'background', true)
+  const preview = { action: 'preview', changes } as const
+  const apply = { action: 'apply', changes, installs: [], stops: [] } satisfies Command
+  let protocol: unknown = 1
+  const posts: unknown[] = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    const body = init.body && JSON.parse(String(init.body))
+    if (body) posts.push(body)
+    return body?.action === 'apply' ? Response.json({ protocol, items: [], error: 'stale' }, { status: 409 })
+      : Response.json({ protocol, items: Object.values(items), installs: [] })
+  })
+  assert.deepEqual((await request()).items, items)
+  assert.deepEqual((await request(preview)).items, items)
+  assert.equal((await request(apply, items)).error, 'stale')
+  assert.deepEqual(posts, [{ ...preview, protocol: 1 }, { ...apply, protocol: 1 }])
+  for (protocol of [undefined, null, '1', 0, 2]) {
+    await assert.rejects(request(), /Invalid Atlas protocol/)
+    await assert.rejects(request(preview), /Invalid Atlas protocol/)
+    await assert.rejects(request(apply, items), /Invalid Atlas protocol/)
+  }
+})
+
+test('each scenario member has a unique and exact package identity among unrelated manager rows', async t => {
+  const items = inventory()
+  const rows = [...Object.values(items), { leaf: 'clock', packageName: '@miorin/dsh-peak-clock' }]
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ protocol: 1, items: rows }))
+  assert.deepEqual((await request()).items, items)
+  for (const row of Object.values(items)) {
+    const name = row.packageName
+    row.packageName = '@miorin/dsh-atlas-list'
+    await assert.rejects(request(), /Incomplete snapshot/)
+    row.packageName = name
+    rows.push(row)
+    await assert.rejects(request(), /Incomplete snapshot/)
+    rows.pop()
+  }
+  items.jobs.requests['scenario:focus'] = 'run'
+  await assert.rejects(request(), /Invalid scene request/)
+  const calls = fetch.mock.callCount()
+  const changes = [{ leaf: 'jobs', owner: 'scenario:focus', demand: 'run', revision: 0 }] satisfies Change[]
+  await assert.rejects(request({ action: 'apply', changes, installs: [], stops: [] }), /Invalid scene change/)
+  assert.equal(fetch.mock.callCount(), calls)
+})
+
+test('preview requires exactly the planned installs and approvals cannot reach other members', async t => {
+  const items = inventory(), changes = edit(items, [], 'background', true)
+  items.jobs.status = items.counts.status = 'install'
+  const { jobs, counts, quick } = SCENE_PACKAGES
+  let installs = [jobs, counts]
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ protocol: 1, items: Object.values(items), installs }))
+  const preview = { action: 'preview', changes } satisfies Command
+  assert.deepEqual((await request(preview)).installs, installs)
+  for (installs of [[jobs], [jobs, jobs], [counts, quick]]) {
+    await assert.rejects(request(preview), /Invalid preview/)
+  }
+  const calls = fetch.mock.callCount()
+  await assert.rejects(request({ action: 'apply', changes, installs: [quick], stops: [] }), /Invalid scene approval/)
+  await assert.rejects(request({ action: 'apply', changes, installs: [], stops: ['quick'] }), /Invalid scene approval/)
+  assert.equal(fetch.mock.callCount(), calls)
+})
+
 test('incomplete inventories, unrelated installs and forged restore owners are rejected', async t => {
   const items = inventory()
   const changes = edit(items, [], 'background', true)
-  let payload: unknown
-  t.mock.method(globalThis, 'fetch', async () => Response.json(payload))
+  let payload: object
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ protocol: 1, ...payload }))
   payload = { items: Object.values(items) }
   assert.deepEqual((await request()).items, items)
   payload = { items: [] }

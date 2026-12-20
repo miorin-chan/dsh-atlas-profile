@@ -1,5 +1,6 @@
-Combinez plusieurs tâches pour démarrer avec le volet gauche replié.
-Dépliez-le pour choisir des fichiers à gauche et afficher un grand aperçu à droite.
+Démarrez avec le volet gauche replié et retrouvez vos sessions par leurs anciens titres grâce à la recherche rapide.
+Les deux tâches partagent le compteur de sessions.
+Il reste visible si vous désactivez l’une des deux.
 Vérifiez la disposition et les modifications avant de les appliquer.
 L’installation de nouveaux paquets demande une confirmation distincte.
 

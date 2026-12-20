@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Profil du plan d’amélioration modulaire",
-    "description": "Dans Paramètres → Atlas, choisissez comment changer de session, organiser le volet gauche et ouvrir le volet droit.",
+    "description": "Dans Paramètres → Atlas, libérez de la place pour la conversation, suivez les tâches en arrière-plan et vérifiez les modifications des plugins avant de les appliquer.",
     "detail": "docs/DETAIL.fr.md"
   }
 }

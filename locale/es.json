@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Perfil del plan de mejora modular",
-    "description": "En Configuración → Atlas, elige cómo cambiar de sesión, organizar la barra lateral izquierda y abrir el panel derecho.",
+    "description": "En Configuración → Atlas, deja espacio para el chat, consulta las tareas en segundo plano y revisa los cambios en los plugins antes de aplicarlos.",
     "detail": "docs/DETAIL.es.md"
   }
 }
