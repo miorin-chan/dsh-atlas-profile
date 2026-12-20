@@ -1,13 +1,18 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test, type TestContext } from 'node:test'
 
 function fixture(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), 'atlas-build-'))
-  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const temp = realpathSync(tmpdir())
+  const root = mkdtempSync(join(temp, 'atlas-build-'))
+  t.after(() => {
+    assert.equal(realpathSync(root), root)
+    assert.equal(dirname(root), temp)
+    rmSync(root, { recursive: true, force: true })
+  })
   const path = (file: string) => join(root, file)
   mkdirSync(path('scripts'))
   mkdirSync(path('src/lib/nested'), { recursive: true })
