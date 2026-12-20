@@ -14,8 +14,10 @@ previous title lookup and session counts.
 **Work in the background** requests background jobs and the same session counts.
 Both tasks share one counter. Removing either request keeps the other one active.
 
-The List Modular Improvement Plan can also request counts and background jobs.
-The Session Modular Improvement Plan can request previous title lookup.
+Every plugin in these tasks can also be enabled from a topic.
+The Workspace Modular Improvement Plan provides quick search, and the Visual Modular Improvement Plan can collapse
+the sidebar on launch. The Session Modular Improvement Plan offers previous title lookup.
+The List Modular Improvement Plan includes counts and background jobs.
 Each task keeps its own selection even if a topic already runs the plugin.
 When you restore settings, expand the changes to see which plugins will keep running and who still needs them.
 
@@ -43,8 +45,7 @@ Closing Settings keeps the draft in memory.
 Refreshing the page or disabling this plugin clears the draft and restore record.
 Saved requests and independent plugins remain in place.
 
-This first stage covers five independent plugins.
-Other tasks and device preferences are outside this stage.
+The two tasks cover five independent plugins. Other tasks and device preferences are still pending.
 The settings page does not install or change legacy aggregate bundles.
 
 ## Build from source

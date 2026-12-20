@@ -33,7 +33,7 @@ export function Questions({ t, items, draft, preview, change, openBundle }: {
 }) {
   const id = useId()
   return <>
-    <h3 className="ap-heading" id={id}>{t('workspace')}</h3>
+    <h3 className="ap-heading" id={id}>{t('workspaceHeading')}</h3>
     <div className="ap-section" role="group" aria-labelledby={id}>
       <div className="ap-scenes">
         <p>{t('sceneHint')}</p>

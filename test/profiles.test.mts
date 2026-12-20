@@ -86,6 +86,11 @@ test('incomplete inventories, unrelated installs and forged restore owners are r
     payload = { items: Object.values(items), undo: [{ leaf: 'counts', owner, revision: 1, demand: 'release' }] }
     await assert.rejects(request({ action: 'apply', changes, installs: [], stops: [] }), /Invalid undo/)
   }
+  const focusChanges = edit(items, [], 'focus', true)
+  for (const [leaf, owner] of [['quick', 'topic:workspace'], ['collapsed', 'topic:visual'], ['history', 'topic:session']]) {
+    payload = { items: Object.values(items), undo: [{ leaf, owner, revision: 1, demand: 'release' }] }
+    await assert.rejects(request({ action: 'apply', changes: focusChanges, installs: [], stops: [] }), /Invalid undo/)
+  }
   payload = { items: [], error: 'unverified', undo: [{ leaf: 'counts', owner: 'scenario:background', revision: 1, demand: 'release' }] }
   const result = await request({ action: 'apply', changes, installs: [], stops: [] }, items)
   assert.equal(result.undo?.length, 1)

@@ -8,7 +8,7 @@ export type Scene = keyof typeof SCENES
 export type Leaf = typeof SCENES[Scene][number]
 export type Owner = `scenario:${Scene}`
 // Topics and individual choices affect the outcome but cannot be edited by a scenario.
-export const topics = ['list', 'session'] as const
+export const topics = ['workspace', 'session', 'list', 'visual'] as const
 type Requester = Owner | `topic:${typeof topics[number]}`
 export type Change = { leaf: Leaf; owner: Owner; demand: 'run' | 'release'; revision: number }
 export type Command = { action: 'preview'; changes: Change[] }

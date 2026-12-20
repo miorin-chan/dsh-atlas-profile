@@ -224,6 +224,89 @@ test('both scenes share running plugins with List, Session and independent choic
   assert.doesNotMatch(ui.description('member', 'focus:counts'), /把屏幕留给对话|让助手在后台工作/)
 })
 
+test('all five topic-owned members stay active through a scene withdrawal and its inverse', async t => {
+  const h = host(t)
+  const shared = [
+    ['collapsed', 'topic:visual', '外观模块化改良计划'],
+    ['quick', 'topic:workspace', '工作区模块化改良计划'],
+    ['history', 'topic:session', '会话模块化改良计划'],
+    ['counts', 'topic:list', '列表模块化改良计划'],
+    ['jobs', 'topic:list', '列表模块化改良计划'],
+  ] as const
+  for (const [leaf, topic] of shared) {
+    Object.assign(h.get(leaf), { actual: 'running', status: 'satisfied', requests: { [topic]: 'run' }, revisions: { [topic]: 5 } })
+  }
+  const ui = await mount(t, ['pluginManager/installBundle'])
+  assert.match(ui.text(), /你的工作空间/)
+  for (const scene of ['focus', 'background']) {
+    assert.equal(ui.checkbox(scene).checked, false)
+    assert.equal(ui.checkbox(scene).indeterminate, false)
+    await ui.select(scene)
+  }
+  for (const [leaf, topic, name] of shared) {
+    const key = `${leaf === 'jobs' ? 'background' : 'focus'}:${leaf}`
+    assert.equal(ui.find('member', key).props['data-owners'], topic)
+    assert.equal(ui.description('member', key), `当前 · 运行中 · 请求启用 · ${name}\n待应用 · 请求启用`)
+  }
+  await ui.click('apply')
+  await ui.select('focus')
+  await ui.select('background')
+  await ui.click('preview')
+  for (const [leaf, , name] of shared) {
+    const key = `${leaf === 'jobs' ? 'background' : 'focus'}:${leaf}`
+    assert.match(ui.description('member', key), /待应用 · 未请求 · 继续运行/)
+    assert.equal(ui.description('change', key), `继续运行 · 请求启用 · ${name}`)
+  }
+  assert.equal(ui.find('atlas-preview', 'start').props['data-mode'], 'compact')
+  assert.match(ui.find('atlas-preview', 'start').props['aria-label'], /快捷搜索/)
+  await ui.click('apply')
+  for (const [leaf, topic] of shared) assert.deepEqual(h.get(leaf).requests, { [topic]: 'run' })
+  await ui.click('restore')
+  assert.equal(ui.description('change', 'focus:quick'), '继续运行 · 请求启用 · 把屏幕留给对话 / 工作区模块化改良计划')
+  assert.equal(ui.description('change', 'focus:collapsed'), '继续运行 · 请求启用 · 把屏幕留给对话 / 外观模块化改良计划')
+  await ui.click('apply')
+  assert.equal(h.writes.length, 3)
+  for (const command of h.writes) {
+    assert.deepEqual(command.installs, [])
+    assert.deepEqual(command.stops, [])
+    assert.equal(command.changes.length, 6)
+    assert.ok(command.changes.every(change => change.owner.startsWith('scenario:')))
+  }
+  for (const [leaf, topic] of shared) {
+    assert.equal(h.get(leaf).actual, 'running')
+    assert.equal(h.get(leaf).requests[topic], 'run')
+    assert.equal(h.get(leaf).revisions[topic], 5)
+  }
+})
+
+test('Workspace and Visual join a pending restore independently of the original focus revision', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const h = host(t), ui = await mount(t)
+  await ui.select('focus')
+  await ui.click('apply')
+  await ui.click('confirm')
+  await ui.click('restore')
+  for (const [leaf, topic] of [['quick', 'topic:workspace'], ['collapsed', 'topic:visual']] as const) {
+    assert.match(ui.description('change', `focus:${leaf}`), /将停用/)
+    h.get(leaf).requests[topic] = 'run'
+    h.get(leaf).revisions[topic] = 1
+  }
+  await act(async () => t.mock.timers.tick(1700))
+  assert.equal(ui.description('change', 'focus:quick'), '继续运行 · 请求启用 · 工作区模块化改良计划')
+  assert.equal(ui.description('change', 'focus:collapsed'), '继续运行 · 请求启用 · 外观模块化改良计划')
+  assert.ok(!ui.action('apply').props.disabled)
+  h.get('quick').revisions['scenario:focus'] = 3
+  await act(async () => t.mock.timers.tick(1700))
+  assert.equal(ui.description('change', 'focus:quick'), '此项已变更')
+  assert.ok(ui.action('apply').props.disabled)
+  assert.equal(h.writes.length, 1)
+  await act(async () => ui.find('atlas-reset', 'focus:quick').props.onClick({ detail: 1 }))
+  await ui.click('apply')
+  assert.deepEqual(h.writes[1].stops, ['history', 'counts'])
+  assert.deepEqual(h.get('quick').requests, { 'scenario:focus': 'run', 'topic:workspace': 'run' })
+  assert.deepEqual(h.get('collapsed').requests, { 'topic:visual': 'run' })
+})
+
 test('a later topic request refreshes the restore, but a changed scene revision blocks it even after an ABA edit', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const h = host(t), ui = await mount(t)
