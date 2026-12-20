@@ -1,11 +1,12 @@
 import { useId } from 'react'
 import { Button, Checkbox, IconRightUpOutlineRegular, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
-import { SCENES, edit, scenarios, selected, selection, type Change, type Item, type Items } from '../lib/scenes.js'
+import { SCENES, edit, scenarios, selected, selection, topics, type Change, type Item, type Items } from '../lib/scenes.js'
 import type { Translate } from './messages.js'
 import { Preview } from './preview.js'
 
 export function sources(t: Translate, item: Item) {
   const active = scenarios.filter(scene => item.requests[`scenario:${scene}`] === 'run').map(scene => t(scene))
+  for (const topic of topics) if (item.requests[`topic:${topic}`] === 'run') active.push(t(topic))
   if (item.requests.user === 'run') active.push(t('direct'))
   return [active.length && t('requested', { names: active.join(' / ') }), item.requests.user === 'keep' && t('keep')]
     .filter(Boolean).join(' · ')
@@ -56,6 +57,8 @@ export function Questions({ t, items, draft, preview, change, openBundle }: {
           const item = items[leaf]
           const label = `${t(scene)} · ${t(leaf)}`
           const pending = draft.find(change => change.owner === `scenario:${scene}` && change.leaf === leaf)
+          const planned = preview?.[leaf]
+          const continues = pending?.demand === 'release' && planned?.status === 'satisfied' && planned.actual === 'running'
           const issue = warning(t, item) ?? (['install', 'start', 'stop'].includes(item.status) ? t('noticeUnconfirmed') : undefined)
           return <div className="ap-toggle ap-item" key={leaf} data-member={`${scene}:${leaf}`} data-actual={item.actual}
             data-status={item.status} data-owners={Object.keys(item.requests).join(',')}>
@@ -66,7 +69,9 @@ export function Questions({ t, items, draft, preview, change, openBundle }: {
             <label>
               <span className="ap-copy">{t(leaf)}
                 <small>{[t('current'), t(item.actual), sources(t, item)].filter(Boolean).join(' · ')}</small>
-                {pending && <small className="ap-pending">{t('pending')} · {t(pending.demand === 'run' ? 'after' : 'before')}</small>}
+                {pending && <small className="ap-pending">
+                  {[t('pending'), t(pending.demand === 'run' ? 'after' : 'before'), continues && t('continues')].filter(Boolean).join(' · ')}
+                </small>}
                 {issue && <small className="ap-warning">{issue}</small>}
               </span>
               <Switch label={label} checked={selected(item, scene, draft)}

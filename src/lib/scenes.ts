@@ -7,6 +7,9 @@ export const SCENES = {
 export type Scene = keyof typeof SCENES
 export type Leaf = typeof SCENES[Scene][number]
 export type Owner = `scenario:${Scene}`
+// Topics and individual choices affect the outcome but cannot be edited by a scenario.
+export const topics = ['list', 'session'] as const
+type Requester = Owner | `topic:${typeof topics[number]}`
 export type Change = { leaf: Leaf; owner: Owner; demand: 'run' | 'release'; revision: number }
 export type Command = { action: 'preview'; changes: Change[] }
   | { action: 'apply'; changes: Change[]; installs: string[]; stops: Leaf[] }
@@ -16,8 +19,8 @@ export type Item = {
   actual: 'absent' | 'running' | 'stopped'
   status: 'satisfied' | 'idle' | 'cleanup-candidate' | 'external-start' | 'external-stop' | 'removed'
     | 'source-changed' | 'conflict' | 'unverified' | 'install' | 'start' | 'stop'
-  requests: Partial<Record<Owner | 'user', 'run' | 'keep'>>
-  revisions: Partial<Record<Owner, number>>
+  requests: Partial<Record<Requester, 'run'>> & { user?: 'run' | 'keep' }
+  revisions: Partial<Record<Requester | 'user', number>>
 }
 export type Items = Record<Leaf, Item>
 export type Failure = 'invalid' | 'stale' | 'confirmation' | 'failed' | 'restart-required' | 'unverified' | 'conflict' | 'read-only'

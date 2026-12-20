@@ -53,6 +53,8 @@ export const ja: Messages = {
   stopped: '無効',
   absent: '未インストール',
   requested: '要求元 · {names}',
+  list: 'リストのモジュール型改善計画',
+  session: 'セッションのモジュール型改善計画',
   direct: '個別に有効化',
   keep: '個別に保持',
   manualOn: '手動で有効化済み。現在の状態を維持します。',

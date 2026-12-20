@@ -53,6 +53,8 @@ export const fr: Messages = {
   stopped: 'Désactivé',
   absent: 'Non installé',
   requested: 'Demandé par {names}',
+  list: 'Plan d’amélioration modulaire des listes',
+  session: 'Plan d’amélioration modulaire des sessions',
   direct: 'Activé séparément',
   keep: 'Conservé séparément',
   manualOn: 'Activation manuelle prioritaire.',

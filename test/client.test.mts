@@ -35,7 +35,7 @@ function host(t: TestContext) {
     leaf: leaf as Item['leaf'], requests: {}, revisions: {}, actual: 'absent', status: 'idle', packageName: `@example/${leaf}`,
   }))
   const options = { partial: false, stale: false, offline: false }
-  const writes: Command[] = []
+  const writes: Extract<Command, { action: 'apply' }>[] = []
   const get = (leaf: string) => items.find(item => item.leaf === leaf)!
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     assert.equal(url, '/api/dsh-atlas-requests')
@@ -44,14 +44,17 @@ function host(t: TestContext) {
     const command: Command = JSON.parse(String(init.body))
     const applying = command.action === 'apply'
     if (applying) writes.push(command)
-    if (applying && options.stale) return Response.json({ items, error: 'stale' }, { status: 409 })
+    if ((applying && options.stale) || command.changes.some(c => (get(c.leaf).revisions[c.owner] ?? 0) !== c.revision)) {
+      return Response.json({ items, error: 'stale' }, { status: 409 })
+    }
     const target = structuredClone(items)
     const undo: Change[] = []
     const installs = new Set<string>()
     for (const { leaf, owner, demand, revision } of command.changes) {
       const item = target.find(item => item.leaf === leaf)!
-      assert.equal(revision, item.revisions[owner] ?? 0)
-      undo.push({ leaf, owner, demand: demand === 'run' ? 'release' : 'run', revision: revision + 1 })
+      const previous = item.requests[owner] ?? 'release'
+      if (previous === demand) continue
+      undo.push({ leaf, owner, demand: previous, revision: revision + 1 })
       item.revisions[owner] = revision + 1
       if (demand === 'run') item.requests[owner] = 'run'
       else delete item.requests[owner]
@@ -133,7 +136,9 @@ async function mount(t: TestContext, denied: string[] = []) {
   const checkbox = (scene: string) => find('scenario', scene).findByType('checkbox-stub' as any).props
   const select = (scene: string) => act(async () => checkbox(scene).onChange())
   const text = () => JSON.stringify(renderer.toJSON())
-  return { open, unmount, find, action, click, checkbox, select, text }
+  const description = (kind: 'change' | 'member', key: string) => find(kind, key).findAllByType('small')
+    .map(node => node.children.join('')).join('\n')
+  return { open, unmount, find, action, click, checkbox, select, text, description }
 }
 
 test('draft, individual reset, install cancellation, reopen and discard never apply requests', async t => {
@@ -177,6 +182,95 @@ test('restore is editable and preserves another window’s later request for the
   assert.equal(h.get('counts').actual, 'running')
   assert.equal(h.get('collapsed').actual, 'stopped')
   assert.equal(h.writes.length, 3)
+})
+
+test('both scenes share running plugins with List, Session and independent choices without claiming their requests', async t => {
+  const h = host(t)
+  for (const leaf of ['history', 'jobs', 'counts']) {
+    const topic = leaf === 'history' ? 'topic:session' : 'topic:list'
+    Object.assign(h.get(leaf), { actual: 'running', status: 'satisfied',
+      requests: { [topic]: 'run', user: leaf === 'counts' ? 'run' : 'keep' }, revisions: { [topic]: 3, user: 1 } })
+  }
+  const ui = await mount(t)
+  assert.equal(ui.checkbox('focus').indeterminate, false)
+  assert.equal(ui.checkbox('background').checked, false)
+  assert.match(ui.description('member', 'focus:history'), /请求启用 · 会话模块化改良计划 · 独立保留安装/)
+  assert.match(ui.description('member', 'background:jobs'), /请求启用 · 列表模块化改良计划 · 独立保留安装/)
+  assert.match(ui.description('member', 'focus:counts'), /请求启用 · 列表模块化改良计划 \/ 独立启用/)
+  await ui.select('focus')
+  await ui.select('background')
+  await ui.click('preview')
+  assert.match(ui.description('change', 'focus:counts'), /继续运行 · 请求启用 · 把屏幕留给对话 \/ 让助手在后台工作 \/ 列表模块化改良计划 \/ 独立启用/)
+  await ui.click('apply')
+  await ui.click('confirm')
+  assert.deepEqual(h.writes[0].installs, ['@example/collapsed', '@example/quick'])
+  assert.equal(h.writes[0].changes.length, 6)
+  assert.match(ui.description('member', 'background:counts'), /把屏幕留给对话 \/ 让助手在后台工作 \/ 列表模块化改良计划 \/ 独立启用/)
+  await ui.click('restore')
+  assert.match(ui.description('member', 'background:counts'), /待应用 · 未请求 · 继续运行/)
+  for (const count of ['focus:counts', 'background:counts']) {
+    assert.equal(ui.description('change', count), '继续运行 · 请求启用 · 列表模块化改良计划 / 独立启用')
+  }
+  assert.equal(ui.description('change', 'focus:history'), '继续运行 · 请求启用 · 会话模块化改良计划 · 独立保留安装')
+  assert.equal(ui.description('change', 'background:jobs'), '继续运行 · 请求启用 · 列表模块化改良计划 · 独立保留安装')
+  assert.match(ui.find('atlas-preview', 'start').props['aria-label'], /汇总后台任务/)
+  await ui.click('apply')
+  assert.deepEqual(h.writes[1].stops, ['collapsed', 'quick'])
+  for (const command of h.writes) assert.ok(command.changes.every(c => c.owner.startsWith('scenario:')))
+  assert.deepEqual(h.get('counts').requests, { 'topic:list': 'run', user: 'run' })
+  assert.deepEqual(h.get('history').requests, { 'topic:session': 'run', user: 'keep' })
+  assert.deepEqual(h.get('jobs').requests, { 'topic:list': 'run', user: 'keep' })
+  for (const leaf of ['history', 'jobs', 'counts']) assert.equal(h.get(leaf).actual, 'running')
+  assert.doesNotMatch(ui.description('member', 'focus:counts'), /把屏幕留给对话|让助手在后台工作/)
+})
+
+test('a later topic request refreshes the restore, but a changed scene revision blocks it even after an ABA edit', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const h = host(t), ui = await mount(t)
+  await ui.select('background')
+  await ui.click('apply')
+  await ui.click('confirm')
+  await ui.click('restore')
+  assert.match(ui.description('change', 'background:counts'), /将停用/)
+  const counts = h.get('counts')
+  counts.requests['topic:list'] = 'run'
+  counts.revisions['topic:list'] = 1
+  await act(async () => t.mock.timers.tick(1700))
+  assert.equal(ui.description('change', 'background:counts'), '继续运行 · 请求启用 · 列表模块化改良计划')
+  assert.ok(!ui.action('apply').props.disabled)
+  counts.revisions['scenario:background'] = 3
+  await act(async () => t.mock.timers.tick(1700))
+  assert.ok(ui.find('error', 'stale'))
+  assert.ok(ui.action('apply').props.disabled)
+  assert.equal(ui.description('change', 'background:counts'), '此项已变更')
+  await act(async () => ui.find('atlas-reset', 'background:counts').props.onClick({ detail: 1 }))
+  await ui.click('apply')
+  assert.deepEqual(h.writes[1].changes.map(change => change.leaf), ['jobs'])
+  assert.deepEqual(counts.requests, { 'scenario:background': 'run', 'topic:list': 'run' })
+  assert.equal(counts.actual, 'running')
+})
+
+test('a Session withdrawal during restore needs a new stop approval even if the user keeps installation', async t => {
+  const h = host(t), history = h.get('history')
+  Object.assign(history, { actual: 'running', status: 'satisfied', requests: { 'topic:session': 'run', user: 'keep' },
+    revisions: { 'topic:session': 1, user: 1 } })
+  const ui = await mount(t)
+  await act(async () => ui.find('member', 'focus:history').findByType('switch-stub' as any).props.onChange(true))
+  await ui.click('apply')
+  await ui.click('restore')
+  assert.match(ui.description('change', 'focus:history'), /继续运行 · 请求启用 · 会话模块化改良计划/)
+  delete history.requests['topic:session']
+  history.revisions['topic:session'] = 2
+  await ui.click('apply')
+  assert.ok(ui.find('error', 'confirmation'))
+  assert.deepEqual(h.writes[1].stops, [])
+  assert.equal(history.actual, 'running')
+  assert.equal(ui.description('change', 'focus:history'), '将停用，保留安装 · 独立保留安装')
+  assert.doesNotMatch(ui.description('member', 'focus:history'), /继续运行|会话模块化改良计划/)
+  await ui.click('apply')
+  assert.deepEqual(h.writes[2].stops, ['history'])
+  assert.equal(history.actual, 'stopped')
+  assert.deepEqual(history.requests, { user: 'keep' })
 })
 
 test('same-source conflicts close the confirmation dialog and block writes even after dismissal', async t => {
@@ -243,7 +337,8 @@ test('a partially executed batch keeps the host inverse and shows the unmet stat
 
 test('manual stop remains visible despite an enabled request and successful submission', async t => {
   const h = host(t)
-  Object.assign(h.get('counts'), { status: 'external-stop', actual: 'stopped' })
+  Object.assign(h.get('counts'), { status: 'external-stop', actual: 'stopped',
+    requests: { 'topic:list': 'run' }, revisions: { 'topic:list': 1 } })
   const ui = await mount(t)
   const toggle = ui.find('member', 'focus:counts').findByType('switch-stub' as any)
   await act(async () => toggle.props.onChange(true))
@@ -251,6 +346,12 @@ test('manual stop remains visible despite an enabled request and successful subm
   await ui.click('apply')
   assert.match(ui.text(), /已手动停用/)
   assert.ok(ui.find('error', 'unverified'))
+  assert.equal(h.get('counts').actual, 'stopped')
+  await ui.click('restore')
+  assert.match(ui.description('change', 'focus:counts'), /已手动停用.*列表模块化改良计划/)
+  assert.doesNotMatch(ui.description('member', 'focus:counts'), /继续运行/)
+  await ui.click('apply')
+  assert.deepEqual(h.get('counts').requests, { 'topic:list': 'run' })
   assert.equal(h.get('counts').actual, 'stopped')
 })
 
