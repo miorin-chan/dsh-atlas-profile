@@ -81,7 +81,8 @@ function validUndo(value: Change) {
 
 /** A missing manager, partial inventory or invalid undo cannot authorize any writes. */
 export async function request(command?: Command, previous?: Items): Promise<Result> {
-  const response = await fetch(ROUTE, command ? {
+  const transport = (globalThis as { __DSH_TRANSPORT__?: Pick<typeof globalThis, 'fetch'> }).__DSH_TRANSPORT__ ?? globalThis
+  const response = await transport.fetch(ROUTE, command ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command),
   } : { cache: 'no-store' })
   const data: Omit<Result, 'items'> & { items: Item[] } = await response.json()

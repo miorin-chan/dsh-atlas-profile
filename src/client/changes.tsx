@@ -80,7 +80,9 @@ export function PendingChanges({
         const valueId = `${listId}-${key}`
         return <li key={key} data-change={key} data-atlas-change={key}>
           <span>{label}</span>
-          <span id={valueId}>{t(items[leaf].requests[owner] === 'run' ? 'after' : 'before')} → <strong>{t(demand === 'run' ? 'after' : 'before')}</strong>
+          <span id={valueId}>
+            {!stale(items, change) && <>{t(items[leaf].requests[owner] === 'run' ? 'after' : 'before')} → </>}
+            <strong>{t(demand === 'run' ? 'after' : 'before')}</strong>
             {stale(items, change) ? <small className="ap-warning" data-stale="">{t('outdated')}</small>
               : plan && <small>{impact(t, plan.items[leaf])}</small>}
           </span>
