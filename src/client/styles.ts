@@ -72,6 +72,7 @@ export const CSS = `
 [data-atlas-profile] .ap-toggle label:has(:disabled) { color: var(--ap-secondary); cursor: default; }
 [data-atlas-profile] .ap-toggle .ap-icon { position: absolute; inset-inline-end: 44px; }
 [data-atlas-profile] .ap-toggle .ap-icon + label .ap-copy { padding-inline-end: 36px; }
+[data-atlas-profile] .ap-toggle .ap-copy small { text-wrap: balance; word-break: keep-all; }
 [data-atlas-profile] .ap-icon { padding: 0; flex: none; width: 28px; color: var(--ap-secondary); }
 [data-atlas-profile] .ap-pending { color: var(--ap-accent); }
 [data-atlas-profile] progress { min-width: 0; height: 4px; flex: 1; }
