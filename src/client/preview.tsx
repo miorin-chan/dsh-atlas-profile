@@ -1,13 +1,12 @@
-import { RIGHT, type Settings } from '../lib/choices.js'
+import { willRun, type Change, type Items, type Leaf } from '../lib/scenes.js'
 import type { Translate } from './messages.js'
 
 const accent = 'var(--ap-accent)'
 const surface = 'var(--dsw-alias-bg-base)'
+type Settings = { collapsed: boolean; quick: boolean; counts: boolean; jobs: boolean }
 
 function Sidebar({ settings, width }: { settings: Settings; width: number }) {
   const rail = settings.collapsed
-  const hidden = settings.filter && settings.hide
-  const rows = hidden ? 0 : settings.filter ? 2 : 4
   return <g>
     <rect width={width} height="88" fill="currentColor" opacity=".07" />
     <path d={`M${width} 0v88`} stroke="currentColor" opacity=".16" />
@@ -21,18 +20,12 @@ function Sidebar({ settings, width }: { settings: Settings; width: number }) {
       {[40, 51, 62].map(y => <rect key={y} x="5" y={y} width="6" height="5" rx="1.6" opacity=".46" />)}
     </> : <>
       <rect x="15" y="6" width="18" height="4" rx="2" opacity=".48" />
-      {settings.watched && <path d="M6 19h30" stroke={accent} strokeWidth="3.5" strokeLinecap="round" />}
-      <g transform={`translate(0 ${settings.watched ? 27 : 18})`}>
-        {Array.from({ length: rows }, (_, i) => <g key={i} transform={`translate(0 ${i * 8})`}>
+      <g transform="translate(0 18)">
+        {Array.from({ length: 4 }, (_, i) => <g key={i} transform={`translate(0 ${i * 8})`}>
           <circle cx="7" cy="2" r="1.7" fill={i === 0 ? accent : 'currentColor'} opacity={i === 0 ? 1 : .46} />
           <rect x="12" y=".5" width={i % 2 ? 17 : 22} height="3" rx="1.5" opacity=".4" />
-          {settings.subtitle && <rect x="12" y="4.5" width="12" height="1.5" rx=".75" fill={accent} opacity=".65" />}
-          {settings.draft && i === 1 && <path d="M32 4l4-4" stroke={accent} strokeWidth="1.8" strokeLinecap="round" />}
         </g>)}
       </g>
-      {settings.tree && <g fill={accent}>
-        <path d="M5 60h3l1 1h3v5H5z" /><path d="M16 63h17M10 70h17" stroke={accent} strokeWidth="2.5" strokeLinecap="round" opacity=".7" />
-      </g>}
       {settings.jobs && <g fill={accent}><circle cx="7" cy="80" r="2" /><rect x="12" y="78.5" width="18" height="3" rx="1.5" /></g>}
     </>}
   </g>
@@ -51,17 +44,17 @@ function Chat({ x, width }: { x: number; width: number }) {
 }
 
 function WindowPreview({ settings, open, t }: { settings: Settings; open: boolean; t: Translate }) {
-  const reopened = open && settings.tree && settings.collapsed && settings.right === 'left-sidebar'
-  const left = open && settings.right === 'fullscreen' ? 0 : settings.collapsed && !reopened ? 16 : 45
-  const page = !open ? 0 : settings.right === 'split' ? 74 : 200 - left
-  const caption = reopened ? 'fileView' : open ? 'open' : 'start'
-  const layout = open ? RIGHT[settings.right] : settings.collapsed ? 'collapsed' : 'browse'
-  return <figure data-atlas-preview={open ? 'open' : 'start'} data-mode={open ? settings.right : settings.collapsed ? 'compact' : 'browse'}
-    aria-label={`${t(caption)} · ${t(layout)}`}>
+  const left = settings.collapsed ? 16 : 45
+  const page = open ? 74 : 0
+  const caption = open ? 'open' : 'start'
+  const features = [t(settings.collapsed ? 'collapsed' : 'browse'), settings.quick && t('quick'),
+    settings.collapsed ? settings.counts && t('counts') : settings.jobs && t('jobs')].filter(Boolean)
+  return <figure data-atlas-preview={caption} data-mode={open ? 'split' : settings.collapsed ? 'compact' : 'browse'}
+    aria-label={[t(caption), ...features].join(' · ')}>
     <svg viewBox="0 0 200 88" fill="currentColor" aria-hidden="true">
       <rect width="200" height="88" fill={surface} />
-      {left > 0 && <Sidebar settings={reopened ? { ...settings, collapsed: false } : settings} width={left} />}
-      {page + left < 200 && <Chat x={left} width={200 - page - left} />}
+      <Sidebar settings={settings} width={left} />
+      <Chat x={left} width={200 - page - left} />
       {open && <g transform={`translate(${200 - page} 0)`}>
         <rect fill={accent} width={page} height="88" opacity=".07" />
         <path d="M0 0v88" stroke={accent} opacity=".3" />
@@ -76,9 +69,11 @@ function WindowPreview({ settings, open, t }: { settings: Settings; open: boolea
   </figure>
 }
 
-export function Preview({ settings, t, layoutStatus }: { settings: Settings; t: Translate; layoutStatus: string | undefined }) {
+export function Preview({ items, changes, t }: { items: Items; changes: Change[]; t: Translate }) {
+  const active = (leaf: Leaf) => willRun(items[leaf], changes.some(change => change.leaf === leaf))
+  const settings = { collapsed: active('collapsed'), quick: active('quick'), counts: active('counts'), jobs: active('jobs') }
   return <div className="ap-diagrams" role="group" aria-label={t('preview')}>
     <WindowPreview settings={settings} open={false} t={t} />
-    {layoutStatus ? <p>{t('layout')} · {layoutStatus}</p> : <WindowPreview settings={settings} open t={t} />}
+    <WindowPreview settings={settings} open t={t} />
   </div>
 }
