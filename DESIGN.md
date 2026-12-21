@@ -200,8 +200,13 @@ Profile 通过 DSH 原生插件管理能力执行已确认的变更。
 ## 独立使用与退出
 
 Profile 可以独立安装、更新、停用和卸载。使用它无需总管理卡、来源账本或配套请求协议。
+默认体验预设随 Profile 可用，用户无需另装目录、内容包或开发工具。
 原生插件管理器负责插件发现、版本管理和卸载。Profile 不承担全系列目录、批量版本对齐或按引用清理。
 移除 Profile 后，其他插件及已应用的配置继续有效。
+
+在默认工作区中，
+[Atlas 插件生态架构](../../research/plugin-composition/design/atlas-ecosystem.md)说明目录与预设如何分别维护，
+以及 Profile 和可选的 Universe、Dev 入口如何独立工作。
 
 ## 成功标准
 
