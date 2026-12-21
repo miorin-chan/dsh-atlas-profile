@@ -14,8 +14,19 @@ Canceling keeps any changes already saved.
 If Atlas Universe is enabled and reports that the list plugin is incompatible with your DSH version,
 select **View in Universe** beside the default view.
 Reopen Settings in the same client to review your draft.
-Profile only reads local compatibility information.
-It never checks the registry or changes plugin versions for you.
+
+## Discover more improvements in Settings
+
+This development build supports Universe suggestions in both standalone and grouped settings.
+In grouped settings, suggestions appear below the last group and above the action bar.
+When Universe has suggestions, **More improvements to try** shows up to three features,
+even if you have no settings to edit yet.
+Select **Show others** for another group or **View** to see one feature in Universe.
+Reopening Settings in the same client keeps your draft and the current suggestions in order.
+Installed features drop out. Refreshing the page clears the in-memory suggestion order.
+Browsing suggestions uses the local catalog and never checks the registry,
+installs or enables plugins, or changes versions.
+Suggestion controls pause while settings are being applied.
 
 ## Version bundled with the manager
 

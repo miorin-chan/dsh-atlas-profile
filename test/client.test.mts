@@ -31,7 +31,7 @@ const plugin = registration!.factory(id => {
 })
 
 // Model the endpoint only. Tests drive the built client and never touch the local profile.
-function host(t: TestContext) {
+function host(t: TestContext, waitForApply?: Promise<void>) {
   const items: Item[] = Object.entries(SCENE_PACKAGES).map(([leaf, packageName]) => ({
     leaf: leaf as Item['leaf'], requests: {}, revisions: {}, actual: 'absent', status: 'idle', packageName,
   }))
@@ -47,6 +47,7 @@ function host(t: TestContext) {
     assert.equal(command.protocol, 2)
     const applying = command.action === 'apply'
     if (applying) writes.push(command)
+    if (applying && waitForApply) await waitForApply
     if ((applying && options.stale) || command.changes.some(c => (get(c.leaf).revisions[c.owner] ?? 0) !== c.revision)) {
       return Response.json({ protocol: 2, items, error: 'stale' }, { status: 409 })
     }
@@ -165,13 +166,13 @@ async function mount(t: TestContext, denied: string[] = []) {
   return { open, close, attach, unmount, find, action, click, checkbox, select, text, description, toggle, composite, members, values, search }
 }
 
-function deviceHost(t: TestContext) {
+function deviceHost(t: TestContext, empty = false) {
   const requests: string[] = []
   const item = { id: viewSetting, owner: viewOwner, title: '默认视图', control: 'choice', scope: 'device', state: 'active',
     options: ['all', 'collapsed', 'attention'].map(id => ({ id, label: id })) }
   t.mock.method(globalThis, 'fetch', async (url: string) => {
     requests.push(url)
-    return Response.json({ version: 1, item })
+    return Response.json({ version: 1, item: empty ? null : item })
   })
   const write = t.mock.fn()
   const provider = { version: 1, view: { read: () => ({ state: 'explicit', value: 'all' }), write } }
@@ -196,6 +197,124 @@ function deviceHost(t: TestContext) {
 }
 
 const incompatibleView = { name: viewOwner, compatibility: 'incompatible' }
+
+const ideas = Array.from({ length: 7 }, (_, i) => ({ name: `@test/idea-${i}`, text: `改良建议 ${i}` }))
+
+test('standalone suggestions rotate locally, stay stable on notifications and keep the draft after navigation', async t => {
+  const h = deviceHost(t), ui = await mount(t)
+  await act(async () => { ui.attach(`atlas:${viewSetting}`, h.provider) })
+  await act(async () => { ui.find('view-option', 'collapsed').props.onClick() })
+  const snapshot = { members: [incompatibleView] }
+  const openDiscovery = t.mock.fn(), suggestions = t.mock.fn((_locale: string) => ideas)
+  h.data.snapshot = snapshot
+  let detach: () => void
+  await act(async () => { detach = ui.attach('atlasUniverse', { ...h.service, suggestions, openDiscovery }) })
+  assert.equal(h.listeners.size, 1)
+  assert.match(ui.text(), /在万物中查看/)
+  assert.match(ui.text(), /还有这些改良可以试试/)
+  const initial = ui.values('suggestion')
+  assert.equal(new Set(initial).size, 3)
+  await h.publish(snapshot)
+  assert.deepEqual(ui.values('suggestion'), initial)
+  await ui.click('shuffle')
+  const batch = ui.values('suggestion')
+  assert.equal(new Set([...initial, ...batch]).size, 6)
+  await ui.click('shuffle')
+  const next = ui.values('suggestion')
+  assert.equal(new Set([...initial, ...batch, ...next]).size, 7)
+  assert.equal(new Set([...batch, ...next]).size, 6)
+  assert.equal(h.service.refresh.mock.callCount(), 1)
+  assert.equal(ui.find('atlas-device', '').props['data-draft'], 'collapsed')
+  const row = ui.find('suggestion', next[0])
+  assert.equal(row.props['aria-label'], `查看 ${ideas.find(item => item.name === next[0])!.text}`)
+  await act(async () => { row.props.onClick() })
+  assert.deepEqual(openDiscovery.mock.calls.map(c => c.arguments), [[next[0]]])
+  assert.ok(suggestions.mock.calls.every(c => c.arguments[0] === 'zh'))
+  assert.equal(h.service.open.mock.callCount(), 0)
+  assert.equal(ui.close.mock.callCount(), 1)
+  await ui.unmount()
+  assert.equal(h.listeners.size, 0)
+  await ui.open()
+  assert.deepEqual(ui.values('suggestion'), next)
+  assert.equal(ui.find('atlas-device', '').props['data-draft'], 'collapsed')
+  await act(async () => { detach() })
+  assert.equal(h.listeners.size, 0)
+  assert.doesNotMatch(ui.text(), /还有这些改良可以试试|在万物中查看/)
+  assert.equal(ui.find('atlas-device', '').props['data-draft'], 'collapsed')
+})
+
+test('reopening settings retains the current batch by name and fills gaps without reshuffling other rows', async t => {
+  const h = deviceHost(t), ui = await mount(t)
+  h.data.snapshot = { members: [] }
+  let choices = ideas
+  const service = { ...h.service, suggestions: () => choices, openDiscovery: t.mock.fn() }
+  await act(async () => { ui.attach('atlasUniverse', service) })
+  await ui.click('shuffle')
+  const [viewed, second, third] = ui.values('suggestion')
+  const oldShuffle = ui.action('shuffle').props.onClick
+  await act(async () => { ui.find('suggestion', viewed).props.onClick() })
+  await ui.unmount()
+  choices = ideas.filter(item => item.name !== viewed).reverse().map(item => ({ ...item, text: `更新 ${item.text}` }))
+  await ui.open()
+  const retained = ui.values('suggestion')
+  assert.deepEqual(retained.slice(0, 2), [second, third])
+  assert.equal(retained.includes(viewed), false)
+  assert.equal(new Set(retained).size, 3)
+  assert.match(ui.find('suggestion', second).props['aria-label'], /更新/)
+  await act(async () => { oldShuffle() })
+  await h.publish({ members: [] })
+  assert.deepEqual(ui.values('suggestion'), retained)
+  await ui.click('shuffle')
+  assert.equal(new Set([...retained, ...ui.values('suggestion')]).size, 6)
+})
+
+test('empty settings still show valid suggestions, deduplicate names and retire stale actions', async t => {
+  const h = deviceHost(t, true), ui = await mount(t)
+  assert.deepEqual(ui.values('atlas-suggestions'), [])
+  let items: unknown = [null, {}, { name: '', text: '无效' }, { name: 'bad', text: ' ' }, ideas[0], ideas[0]]
+  const openDiscovery = t.mock.fn()
+  await act(async () => { ui.attach('atlasUniverse', { ...h.service, suggestions: () => items, openDiscovery }) })
+  for (const snapshot of [undefined, {}, { members: [], error: 'stale' }]) {
+    await h.publish(snapshot)
+    assert.deepEqual(ui.values('atlas-suggestions'), [])
+  }
+  await h.publish({ members: [] })
+  assert.deepEqual(ui.values('suggestion'), [ideas[0].name])
+  assert.doesNotMatch(ui.text(), /换一批/)
+  const view = ui.find('suggestion', ideas[0].name).props.onClick
+  items = ideas.slice(1, 5)
+  await act(async () => { view() })
+  assert.equal(openDiscovery.mock.callCount(), 0)
+  assert.equal(ui.close.mock.callCount(), 0)
+  await h.publish({ members: [] })
+  const initial = ui.values('suggestion')
+  assert.equal(initial.includes(ideas[0].name), false)
+  await ui.click('shuffle')
+  assert.equal(new Set([...initial, ...ui.values('suggestion')]).size, 4)
+  for (const invalid of [[], undefined, {}]) {
+    items = invalid
+    await h.publish({ members: [] })
+    assert.deepEqual(ui.values('atlas-suggestions'), [])
+  }
+})
+
+test('unsupported or failing discovery never suppresses maintenance or closes settings', async t => {
+  const h = deviceHost(t), ui = await mount(t)
+  h.data.snapshot = { members: [incompatibleView] }
+  const fail = () => { throw Error('Disconnected') }
+  for (const optional of [{ suggestions: () => ideas }, { suggestions: fail, openDiscovery: fail },
+    { suggestions: () => ideas, openDiscovery: fail }]) {
+    let detach: () => void
+    await act(async () => { detach = ui.attach('atlasUniverse', { ...h.service, ...optional }) })
+    assert.match(ui.text(), /在万物中查看/)
+    if (optional.openDiscovery && optional.suggestions !== fail) {
+      const [name] = ui.values('suggestion')
+      await act(async () => { ui.find('suggestion', name).props.onClick() })
+      assert.equal(ui.close.mock.callCount(), 0)
+    } else assert.deepEqual(ui.values('atlas-suggestions'), [])
+    await act(async () => { detach() })
+  }
+})
 
 test('standalone view only warns for its own confirmed incompatibility, navigates and preserves the draft', async t => {
   const h = deviceHost(t), ui = await mount(t)
@@ -261,15 +380,86 @@ test('Universe disposal, stale snapshots, refresh failures and reattachment leav
   }
 })
 
-test('managed settings and denied access never read Universe', async t => {
+test('managed settings skip older Universe services and denied access skips all discovery reads', async t => {
   host(t)
   const managed = await mount(t), denied = await mount(t, ['pluginManager/listBundles'])
   for (const ui of [managed, denied]) {
     const refresh = t.mock.fn(async () => {})
-    await act(async () => { ui.attach('atlasUniverse', { refresh, getSnapshot() {}, subscribe() {}, open() {} }) })
+    const discovery = ui === denied ? { suggestions: () => ideas, openDiscovery() {} } : {}
+    await act(async () => { ui.attach('atlasUniverse', { refresh, getSnapshot() {}, subscribe() {}, open() {}, ...discovery }) })
     assert.equal(refresh.mock.callCount(), 0)
     assert.doesNotMatch(ui.text(), /万物/)
   }
+})
+
+function managedDiscovery(t: TestContext) {
+  const listeners = new Set<() => void>()
+  const service = {
+    refresh: t.mock.fn(async () => {}), getSnapshot: () => ({ members: [incompatibleView] }),
+    subscribe(notify: () => void) { listeners.add(notify); return () => { listeners.delete(notify) } },
+    suggestions: () => ideas, openDiscovery: t.mock.fn(), open: t.mock.fn(),
+  }
+  return { service, listeners }
+}
+
+test('managed suggestions follow settings, precede the action bar and preserve pending changes on return', async t => {
+  const h = host(t), ui = await mount(t), { service, listeners } = managedDiscovery(t)
+  await ui.select('focus')
+  await ui.click('preview')
+  const changes = ui.values('change')
+  assert.ok(changes.length > 1)
+  let detach: () => void
+  await act(async () => { detach = ui.attach('atlasUniverse', service) })
+  const text = ui.text()
+  assert.ok(text.lastIndexOf('"data-group"') < text.indexOf('"data-atlas-suggestions"'))
+  assert.ok(text.indexOf('"data-atlas-suggestions"') < text.indexOf('"ap-bar"'))
+  assert.doesNotMatch(text, /会话列表视图与当前 DSH 不兼容/)
+  const initial = ui.values('suggestion')
+  await ui.click('shuffle')
+  const batch = ui.values('suggestion')
+  assert.equal(new Set([...initial, ...batch]).size, 6)
+  assert.equal(ui.action('preview').props['aria-expanded'], true)
+  assert.equal(service.refresh.mock.callCount(), 1)
+  await act(async () => { ui.find('suggestion', batch[0]).props.onClick() })
+  assert.deepEqual(service.openDiscovery.mock.calls.map(c => c.arguments), [[batch[0]]])
+  assert.equal(ui.close.mock.callCount(), 1)
+  await ui.unmount()
+  assert.equal(listeners.size, 0)
+  await ui.open()
+  assert.equal(listeners.size, 1)
+  assert.deepEqual(ui.values('suggestion'), batch)
+  assert.deepEqual(ui.values('change'), changes)
+  await act(async () => { detach() })
+  assert.equal(listeners.size, 0)
+  assert.deepEqual(ui.values('suggestion'), [])
+  assert.deepEqual(ui.values('change'), changes)
+  assert.deepEqual(h.writes, [])
+})
+
+test('managed suggestions remain available for reading and pause during a confirmed apply', async t => {
+  const pending = Promise.withResolvers<void>()
+  const h = host(t, pending.promise), { service } = managedDiscovery(t)
+  const readOnly = await mount(t, ['pluginManager/setBundleEnabled', 'pluginManager/installBundle'])
+  await act(async () => { readOnly.attach('atlasUniverse', service) })
+  assert.ok(readOnly.find('error', 'read-only'))
+  await readOnly.click('shuffle')
+  const [name] = readOnly.values('suggestion')
+  await act(async () => { readOnly.find('suggestion', name).props.onClick() })
+  assert.equal(service.openDiscovery.mock.callCount(), 1)
+  assert.deepEqual(h.writes, [])
+  await readOnly.unmount()
+  const ui = await mount(t)
+  await act(async () => { ui.attach('atlasUniverse', service) })
+  await ui.select('focus')
+  await ui.click('apply')
+  await ui.click('confirm')
+  const [visible] = ui.values('suggestion')
+  assert.equal(ui.action('shuffle').props.disabled, true)
+  assert.equal(ui.find('suggestion', visible).props.disabled, true)
+  await act(async () => { pending.resolve() })
+  assert.equal(ui.action('shuffle').props.disabled, false)
+  assert.equal(ui.find('suggestion', visible).props.disabled, false)
+  assert.equal(h.writes.length, 1)
 })
 
 test('ten groups give every member a single home, with searchable scenarios, plugin names and one link', async t => {

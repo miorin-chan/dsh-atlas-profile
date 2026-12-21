@@ -1,15 +1,13 @@
 import { Button, IconRightUpOutlineRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { deviceEditor } from '../lib/device-editor.js'
 import type { Translate } from './messages.js'
-import { useViewMaintenance } from './universe.js'
 
 type Editor = ReturnType<typeof deviceEditor>
 
-export function DeviceSection({ editor, view, t, open, close, universe }: {
+export function DeviceSection({ editor, view, t, open, close, maintain }: {
   editor: Editor, view: ReturnType<Editor['snapshot']>, t: Translate, open?: (owner: string) => void,
-  close(): void, universe?: unknown,
+  close(): void, maintain?: () => boolean,
 }) {
-  const maintain = useViewMaintenance(universe, editor.refresh)
   if (view.mode === 'loading') return <p role="status">{t('loading')}</p>
   const { item, saved, busy, draft, error, writable } = view
   const label = item?.options.find(option => option.id === saved?.value)?.label

@@ -7,6 +7,7 @@ export const de: Messages = {
   deviceHint: 'Die Ansicht wechselt beim Anwenden sofort und gilt beim nächsten Öffnen auf diesem Gerät.',
   deviceIncompatible: 'Das Listen-Plugin ist mit dieser DSH-Version nicht kompatibel. Die Standardansicht wird eventuell nicht übernommen.',
   viewUniverse: 'In Universe ansehen',
+  suggestions: 'Weitere Verbesserungen zum Ausprobieren', shuffle: 'Andere anzeigen', viewSuggestion: 'Ansehen',
   deviceUnavailable: 'Einstellung nicht lesbar. Prüfe, ob das Listen-Plugin aktiv ist und der Browser Speicherzugriff erlaubt.',
   deviceStale: 'Die Einstellung oder das Plugin hat sich geändert. Verwirf den Entwurf und prüfe die Auswahl.',
   current: 'Aktuell', pending: 'Ausstehend', outdated: 'Anderweitig geändert',

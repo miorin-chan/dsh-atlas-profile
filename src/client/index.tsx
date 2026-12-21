@@ -21,6 +21,8 @@ import { CSS } from './styles.js'
 import { deviceEditor } from '../lib/device-editor.js'
 import { viewSetting } from '../lib/default-view.js'
 import { DeviceSection } from './device-section.js'
+import { Suggestions } from './suggestions.js'
+import { createSuggestionQueue, useUniverse } from './universe.js'
 
 const NS = 'dsh-atlas-profile'
 const SECTION_SLOT = 'settings.section'
@@ -78,6 +80,7 @@ function AtlasSectionIcon({ size }: SettingsSectionIconOwnerProps) {
 export function apply(ctx: ClientContext): void {
   const t: Translate = ctx.locale.bind(NS)
   const device = deviceEditor()
+  const suggestionQueue = createSuggestionQueue()
   const key = `atlas:${viewSetting}`
   ctx.inject([key], scope => device.attach(scope.get(key), () => scope.get(key)))
   const listeners = new Set<() => void>()
@@ -190,6 +193,9 @@ export function apply(ctx: ClientContext): void {
     const pending = draft.length + prefDraft.length > 0
     const language = useSyncExternalStore(subscribeLocale, currentLocale)
     const view = useSyncExternalStore(device.subscribe, device.snapshot)
+    const ready = view.mode === 'device' || (view.mode === 'managed' && !!items)
+    const tools = useUniverse(canRead && ready ? universe : undefined, ctx.locale.getSnapshot().active, suggestionQueue,
+      view.mode === 'device' ? device.refresh : undefined)
     useEffect(() => {
       if (canRead) void device.refresh(ctx.locale.getSnapshot().active)
     }, [canRead, language])
@@ -218,8 +224,8 @@ export function apply(ctx: ClientContext): void {
     </div>
     if (canRead && view.mode !== 'managed') {
       return <section data-atlas-profile="" aria-labelledby={headingId}>{heading}
-        <DeviceSection editor={device} view={view} t={t} open={open} close={close}
-          universe={view.mode === 'device' ? universe : undefined} />
+        <DeviceSection editor={device} view={view} t={t} open={open} close={close} maintain={tools?.maintain} />
+        <Suggestions tools={tools} t={t} busy={view.busy} close={close} />
       </section>
     }
     if (!canRead || !items) {
@@ -246,6 +252,7 @@ export function apply(ctx: ClientContext): void {
         <Questions t={t} items={items} preview={plan?.items} draft={draft} change={change} openBundle={open}
           renderSlot={renderSlot} prefs={prefs} prefDraft={prefDraft} />
       </fieldset>
+      <Suggestions tools={tools} t={t} busy={busy} close={close} />
       {!feedback && restoreButton && <div className="ap-footer">{restoreButton}</div>}
       {(busy || feedback || pending) && <div className="ap-bar">
         {busy ? <p className="ap-message" role="status"><StateDot state="ongoing" />

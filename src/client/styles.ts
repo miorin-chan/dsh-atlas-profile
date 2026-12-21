@@ -41,6 +41,8 @@ export const CSS = `
   background: var(--dsw-alias-settings-card-fill, transparent);
 }
 [data-atlas-profile] .ap-item + .ap-item { border-top: var(--ap-divider); }
+[data-atlas-suggestions] .ap-item { padding-block: 8px; }
+[data-atlas-suggestions] .ap-item > span { min-width: 0; flex: 1 1 9em; }
 [data-atlas-profile] .ap-hint { margin-bottom: 10px; }
 [data-atlas-profile] :is(.ap-group,.ap-composite) > summary {
   display: flex; align-items: center; gap: 8px; min-height: 46px; padding-block: 6px; box-sizing: border-box;

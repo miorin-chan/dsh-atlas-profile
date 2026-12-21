@@ -7,6 +7,7 @@ export const ja: Messages = {
   deviceHint: '適用するとこのページの表示がすぐに切り替わり、次回この端末で開くときも同じ表示になります。',
   deviceIncompatible: '一覧プラグインは現在の DSH と互換性がないため、既定の表示が反映されない場合があります。',
   viewUniverse: 'Universe で確認',
+  suggestions: 'こんな機能も試せます', shuffle: '他の候補を表示', viewSuggestion: '詳細を見る',
   deviceUnavailable: '設定を読み取れません。一覧プラグインが有効か、ブラウザーのストレージが許可されているか確認してください。',
   deviceStale: '設定またはプラグインが変更されました。下書きを取り消し、選択し直してください。',
   current: '現在', pending: '適用待ち', outdated: '別の場所で変更済み',
