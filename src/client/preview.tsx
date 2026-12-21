@@ -8,6 +8,7 @@ const surface = 'var(--dsw-alias-bg-base)'
 const LAYOUT_GROUP = '@miorin/dsh-atlas-profile#layout'
 const WIDE_ITEM = '@miorin/dsh-aggressive-sidebar#wide-layout'
 const COLLAPSED_ITEM = '@miorin/dsh-subtle-sidebar#enabled'
+export const LAYOUT_PREVIEW_ITEMS = [WIDE_ITEM, COLLAPSED_ITEM] as const
 type Settings = { collapsed: boolean; quick: boolean; counts: boolean; jobs: boolean; files: boolean; badge: boolean; wide: boolean; full: boolean; hidden: boolean }
 
 function Sidebar({ settings, width }: { settings: Settings; width: number }) {

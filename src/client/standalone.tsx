@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react'
 import {
   Button, Checkbox, IconCheckCircleOutlineRegular, IconChevronUpOutlineRegular,
   IconCloseOutlineRegular, IconRightUpOutlineRegular, Modal, StateDot, Switch,
@@ -7,12 +7,12 @@ import { findMatchingOption } from '../lib/contract.js'
 import {
   searchPlan,
   type ApplyResponse, type CollectionEvaluation, type EvaluatedPlan,
-  type ItemEvaluation, type PlannedInstall,
+  type ItemApplyOutcome, type ItemEvaluation, type PlannedInstall,
 } from '../lib/planner.js'
 import type { createStandaloneStore, StandaloneStoreState } from '../lib/standalone-store.js'
 import { CompositeSummary } from './composite-switch.js'
-import type { Translate } from './messages.js'
-import { StandaloneLayoutPreview } from './preview.js'
+import type { ProfileLabelKey, Translate } from './messages.js'
+import { LAYOUT_PREVIEW_ITEMS, StandaloneLayoutPreview } from './preview.js'
 import { Suggestions } from './suggestions.js'
 import type { UniverseActions } from './universe.js'
 
@@ -31,16 +31,28 @@ function feedbackText(t: Translate, status: ApplyResponse['status'], count: numb
   }
 }
 
-function InstallModal({ t, installs, onApply }: { t: Translate; installs: readonly PlannedInstall[]; onApply: () => void }) {
+const OUTCOME_KEY: Record<ItemApplyOutcome['status'], ProfileLabelKey> = {
+  applied: 'outcomeApplied', skipped: 'outcomeSkipped', 'installed-only': 'outcomeInstalledOnly',
+  'restart-required': 'outcomeRestart', stale: 'outdated', conflict: 'outcomeConflict',
+  unverified: 'outcomeUnverified', failed: 'outcomeFailed', 'not-run': 'outcomeNotRun',
+}
+
+function InstallModal({ t, installs, strictUnavailable, openPlugins, onApply }: {
+  t: Translate; installs: readonly PlannedInstall[]; strictUnavailable?: boolean
+  openPlugins?: () => void; onApply: (strictRegistry: boolean) => void
+}) {
   const [open, setOpen] = useState(false)
-  const cancel = () => setOpen(false)
+  const [strict, setStrict] = useState(false)
+  const cancel = () => { setOpen(false); setStrict(false) }
+  const blocked = strict && Boolean(strictUnavailable)
   return <>
     <Button variant="primary" data-action="apply" data-atlas-apply="" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t('reviewInstall')}</Button>
     {open && <Modal open onClose={cancel} title={t('installConfirmTitle')} closeLabel={t('cancel')}
       description={t('standaloneInstallDesc')} className="ap-install-dialog" contentClassName="ap-install-content"
       footer={<div className="ap-actions">
         <Button variant="outline" data-action="cancel-install" data-atlas-install-cancel="" data-modal-autofocus="" onClick={cancel}>{t('cancel')}</Button>
-        <Button variant="primary" data-action="confirm" data-atlas-confirm="" onClick={() => { setOpen(false); onApply() }}>{t('installConfirmButton')}</Button>
+        <Button variant="primary" data-action="confirm" data-atlas-confirm="" disabled={blocked}
+          onClick={() => { cancel(); onApply(strict) }}>{t('installConfirmButton')}</Button>
       </div>}>
       <ul>{installs.map(pkg => <li key={pkg.owner}>
         <strong>{pkg.title}</strong>
@@ -49,18 +61,28 @@ function InstallModal({ t, installs, onApply }: { t: Translate; installs: readon
         {pkg.registry && <span className="ap-install-meta">{t('expectedSource', { source: pkg.registry })}</span>}
         {pkg.reasons.length > 0 && <span className="ap-install-meta">{t('requiredByItems', { names: pkg.reasons.join(' · ') })}</span>}
       </li>)}</ul>
+      <div className="ap-strict-option" data-atlas-strict-option="">
+        <Checkbox label={t('strictRegistryOption')} checked={strict} onChange={setStrict} />
+        {blocked && <div className="ap-row ap-strict-notice" data-atlas-strict-blocked="">
+          <p className="ap-message ap-warning" role="alert"><StateDot state="warning" /><span>{t('strictRegistryBlocked')}</span></p>
+          {openPlugins && <Button variant="outline" size="sm" data-action="open-plugins" onClick={() => { cancel(); openPlugins() }}>
+            {t('pluginList')}<IconRightUpOutlineRegular size={14} />
+          </Button>}
+        </div>}
+      </div>
     </Modal>}
   </>
 }
 
-function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesById, presetsById }: {
+function StandaloneBar({ store, state, plan, t, canToggle, canInstall, open, titlesById, presetsById }: {
   store: Store; state: StandaloneStoreState; plan: EvaluatedPlan; t: Translate
-  canToggle: boolean; canInstall: boolean; titlesById: ReadonlyMap<string, string>; presetsById: ReadonlyMap<string, string>
+  canToggle: boolean; canInstall: boolean; open?: (owner?: string) => void
+  titlesById: ReadonlyMap<string, string>; presetsById: ReadonlyMap<string, string>
 }) {
   const listId = useId(), listRef = useRef<HTMLUListElement>(null), toggleRef = useRef<HTMLButtonElement>(null)
   const focusRow = useRef<number | undefined>(undefined)
   const [expanded, setExpanded] = useState(false)
-  const { busy, notice, dismissedNotice, error, applyingPhase } = state
+  const { busy, notice, dismissedNotice, error, applyingPhase, outcomes } = state
   const count = plan.changes.length
   const review = Boolean(plan.conflicts.length || plan.changes.some(c => c.stale || c.blocked))
   useLayoutEffect(() => { if (review) setExpanded(true) }, [review])
@@ -80,17 +102,28 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
 
   return <div className="ap-bar" data-atlas-bar="">
     {busy ? <p className="ap-message" role="status"><StateDot state="ongoing" />{t(applyingPhase === 'installing' ? 'progressInstalling' : 'progressApplying')}<progress /></p> : <>
-      {showFeedback && notice && <div className="ap-row ap-feedback" data-error={isErr ? notice.status : undefined}>
-        <div role={isErr ? 'alert' : 'status'} className={`ap-message${isErr ? ' ap-error' : ''}`}>
-          {isErr ? <StateDot state="error" appearance="step" size={16} /> : <IconCheckCircleOutlineRegular className="ap-success" size={18} />}
-          <span>{feedbackText(t, notice.status, notice.count)}</span>
+      {showFeedback && notice && <>
+        <div className="ap-row ap-feedback" data-error={isErr ? notice.status : undefined}>
+          <div role={isErr ? 'alert' : 'status'} className={`ap-message${isErr ? ' ap-error' : ''}`}>
+            {isErr ? <StateDot state="error" appearance="step" size={16} /> : <IconCheckCircleOutlineRegular className="ap-success" size={18} />}
+            <span>{feedbackText(t, notice.status, notice.count)}</span>
+          </div>
+          <div className="ap-actions">
+            <Button variant="ghost" className="ap-icon" data-atlas-dismiss="" data-action="dismiss" aria-label={t('dismiss')} title={t('dismiss')} onClick={() => store.dismissNotice()}>
+              <IconCloseOutlineRegular size={16} />
+            </Button>
+          </div>
         </div>
-        <div className="ap-actions">
-          <Button variant="ghost" className="ap-icon" data-atlas-dismiss="" data-action="dismiss" aria-label={t('dismiss')} title={t('dismiss')} onClick={() => store.dismissNotice()}>
-            <IconCloseOutlineRegular size={16} />
-          </Button>
-        </div>
-      </div>}
+        {outcomes && outcomes.length > 0 && <ul className="ap-outcomes" data-atlas-outcomes="" aria-label={t('outcomes', { count: outcomes.length })}>
+          {outcomes.map(o => {
+            const warn = o.status !== 'applied' && o.status !== 'skipped'
+            return <li key={o.itemId} data-atlas-outcome={o.itemId} data-outcome-status={o.status}>
+              <span>{titlesById.get(o.itemId) ?? o.itemId}{o.status === 'installed-only' && <small>{t('installedOnly')}</small>}</span>
+              <span className={warn ? 'ap-warning' : undefined}>{t(OUTCOME_KEY[o.status])}</span>
+            </li>
+          })}
+        </ul>}
+      </>}
       {(count > 0 || error) && <div data-atlas-changes="" onKeyDown={e => {
         if (expanded && e.key === 'Escape' && e.currentTarget.contains(e.target as Node)) { e.preventDefault(); setExpanded(false); toggleRef.current?.focus({ preventScroll: true }) }
       }}>
@@ -130,7 +163,9 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
           <div className="ap-actions" aria-live="polite">
             <Button variant="outline" data-action="cancel" data-atlas-cancel="" title={t('discard')} onClick={() => void store.cancel()}>{t('cancel')}</Button>
             {count > 0 && (installing && canApply
-              ? <InstallModal key={JSON.stringify(plan.installs)} t={t} installs={plan.installs} onApply={() => void store.apply()} />
+              ? <InstallModal key={JSON.stringify(plan.installs)} t={t} installs={plan.installs}
+                strictUnavailable={state.snapshot?.registries.strictUnavailable} openPlugins={open ? () => open() : undefined}
+                onApply={strict => void store.apply(strict)} />
               : <Button variant="primary" data-action="apply" data-atlas-apply="" title={blockedReason} disabled={!canApply} onClick={() => void store.apply()}>
                 {installing ? t('reviewInstall') : t('applyCount', { count })}
               </Button>)}
@@ -147,8 +182,10 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
   open?: (owner?: string) => void; close: () => void; universe?: UniverseActions
 }) {
   const id = useId(), [query, setQuery] = useState(''), inputRef = useRef<HTMLInputElement>(null)
+  const [openMap, setOpenMap] = useState<Record<string, boolean>>({})
   const { mode, snapshot, plan, busy, refreshing } = state
   const locked = busy || Boolean(refreshing)
+  const toggleDisabled = locked || !canToggle || state.error === 'unverified'
 
   if (mode === 'loading') return <><p className="ap-message" role="status"><StateDot state="ongoing" />{t('loading')}</p><Suggestions tools={universe} t={t} busy={busy} close={close} /></>
   if (mode === 'failed' || !snapshot || !plan) {
@@ -159,7 +196,17 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
     </>
   }
 
-  const matched = searchPlan(snapshot, query)
+  const searching = Boolean(query.trim())
+  const previewTerms = [t('preview'), t('start'), t('open'), '布局预览', '示意图', 'layout preview']
+  const matched = searchPlan(snapshot, query, Object.fromEntries(LAYOUT_PREVIEW_ITEMS.map(k => [k, previewTerms])))
+  const detailsProps = (key: string, defaultOpen: boolean) => ({
+    open: searching || (openMap[key] ?? defaultOpen),
+    onToggle: (e: SyntheticEvent<HTMLDetailsElement>) => {
+      if (searching) return
+      const next = e.currentTarget.open
+      setOpenMap(prev => (prev[key] ?? defaultOpen) === next ? prev : { ...prev, [key]: next })
+    },
+  })
   const titlesById = new Map(snapshot.items.map(i => [i.id, i.title]))
   const presetsById = new Map(snapshot.presets.map(p => [p.id, p.title]))
   const visiblePresets = plan.presets.filter(p => matched.presetIds.has(p.preset.id))
@@ -208,7 +255,7 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
                 {(stale || blocked) && <small className="ap-warning">{stale ? t('outdated') : blocked}</small>}
               </span>
             </span>
-            <Switch label={item.title} checked={previewOption?.id === 'on'} disabled={locked || !canToggle || Boolean(item.problem) || state.error === 'unverified'}
+            <Switch label={item.title} checked={previewOption?.id === 'on'} disabled={toggleDisabled || Boolean(item.problem)}
               onChange={on => store.selectItem(item.id, on ? 'on' : 'off')} />
           </label>
         </div>
@@ -246,8 +293,10 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
     const descId = `${id}-col-${c.collection.id}`
     const st = c.previewState === 'on' ? 'all' : c.previewState === 'partial' ? 'some' : 'none'
     const sub = c.previewState === 'on' ? t('allOn') : c.previewState === 'off' ? t('allOff') : c.members.filter(m => plan!.items[m.id]?.previewOption?.id === 'on').map(m => m.title).join(' · ') || t('partial')
-    return <details key={c.collection.id} className="ap-composite" data-collection={c.collection.id} open={Boolean(query) || c.pending}>
-      <CompositeSummary state={st} label={c.collection.title} describedBy={descId} onChange={all => store.toggleCollection(c.collection.id, all)}>
+    return <details key={c.collection.id} className="ap-composite" data-collection={c.collection.id}
+      {...detailsProps(`c:${c.collection.id}`, false)}>
+      <CompositeSummary state={st} label={c.collection.title} describedBy={descId}
+        disabled={toggleDisabled} onChange={all => store.toggleCollection(c.collection.id, all)}>
         <IconChevronUpOutlineRegular className="ap-chevron" size={14} />
         <span>{c.collection.title}<small id={descId} className={c.pending ? 'ap-pending' : undefined}>{sub}</small></span>
       </CompositeSummary>
@@ -271,7 +320,9 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
 
   return <>
     <div className="ap-search">
-      <input ref={inputRef} type="search" data-atlas-search="" value={query} onChange={e => setQuery(e.currentTarget.value)} placeholder={t('searchSettings')} aria-label={t('searchSettings')} />
+      <input ref={inputRef} type="search" data-atlas-search="" value={query} onChange={e => setQuery(e.currentTarget.value)}
+        onKeyDown={e => { if (e.key === 'Escape' && query) { e.stopPropagation(); e.preventDefault(); setQuery('') } }}
+        placeholder={t('searchSettings')} aria-label={t('searchSettings')} />
       {query && <button type="button" aria-label={t('clearSearch')} onClick={() => { setQuery(''); inputRef.current?.focus() }}>×</button>}
     </div>
     {!visiblePresets.length && !sections.length && <p className="ap-message">{t('noMatches')}</p>}
@@ -282,7 +333,7 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
           const meta = [missingMembers.length > 0 && t('missingMembers', { count: missingMembers.length }), previewState === 'partial' && t('partial'), pending && t('pending')].filter(Boolean).join(' · ')
           return <div key={preset.id} className="ap-scene" data-preset={preset.id} data-state={previewState}>
             <Checkbox label={preset.title} checked={previewState === 'on'} indeterminate={previewState === 'partial'}
-              disabled={locked || !canToggle || state.error === 'unverified'} onChange={() => store.togglePreset(preset.id, previewState !== 'on')} />
+              disabled={toggleDisabled} onChange={() => store.togglePreset(preset.id, previewState !== 'on')} />
             <small>{preset.description}</small>
             {meta && <small className={pending ? 'ap-pending' : undefined}>{meta}</small>}
           </div>
@@ -294,8 +345,9 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
       <div className="ap-section">
         {sections.map(sec => {
           const pendingCount = sec.items.filter(e => e.pending).length + sec.cols.reduce((n, c) => n + c.members.filter(m => plan.items[m.id]?.pending).length, 0)
-          const openByDefault = Boolean(query) || pendingCount > 0 || (sec.hasInstalled && installedSectionCount <= 3)
-          return <details key={sec.id} className="ap-group ap-item" data-group={sec.id} open={openByDefault}>
+          const defaultOpen = sec.hasInstalled && installedSectionCount <= 3
+          return <details key={sec.id} className="ap-group ap-item" data-group={sec.id}
+            {...detailsProps(`g:${sec.id}`, defaultOpen)}>
             <summary><IconChevronUpOutlineRegular className="ap-chevron" size={14} /><span>{sec.title}</span>{pendingCount > 0 && <small className="ap-pending">{t('pending')} · {pendingCount}</small>}</summary>
             <StandaloneLayoutPreview groupId={sec.id} visibleItems={sec.items} plan={plan} t={t} />
             {sec.cols.map(renderCollection)}
@@ -308,6 +360,6 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
       </div>
     </section>}
     <Suggestions tools={universe} t={t} busy={busy} close={close} />
-    <StandaloneBar store={store} state={state} plan={plan} t={t} canToggle={canToggle} canInstall={canInstall} titlesById={titlesById} presetsById={presetsById} />
+    <StandaloneBar store={store} state={state} plan={plan} t={t} canToggle={canToggle} canInstall={canInstall} open={open} titlesById={titlesById} presetsById={presetsById} />
   </>
 }

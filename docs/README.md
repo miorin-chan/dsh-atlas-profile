@@ -28,14 +28,17 @@
   悬空与冲突，`conflicts` 做顺序无关检测；启用时按拓扑序先依赖后消费方，停用时反向执行。
 - **两阶段应用与设备偏好**（[client-preferences.ts](../src/lib/client-preferences.ts) 与
   [standalone-store.ts](../src/lib/standalone-store.ts)）：点击应用时，
-  缺包先弹原生确认框列出用途、包名、版本与预计来源（默认聚焦取消）；
+  缺包先弹原生确认框列出用途、包名、版本与预计来源（默认聚焦取消），并提供严格限源勾选项——
+  当宿主无法保证单源隔离时暂停补装、保留草稿并给出前往原生插件管理的入口；
   确认后 Host 先核对全量基线并执行精确版本安装（安装后立即重读真实 `atlas/settings.json`，
   出现额外依赖或声明变化则停在 `installed-only` 等待复核）、原生启停与 `profile` 偏好写入回读。
   随后客户端动态通过 `ctx.inject(['atlas:<itemId>'])` 驱动任意已发现的 `device` 作用域偏好提供者，
   执行写前比较（识别同值撤销与重挂 `bindingEpoch` 失效）、10 秒超时保护与写后显式回读；
   未确认结果锁定重试，须取消并重新核对。
-- **独立设置页**（[standalone.tsx](../src/client/standalone.tsx)）：统一渲染搜索框、固定预设卡片、
-  开放组合三态开关、分组内 `switch` / `choice` / `detail`、万物兼容提示与建议，以及吸底变更栏与逐项还原。
+- **独立设置页**（[standalone.tsx](../src/client/standalone.tsx)）：
+  统一渲染搜索框（支持 `Escape` 清空及「布局示意」定位）、固定预设卡片、开放组合三态开关（只读/锁定态透传禁用）、
+  保留用户手动开合状态的分组与组合、分组内 `switch` / `choice` / `detail`、
+  万物兼容提示与建议，以及吸底变更栏、逐项应用结果展示与逐项还原。
   在「外观与布局」分组顶部复用 [StandaloneLayoutPreview](../src/client/preview.tsx) 的内联 SVG 渲染启动时
   与打开右栏后的两幅跨插件联动布局图，直接根据共享草稿与当前生效配置（含 `inherited` 默认偏好）实时更新，
   并随 DSH 主题 token 同步深浅配色。

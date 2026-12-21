@@ -4,6 +4,7 @@ import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 interface Props {
   label: string
   describedBy: string
+  disabled?: boolean
   onChange: (all: boolean) => void
 }
 
@@ -32,7 +33,7 @@ export function CompositeSummary({ state, children, ...props }: Props & {
 
 // Atlas Dev's CollectionSwitch gestures, starting at the middle stop. Only checkboxes support mixed.
 const step = 16
-function MixedSwitch({ label, describedBy, onChange, autoFocus, onDragEnd }: Props & {
+function MixedSwitch({ label, describedBy, disabled, onChange, autoFocus, onDragEnd }: Props & {
   autoFocus: boolean
   onDragEnd: (time: number) => void
 }) {
@@ -43,10 +44,10 @@ function MixedSwitch({ label, describedBy, onChange, autoFocus, onDragEnd }: Pro
     setPosition(undefined)
   }
   return <button type="button" className="ap-tri" role="checkbox" aria-checked="mixed"
-    aria-label={label} aria-describedby={describedBy} autoFocus={autoFocus}
+    aria-label={label} aria-describedby={describedBy} autoFocus={autoFocus} disabled={disabled}
     style={{ '--ap-pos': position ?? 0.5 } as CSSProperties} data-dragging={position !== undefined || undefined}
     onPointerDown={event => {
-      if (event.button !== 0 || start.current) return
+      if (disabled || event.button !== 0 || start.current) return
       start.current = { id: event.pointerId, x: event.clientX, moved: false }
       event.currentTarget.setPointerCapture?.(event.pointerId)
     }}
@@ -65,14 +66,15 @@ function MixedSwitch({ label, describedBy, onChange, autoFocus, onDragEnd }: Pro
       if (!press.moved) return
       onDragEnd(event.timeStamp)
       const delta = event.clientX - press.x
-      if (Math.abs(delta) >= 6) onChange(delta > 0)
+      if (!disabled && Math.abs(delta) >= 6) onChange(delta > 0)
     }} onPointerCancel={reset} onLostPointerCapture={reset}
     onClick={event => {
+      if (disabled) return
       if (!event.detail) return onChange(true)
       const box = event.currentTarget.getBoundingClientRect()
       onChange(event.clientX >= box.left + box.width / 2)
     }} onKeyDown={event => {
-      if (!['Home', 'End', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
+      if (disabled || !['Home', 'End', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
       event.preventDefault()
       onChange(event.key === 'End' || event.key === 'ArrowRight')
     }}><span aria-hidden="true" /></button>

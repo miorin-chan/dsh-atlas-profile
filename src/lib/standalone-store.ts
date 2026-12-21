@@ -118,13 +118,20 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
     let draft = { ...state.draft }, latest = snapshot, appliedCount = 0, lockUnverified = false, hasFreshSnap = false
     let status: ApplyResponse['status'] = 'applied'
     const outcomes: ItemApplyOutcome[] = [], failedOwners = new Set<string>()
+    const recordOutcome = (next: ItemApplyOutcome) => {
+      const idx = outcomes.findIndex(o => o.itemId === next.itemId)
+      if (idx === -1) { outcomes.push(next); return }
+      const prev = outcomes[idx]
+      if (next.status === 'skipped' && prev.status === 'applied') return
+      outcomes[idx] = next
+    }
     try {
       if (plan.hasHostChanges) {
         const reply = await transport.applyHost(buildApplyCommand(snapshot, plan, strictRegistry))
         if (disposed || turn !== sequence) return
         if (reply.snapshot) { latest = reply.snapshot; hasFreshSnap = true; syncWatchers(latest) }
-        outcomes.push(...reply.outcomes)
         for (const o of reply.outcomes) {
+          recordOutcome(o)
           const hasDev = plan.changes.find(c => c.itemId === o.itemId)?.devicePrefs.length
           if (o.status === 'applied') { appliedCount++; if (!hasDev) delete draft[o.itemId] }
           else if (o.status === 'skipped') { if (!hasDev) delete draft[o.itemId] }
@@ -138,10 +145,10 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
         if (disposed || turn !== sequence) return
         if (fresh && !('managed' in fresh)) { latest = fresh; hasFreshSnap = true; syncWatchers(latest) }
         for (const ch of devChanges) {
-          if (failedOwners.has(ch.owner)) { outcomes.push({ itemId: ch.itemId, owner: ch.owner, status: 'not-run' }); continue }
+          if (failedOwners.has(ch.owner)) { recordOutcome({ itemId: ch.itemId, owner: ch.owner, status: 'not-run' }); continue }
           const liveItem = latest.items.find(i => i.id === ch.itemId)
           if (latest.bundles[ch.owner]?.rowState !== 'active' || !liveItem?.options.some(o => o.id === ch.optionId)) {
-            outcomes.push({ itemId: ch.itemId, owner: ch.owner, status: 'stale', reason: 'inactive' })
+            recordOutcome({ itemId: ch.itemId, owner: ch.owner, status: 'stale', reason: 'inactive' })
             if (status === 'applied') status = 'stale'
             continue
           }
@@ -153,9 +160,9 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
             else if (r.status !== 'skipped') { if (r.status === 'unverified') lockUnverified = true; failed = { itemId: ch.itemId, owner: ch.owner, status: r.status, reason: p.prefId }; break }
           }
           if (failed) {
-            outcomes.push(failed)
+            recordOutcome(failed)
             status = failed.status === 'unverified' ? 'unverified' : failed.status === 'stale' && status === 'applied' ? 'stale' : status === 'applied' ? (appliedCount > 0 ? 'partial' : 'failed') : status
-          } else { if (wrote) appliedCount++; outcomes.push({ itemId: ch.itemId, owner: ch.owner, status: wrote ? 'applied' : 'skipped' }); delete draft[ch.itemId] }
+          } else { if (wrote) appliedCount++; recordOutcome({ itemId: ch.itemId, owner: ch.owner, status: wrote ? 'applied' : 'skipped' }); delete draft[ch.itemId] }
         }
       }
     } catch { if (disposed || turn !== sequence) return; status = 'unverified'; lockUnverified = true }

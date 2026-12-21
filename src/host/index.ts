@@ -195,7 +195,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     const expected = await expectedRegistry(freshRegistry)
     live()
     return {
-      version: 1, locale, registries: expected ? { expected } : {}, bundles, installInfo,
+      version: 1, locale, registries: { ...(expected ? { expected } : {}), strictUnavailable: true }, bundles, installInfo,
       groups: standardGroups(locale), collections: [...cols.values()].sort((a, b) => a.id.localeCompare(b.id)),
       presets: bundledPresets(locale), items, problems,
     }

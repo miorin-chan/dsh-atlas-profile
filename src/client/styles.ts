@@ -27,7 +27,7 @@ export const CSS = `
   outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--ap-accent));
   outline-offset: 2px;
 }
-[data-atlas-profile] :is(.ap-row,.ap-message,.ap-changes li,.ap-toggle label) {
+[data-atlas-profile] :is(.ap-row,.ap-message,.ap-changes li,.ap-outcomes li,.ap-toggle label) {
   display: flex; align-items: center; gap: 8px;
 }
 [data-atlas-profile] .ap-row { flex-wrap: wrap; justify-content: space-between; }
@@ -174,13 +174,17 @@ export const CSS = `
 [data-atlas-profile] :is(.ap-controls,.ap-feedback,.ap-bar > .ap-message) { padding-top: 10px; row-gap: 4px; }
 [data-atlas-profile] .ap-bar > .ap-message { min-height: 36px; box-sizing: content-box; }
 [data-atlas-profile] [data-atlas-changes] { min-height: 0; display: flex; flex-direction: column; }
-[data-atlas-profile] .ap-changes {
-  list-style: none; font-size: 13px; max-height: min(246px, 32dvh); overflow: auto; overscroll-behavior: contain;
+[data-atlas-profile] .ap-changes, [data-atlas-profile] .ap-outcomes {
+  list-style: none; font-size: 13px; overflow: auto; overscroll-behavior: contain;
   padding-block: 4px; border-bottom: var(--ap-divider);
 }
-[data-atlas-profile] .ap-changes li { min-height: 38px; padding-block: 6px; line-height: 19px; }
-[data-atlas-profile] .ap-changes li + li { border-top: var(--ap-divider); }
-[data-atlas-profile] .ap-changes li span:nth-child(2) {
+[data-atlas-profile] .ap-changes { max-height: min(246px, 32dvh); }
+[data-atlas-profile] .ap-outcomes { max-height: min(132px, 18dvh); }
+[data-atlas-profile] .ap-outcomes:last-child { border-bottom: 0; }
+[data-atlas-profile] :is(.ap-changes,.ap-outcomes) li { min-height: 32px; padding-block: 5px; line-height: 19px; }
+[data-atlas-profile] .ap-changes li { min-height: 38px; padding-block: 6px; }
+[data-atlas-profile] :is(.ap-changes,.ap-outcomes) li + li { border-top: var(--ap-divider); }
+[data-atlas-profile] :is(.ap-changes,.ap-outcomes) li span:nth-child(2) {
   margin-inline-start: auto; text-align: end; color: var(--ap-secondary); flex: none; max-width: 52%;
 }
 [data-atlas-profile] .ap-changes strong { color: var(--dsw-alias-label-primary); font-weight: 500; }
@@ -198,17 +202,20 @@ export const CSS = `
 [data-atlas-profile] .ap-feedback .ap-icon { width: 36px; }
 [data-atlas-profile] [data-atlas-undo] { font-size: 13px; padding-inline: 8px; gap: 6px; }
 [data-atlas-profile] [data-atlas-undo] svg { color: var(--ap-secondary); flex: none; }
-[data-atlas-profile] .ap-message { font-size: 13px; line-height: 20px; }
-[data-atlas-profile] .ap-message > :first-child { flex: none; }
+:is([data-atlas-profile],.ap-install-dialog) .ap-message { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 20px; }
+:is([data-atlas-profile],.ap-install-dialog) .ap-message > :first-child { flex: none; }
 [data-atlas-profile] .ap-success { color: var(--dsw-alias-state-success-primary); }
 [data-atlas-profile] .ap-error { color: var(--dsw-alias-state-error-primary); flex: 1 1 140px; max-height: 18dvh; overflow: auto; }
 [data-atlas-profile] .ap-error span { margin-block: auto; }
-[data-atlas-profile] .ap-warning { padding-inline-start: 6px; border-inline-start: 2px solid var(--dsw-alias-state-warn-primary); color: var(--dsw-alias-label-primary); }
+:is([data-atlas-profile],.ap-install-dialog) .ap-warning { padding-inline-start: 6px; border-inline-start: 2px solid var(--dsw-alias-state-warn-primary); color: var(--dsw-alias-label-primary); }
 .ap-install-dialog[role=dialog] { max-height: 100%; overflow-wrap: anywhere; }
 .ap-install-dialog .ap-install-content { min-height: 0; overflow: auto; }
 .ap-install-dialog ul { margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 20px; }
 .ap-install-dialog li { padding: 6px 10px; background: var(--dsw-alias-bg-module-platform); border-radius: var(--dsw-radius-sm); }
 .ap-install-dialog li + li { margin-top: 4px; }
+.ap-install-dialog .ap-strict-option { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.ap-install-dialog .ap-strict-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: space-between; }
+.ap-install-dialog .ap-strict-notice .ap-message { flex: 1 1 180px; margin: 0; font-size: 12px; line-height: 18px; }
 .ap-install-dialog .ap-actions { flex-wrap: wrap; }
 @media (hover: hover) {
   [data-atlas-profile] :is(.ap-group,.ap-composite) > summary:hover, [data-atlas-profile] .ap-disclose:hover { color: var(--ap-accent); }
@@ -240,10 +247,10 @@ export const CSS = `
   [data-atlas-profile] [data-atlas-undo] { font-size: 12px; padding-inline: 4px; gap: 4px; }
 }
 @container atlas-profile (max-width: 440px) {
-  [data-atlas-profile] .ap-changes li {
+  [data-atlas-profile] :is(.ap-changes,.ap-outcomes) li {
     display: grid; grid-template-columns: 1fr auto; padding-block: 6px; gap: 1px 6px;
   }
-  [data-atlas-profile] .ap-changes li span:nth-child(2) { margin: 0; text-align: start; max-width: none; font-size: 12px; }
+  [data-atlas-profile] :is(.ap-changes,.ap-outcomes) li span:nth-child(2) { margin: 0; text-align: start; max-width: none; font-size: 12px; }
   [data-atlas-profile] .ap-changes .ap-icon { grid-area: 1 / 2 / 3; }
 }
 @media (pointer: coarse) {

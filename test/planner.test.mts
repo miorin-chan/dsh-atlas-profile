@@ -245,6 +245,10 @@ test('searchPlan matches localized titles, keywords, option labels and package n
   const snap = makeSnapshot()
   assert.ok(searchPlan(snap, '全屏').itemIds.has('@miorin/dsh-aggressive-sidebar#wide-layout'))
   assert.ok(searchPlan(snap, 'dsh-session-title-history').presetIds.has('focus'))
+  assert.equal(searchPlan(snap, '布局示意').itemIds.size, 0)
+  assert.ok(searchPlan(snap, '布局示意', {
+    '@miorin/dsh-aggressive-sidebar#wide-layout': ['布局示意'],
+  }).itemIds.has('@miorin/dsh-aggressive-sidebar#wide-layout'))
   assert.equal(searchPlan(snap, 'definitely-no-match-xyz').itemIds.size, 0)
 
   const draft = togglePresetDraft(snap, {}, {}, 'focus', true)

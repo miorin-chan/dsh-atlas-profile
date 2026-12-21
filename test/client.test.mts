@@ -100,6 +100,8 @@ async function mount(t: TestContext, denied: string[] = []) {
   const cleanup: Array<() => void> = []
   const injections = new Map<string, (scope: { get(name: string): unknown }) => () => void>()
   const close = t.mock.fn()
+  const opened: Array<string | undefined> = []
+  const nav = { openBundle: (owner: string) => opened.push(owner), openList: () => opened.push(undefined) }
   const attach = (name: string, service: unknown) => {
     const detach = injections.get(name)!({ get(key) { assert.equal(key, name); return service } })
     cleanup.push(detach)
@@ -107,6 +109,7 @@ async function mount(t: TestContext, denied: string[] = []) {
   }
   let labels: Record<string, Record<string, string>> = {}
   plugin.apply({
+    get: (key: string) => (key === 'pluginNavigation' ? nav : undefined),
     inject(keys: string[], install: (scope: { get(name: string): unknown }) => () => void) {
       assert.equal(keys.length, 1)
       assert.ok(keys[0].startsWith('atlas:') || keys[0] === 'atlasUniverse')
@@ -179,7 +182,7 @@ async function mount(t: TestContext, denied: string[] = []) {
   const values = (key: string) => renderer.root.findAll(node => typeof node.type === 'string' && node.props[`data-${key}`] !== undefined)
     .map(node => node.props[`data-${key}`])
   const search = (value: string) => act(async () => find('atlas-search', '').props.onChange({ currentTarget: { value } }))
-  return { open, openCopy, close, attach, unmount, find, action, click, checkbox, select, text, description, toggle, composite, members, values, search }
+  return { open, openCopy, close, opened, attach, unmount, find, action, click, checkbox, select, text, description, toggle, composite, members, values, search }
 }
 
 function makeStandaloneSnapshot(empty = false): StandaloneSnapshot {
@@ -1393,4 +1396,154 @@ test('standalone layout preview reflects inherited defaults, cross-plugin drafts
   await ui.open()
   assert.equal(preview('open').props['data-mode'], 'wide')
   assert.equal(posts.length, 0)
+})
+
+test('standalone UI renders per-item outcomes, intercepts Escape in search, preserves details toggles, disables collection switches when read-only, and handles strict registry', async t => {
+  const posts: Array<Record<string, unknown>> = []
+  const extraGroup = (id: string, owner: string, title: string) => ({
+    bundle: { owner, installed: true, enabled: false, rowState: 'disabled' as const, rowId: `row-${owner}`, entryId: `entry-${owner}`, metaTitle: title },
+    item: {
+      id: `${owner}#enabled`, localId: 'enabled', owner, control: 'switch' as const, title, keywords: [], group: `@miorin/dsh-atlas-profile#${id}`, joins: [],
+      options: [{ id: 'on', label: '开启', target: { enabled: true }, requires: [], conflicts: [] }, { id: 'off', label: '关闭', target: { enabled: false }, requires: [], conflicts: [] }],
+      preferences: [], scopes: { enabled: true, profile: false, device: false }, source: 'installed' as const, profileSaved: {}, profileWritable: {},
+    },
+  })
+  const inputItem = extraGroup('input', '@miorin/dsh-quick-phrases', '常用附言')
+  const readItem = extraGroup('read', '@miorin/dsh-preview-file-navigation', '工作区文件')
+  let strictUnavailable = true
+  let nextApplyResponse: (() => unknown) | undefined
+  let currentSnap: StandaloneSnapshot = {
+    ...buildBundledSnap(['@miorin/dsh-approval-inbox', '@miorin/dsh-activity-hub'], {
+      extraBundles: { [inputItem.bundle.owner]: inputItem.bundle, [readItem.bundle.owner]: readItem.bundle },
+      extraItems: [inputItem.item, readItem.item],
+    }),
+    registries: { expected: 'https://registry.npmjs.org/', strictUnavailable: true },
+  }
+  const makeSnap = () => ({ ...currentSnap, registries: { expected: 'https://registry.npmjs.org/', ...(strictUnavailable ? { strictUnavailable: true } : {}) } })
+  t.mock.method(globalThis, 'fetch', async (_url: string, init?: RequestInit) => {
+    if (!init?.method || init.method === 'GET') return Response.json(makeSnap())
+    const cmd = JSON.parse(String(init.body))
+    posts.push(cmd)
+    return Response.json(nextApplyResponse ? nextApplyResponse() : { version: 1, status: 'applied', outcomes: [], snapshot: makeSnap() })
+  })
+
+  // 1. Search matches 布局示意 and Escape clears non-empty search without bubbling, while empty Escape bubbles normally.
+  const ui = await mount(t)
+  await ui.search('布局示意')
+  assert.deepEqual(ui.values('atlas-preview'), ['start', 'open'])
+  let stopped = 0, prevented = 0
+  const searchKey = (key: string) => act(async () => ui.find('atlas-search', '').props.onKeyDown({
+    key, stopPropagation() { stopped++ }, preventDefault() { prevented++ },
+  }))
+  await searchKey('Escape')
+  assert.equal(stopped, 1)
+  assert.equal(prevented, 1)
+  assert.equal(ui.find('atlas-search', '').props.value, '')
+  await searchKey('Escape')
+  assert.equal(stopped, 1)
+
+  // 2. Manual <details> toggle survives re-renders & search/clear round-trip (including keeping a pending group collapsed).
+  const layoutGroup = () => ui.find('group', '@miorin/dsh-atlas-profile#layout')
+  const inputGroup = () => ui.find('group', '@miorin/dsh-atlas-profile#input')
+  assert.equal(layoutGroup().props.open, false) // > 3 installed groups start collapsed
+  await act(async () => inputGroup().props.onToggle({ currentTarget: { open: true } }))
+  assert.equal(inputGroup().props.open, true)
+  await act(async () => ui.find('atlas-item', inputItem.item.id).findByType('switch-stub' as any).props.onChange(true))
+  assert.equal(inputGroup().props.open, true)
+  // Manually collapse a group that has pending edits; it stays collapsed across re-renders and shows pending count.
+  await act(async () => inputGroup().props.onToggle({ currentTarget: { open: false } }))
+  assert.equal(inputGroup().props.open, false)
+  await act(async () => layoutGroup().props.onToggle({ currentTarget: { open: true } }))
+  assert.equal(inputGroup().props.open, false)
+  assert.equal(layoutGroup().props.open, true)
+  // Search opens all matching groups, and clearing search restores prior manual states.
+  await ui.search('常用附言')
+  assert.equal(inputGroup().props.open, true)
+  await ui.search('')
+  assert.equal(inputGroup().props.open, false)
+  assert.equal(layoutGroup().props.open, true)
+  await ui.click('cancel')
+
+  // 3. Strict registry (P7): strictUnavailable pauses installs with warning, disables confirm, opens Plugins cleanly, zero POSTs.
+  await act(async () => ui.find('preset', 'focus').findByType('checkbox-stub' as any).props.onChange())
+  await ui.click('apply')
+  assert.equal(ui.action('confirm').props.disabled, false)
+  const strictBox = () => ui.find('atlas-strict-option', '').findByType('checkbox-stub' as any)
+  await act(async () => strictBox().props.onChange(true))
+  assert.equal(ui.action('confirm').props.disabled, true)
+  assert.ok(ui.find('atlas-strict-blocked', ''))
+  assert.equal(posts.length, 0)
+  await ui.click('open-plugins')
+  assert.deepEqual(ui.opened, [undefined])
+  assert.equal(ui.close.mock.callCount(), 1)
+  assert.equal(posts.length, 0)
+  // Draft is still preserved after returning from Plugins (P8); when strictUnavailable is false, confirming sends strictRegistry: true.
+  strictUnavailable = false
+  await ui.unmount()
+  await ui.open()
+  assert.equal(ui.find('preset', 'focus').props['data-state'], 'on')
+  await ui.click('apply')
+  await act(async () => strictBox().props.onChange(true))
+  assert.equal(ui.action('confirm').props.disabled, false)
+  nextApplyResponse = () => ({
+    version: 1, status: 'partial',
+    outcomes: [
+      { itemId: '@miorin/dsh-workspace-switcher#enabled', owner: '@miorin/dsh-workspace-switcher', status: 'applied' },
+      { itemId: '@miorin/dsh-session-title-history#enabled', owner: '@miorin/dsh-session-title-history', status: 'installed-only', reason: 'extra-requires' },
+      { itemId: '@miorin/dsh-collapsed-sidebar-status#enabled', owner: '@miorin/dsh-collapsed-sidebar-status', status: 'not-run', reason: 'dependency-failed' },
+      { itemId: inputItem.item.id, owner: inputItem.bundle.owner, status: 'restart-required' },
+      { itemId: readItem.item.id, owner: readItem.bundle.owner, status: 'unverified' },
+    ],
+    snapshot: makeSnap(),
+  })
+  await ui.click('confirm')
+  assert.equal(posts.length, 1)
+  assert.equal(posts[0].strictRegistry, true)
+
+  // 4. Per-item outcomes render every item status and installed-only explanation; dismissing hides outcomes while keeping remaining draft & unverified lock.
+  assert.deepEqual(ui.values('atlas-outcome'), [
+    '@miorin/dsh-workspace-switcher#enabled',
+    '@miorin/dsh-session-title-history#enabled',
+    '@miorin/dsh-collapsed-sidebar-status#enabled',
+    inputItem.item.id,
+    readItem.item.id,
+  ])
+  assert.equal(ui.find('atlas-outcome', '@miorin/dsh-workspace-switcher#enabled').props['data-outcome-status'], 'applied')
+  assert.equal(ui.find('atlas-outcome', '@miorin/dsh-session-title-history#enabled').props['data-outcome-status'], 'installed-only')
+  assert.equal(ui.find('atlas-outcome', '@miorin/dsh-collapsed-sidebar-status#enabled').props['data-outcome-status'], 'not-run')
+  assert.equal(ui.find('atlas-outcome', inputItem.item.id).props['data-outcome-status'], 'restart-required')
+  assert.equal(ui.find('atlas-outcome', readItem.item.id).props['data-outcome-status'], 'unverified')
+  assert.match(ui.text(), /已生效/)
+  assert.match(ui.text(), /仅安装待启用/)
+  assert.match(ui.text(), /已安装，请核对新声明后再启用/)
+  assert.match(ui.text(), /尚未执行/)
+  assert.match(ui.text(), /需要重启/)
+  assert.match(ui.text(), /待核实/)
+  await ui.click('dismiss')
+  assert.deepEqual(ui.values('atlas-outcome'), [])
+  // Unfinished items stay in pending draft after dismiss and apply remains locked while unverified.
+  assert.equal(ui.action('apply').props.disabled, true)
+  await ui.click('cancel')
+
+  // 5. CompositeSummary propagates disabled in read-only mode (both Switch and MixedSwitch).
+  await ui.unmount()
+  const ro = await mount(t, ['pluginManager/setBundleEnabled'])
+  const inboxSwitch = ro.find('collection', '@miorin/dsh-activity-hub#inbox')
+    .findByProps({ className: 'ap-composite-switch' }).findByType('switch-stub' as any)
+  assert.equal(inboxSwitch.props.disabled, true)
+  await ro.unmount()
+  // Add a second installed disabled inbox member so collection renders MixedSwitch ('some') and stays disabled in read-only mode.
+  currentSnap = {
+    ...currentSnap,
+    bundles: {
+      ...currentSnap.bundles,
+      '@miorin/dsh-question-inbox': { owner: '@miorin/dsh-question-inbox', installed: true, enabled: false, rowState: 'disabled', rowId: 'row-q', entryId: 'entry-q' },
+    },
+    items: currentSnap.items.map(i => i.owner === '@miorin/dsh-question-inbox' ? { ...i, source: 'installed' as const } : i),
+  }
+  const roMixed = await mount(t, ['pluginManager/setBundleEnabled'])
+  const mixedBtn = roMixed.find('collection', '@miorin/dsh-activity-hub#inbox').findByProps({ role: 'checkbox' })
+  assert.equal(mixedBtn.props.disabled, true)
+  await act(async () => mixedBtn.props.onClick({ detail: 0 }))
+  assert.equal(roMixed.values('atlas-change').length, 0)
 })

@@ -115,6 +115,7 @@ test('standalone GET publishes localized items, device choices, bundled fallback
   const snap = await res.json()
   assert.equal(snap.version, 1)
   assert.equal(snap.registries.expected, 'https://registry.npmjs.org/')
+  assert.equal(snap.registries.strictUnavailable, true)
   assert.equal((await f.getProfile('zh-CN')).status, 200)
   assert.equal(f.registryReads(), 1)
   const view = snap.items.find((i: any) => i.id === viewSetting)

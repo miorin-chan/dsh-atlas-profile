@@ -391,13 +391,20 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
 
 const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s_-]/gu, '')
 
-export function searchPlan(snapshot: StandaloneSnapshot, query: string) {
+export function searchPlan(
+  snapshot: StandaloneSnapshot,
+  query: string,
+  extraTerms?: Readonly<Record<string, readonly string[]>>,
+) {
   const q = norm(query)
   if (!q) return { presetIds: new Set(snapshot.presets.map(p => p.id)), collectionIds: new Set(snapshot.collections.map(c => c.id)), itemIds: new Set(snapshot.items.map(i => i.id)) }
   const groups = new Map(snapshot.groups.map(g => [g.id, g.title])), titles = new Map(snapshot.items.map(i => [i.id, i.title]))
   const itemIds = new Set(snapshot.items.filter(i => {
     const b = snapshot.bundles[i.owner]
-    return norm([i.title, i.description, i.owner, i.id, b?.metaTitle, b?.metaDescription, i.group && groups.get(i.group), ...i.keywords, ...i.options.map(o => o.label)].filter(Boolean).join(' ')).includes(q)
+    return norm([
+      i.title, i.description, i.owner, i.id, b?.metaTitle, b?.metaDescription,
+      i.group && groups.get(i.group), ...i.keywords, ...(extraTerms?.[i.id] ?? []), ...i.options.map(o => o.label),
+    ].filter(Boolean).join(' ')).includes(q)
   }).map(i => i.id))
   const presetIds = new Set(snapshot.presets.filter(p => p.members.some(id => itemIds.has(id)) || norm([p.title, p.description, p.id, ...p.members.map(id => titles.get(id) ?? id)].join(' ')).includes(q)).map(p => p.id))
   const collectionIds = new Set(snapshot.collections.filter(c => snapshot.items.some(i => i.joins.includes(c.id) && itemIds.has(i.id)) || norm([c.title, c.description, c.id].filter(Boolean).join(' ')).includes(q)).map(c => c.id))
