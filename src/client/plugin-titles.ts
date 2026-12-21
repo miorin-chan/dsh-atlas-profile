@@ -49,7 +49,6 @@ export const pluginTitles = {
   entry: "Plugins landing page 插件页入口管理 プラグインの開始タブ Starttab für Plugins Pestaña inicial de complementos Onglet d’accueil des extensions Aba inicial de plugins Стартовая вкладка плагинов",
   tabOrder: "Plugin tab order 插件页签排序 プラグインのタブ順序 Reihenfolge der Plugin-Tabs Orden de las pestañas de plugins Ordre des onglets de plugins Ordem das abas de plugins Порядок вкладок на странице плагинов",
   pluginSearch: "Plugin search 插件搜索 プラグイン検索 Plugin-Suche Búsqueda de plugins Recherche de plugins Pesquisa de plugins Поиск плагинов",
-  reload: "Local plugin reload 本地插件重载 ローカルプラグインの再インストール Lokale Plugins neu installieren Reinstalación de complementos locales Réinstallation des extensions locales Reinstalação de plugins locais Переустановка локальных плагинов",
   audit: "Plugin security audit 插件安全审计 プラグインのセキュリティ監査 Sicherheitsprüfung für Plugins Auditoría de seguridad de plugins Audit de sécurité des extensions Auditoria de segurança de plugins Аудит безопасности плагинов",
   swipe: "Swipe back 侧滑返回 スワイプで戻る Zurückwischen Deslizar para volver Balayer pour revenir Deslizar para voltar Смахивание назад",
   clearance: "iOS top clearance iOS 顶部留白 iOSの上部余白 Oberer Abstand unter iOS Margen superior en iOS Marge supérieure sur iOS Margem superior no iOS Верхний отступ в iOS",

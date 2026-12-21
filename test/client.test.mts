@@ -151,20 +151,20 @@ async function mount(t: TestContext, denied: string[] = []) {
   return { open, unmount, find, action, click, checkbox, select, text, description, toggle, composite, members, values, search }
 }
 
-test('ten groups give every member a single home, with searchable scenarios, plugin names and two links', async t => {
+test('ten groups give every member a single home, with searchable scenarios, plugin names and one link', async t => {
   const h = host(t), ui = await mount(t)
   assert.equal(ui.values('group').length, 10)
-  assert.equal(ui.values('leaf').length, 54)
+  assert.equal(ui.values('leaf').length, 53)
   assert.deepEqual(ui.values('leaf').sort(), Object.keys(SCENE_PACKAGES).sort())
-  for (const key of ['swap', 'reload']) assert.equal(ui.find('leaf', key).findAllByType('switch-stub' as any).length, 0)
+  assert.equal(ui.find('leaf', 'swap').findAllByType('switch-stub' as any).length, 0)
   await ui.search('杂项')
-  assert.deepEqual(ui.values('leaf'), ['clock', 'resonance', 'swap', 'reload'])
+  assert.deepEqual(ui.values('leaf'), ['clock', 'resonance', 'swap'])
   await ui.search('浮鲸传信')
   assert.deepEqual(ui.values('leaf'), ['whale'])
   await ui.search('在多个项目间切换')
   assert.deepEqual(ui.values('leaf'), ['badge', 'workspaceLabel', 'views'])
-  await ui.search('dsh-local-plugin-reload')
-  assert.deepEqual(ui.values('leaf'), ['reload'])
+  await ui.search('dsh-plugin-search')
+  assert.deepEqual(ui.values('leaf'), ['pluginSearch'])
   await ui.search('no such atlas module')
   assert.deepEqual(ui.values('leaf'), [])
   assert.equal(h.writes.length, 0)
@@ -201,7 +201,7 @@ test('layout illustrations belong to Appearance and layout and follow filtered d
 test('feature examples stay in their own rows without duplicating controls or shared sources', async t => {
   const h = host(t), ui = await mount(t)
   const examples = ui.values('atlas-example')
-  assert.deepEqual(examples, ui.values('leaf').filter(key => !['quiet', 'collapsed', 'aggressive', 'panel', 'swap', 'reload'].includes(key)))
+  assert.deepEqual(examples, ui.values('leaf').filter(key => !['quiet', 'collapsed', 'aggressive', 'panel', 'swap'].includes(key)))
   for (const leaf of examples) {
     const image = ui.find('leaf', leaf).findByProps({ 'data-atlas-example': leaf })
     assert.equal(image.type, 'svg')

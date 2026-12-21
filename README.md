@@ -50,8 +50,7 @@ Closing Settings keeps the draft in memory.
 Refreshing the page or disabling this plugin clears the draft and restore record.
 Saved requests and independent plugins remain in place.
 
-Settings covers 54 plugins.
-Request 52 directly and find shortcut swapping and local plugin management under **Miscellaneous**.
+Settings covers 53 plugins. Request 52 directly and find a link to shortcut swapping under **Miscellaneous**.
 You can stage the two default list views, list visibility and counter action on this device.
 Once the wide panel plugin is running and its configuration is writable, you can also choose a layout mode.
 Embedded plugin panels with a separate save notice keep their own changes when you cancel or restore a draft.

@@ -201,8 +201,8 @@ export function Questions({ t, items, draft, preview, change, openBundle, render
     const keys = prefKeys[leaf] ?? []
     const customWide = leaf === 'aggressive' && !!prefs.wideMode && !warning(t, item)
     const otherQuick = leaf === 'quick' && (selectedBy('quick', 'habits') || draft.some(c => c.owner === 'scenario:habits' && c.leaf === 'quick'))
-    if (leaf === 'reload' || leaf === 'swap') return <div key={leaf} className="ap-row ap-link" data-leaf={leaf}>
-      <span>{title}<small>{t(leaf === 'swap' ? 'swapHint' : 'reloadHint')}</small></span>{detail(leaf)}
+    if (leaf === 'swap') return <div key={leaf} className="ap-row ap-link" data-leaf={leaf}>
+      <span>{title}<small>{t('swapHint')}</small></span>{detail(leaf)}
     </div>
     return <div key={leaf} data-leaf={leaf} className="ap-feature">
       {customWide ? <div className="ap-wide">
@@ -270,7 +270,7 @@ export function Questions({ t, items, draft, preview, change, openBundle, render
     const count = leaves.filter(leaf => requestSources.some(owner => selectedBy(leaf, owner))).length
     return <details key={name} className="ap-group ap-item" data-group={name} open={!!query}>
       <summary><span>{t(name)}</span><small className={pending ? 'ap-pending' : ''}>
-        {pending ? t('pending') : count ? t('selectedCount', { count, total: leaves.filter(l => l !== 'reload' && l !== 'swap').length }) : ''}
+        {pending ? t('pending') : count ? t('selectedCount', { count, total: leaves.filter(l => l !== 'swap').length }) : ''}
       </small><IconChevronUpOutlineRegular className="ap-chevron" size={14} /></summary>
       {name === 'layoutGroup' && (visible.includes('aggressive') || visible.includes('collapsed')) &&
         <div className="ap-layout-preview">

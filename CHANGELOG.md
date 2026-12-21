@@ -3,7 +3,8 @@
 ## 0.1.5 — 2026-12-20
 
 - Search ten groups by activity, scenario, localized plugin title or package name.
-  All 54 members have one home. Settings can request 52 and links to management for the other two.
+  All 53 members have one home. Settings can request 52 and links to management for the other one.
+  Local plugin reload is gone. Plugin search lists local bundles and uninstalls disabled ones.
 - Choose a mix of inbox items, workspace labels or file tools.
   Review shared requests before applying.
 - Compare layouts under Appearance and layout.

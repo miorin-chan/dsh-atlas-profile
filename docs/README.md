@@ -12,7 +12,7 @@
   旧聚合包不参与读写。
 - `src/lib/scenes.ts` 与总管理卡约定 `ATLAS_REQUEST_PROTOCOL = 2`。
   每个 `POST` 请求体和每个 `GET`、`POST` 响应体（含错误）都在顶层携带数字 `protocol: 2`。
-  设置页按 `SCENE_PACKAGES` 核对 54 个成员及其完整包名，其中 `swap`、`reload` 只能跳转管理。
+  设置页按 `SCENE_PACKAGES` 核对 53 个成员及其完整包名，其中 `swap` 只能跳转管理。
   协议不符、成员缺失、重复或包名错配时，读取或预览失败，已有安装确认作废。
   应用响应无效时不能据此认定已保存或生成恢复记录，需重新读取实际状态。
 - `src/lib/scenes.ts` 将四个批选场景和完整的来源范围分开。

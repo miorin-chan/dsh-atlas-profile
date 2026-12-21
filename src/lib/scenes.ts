@@ -17,7 +17,7 @@ export const members = { ...SCENES, focus: [...SCENES.focus, 'collapsed'], habit
   'activity', 'jobs', 'quick',
 ] } as const
 export type Source = keyof typeof members
-export type Leaf = typeof members[Source][number] | 'reload' | 'swap'
+export type Leaf = typeof members[Source][number] | 'swap'
 // Bind each scenario member to the same independent package as the manager's catalog.
 export const SCENE_PACKAGES = {
   collapsed: '@miorin/dsh-subtle-sidebar',
@@ -42,7 +42,7 @@ export const SCENE_PACKAGES = {
   acp: '@miorin/dsh-acp-agents', byo: '@miorin/dsh-byo-service-hosts', qwen: '@miorin/dsh-qwen3-asr',
   dictation: '@miorin/dsh-dictation-refine', panel: '@miorin/dsh-plugin-panel-toggle', entry: '@miorin/dsh-plugin-entry',
   tabOrder: '@miorin/dsh-plugin-tab-order', pluginSearch: '@miorin/dsh-plugin-search', audit: '@miorin/dsh-plugin-security-audit',
-  reload: '@miorin/dsh-local-plugin-reload', swap: '@miorin/dsh-sidebar-shortcut-swap',
+  swap: '@miorin/dsh-sidebar-shortcut-swap',
 } satisfies Record<Leaf, string>
 export type Owner = `scenario:${Source}`
 // Topics and individual choices affect the outcome but cannot be edited by a scenario.

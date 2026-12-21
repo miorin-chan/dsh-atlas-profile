@@ -11,7 +11,7 @@ export const directory = {
   voiceGroup: ['qwen', 'dictation'],
   layoutGroup: ['aggressive', 'collapsed', 'brand', 'hideAccount', 'skin', 'swipe', 'clearance'],
   pluginGroup: ['panel', 'entry', 'tabOrder', 'pluginSearch', 'audit'],
-  miscGroup: ['clock', 'resonance', 'swap', 'reload'],
+  miscGroup: ['clock', 'resonance', 'swap'],
 } as const satisfies Record<string, readonly Leaf[]>
 export type Group = keyof typeof directory
 export const groupNames = Object.keys(directory) as Group[]
