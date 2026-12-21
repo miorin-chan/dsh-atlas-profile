@@ -20,7 +20,7 @@
 
 ## Hack：打开「设置」并选中配置页
 
-DSH 0.3.0-rc.4 没有供插件打开指定设置页的公开接口。
+当前 DSH 没有供插件打开指定设置页的公开接口。
 外壳只把 `openSettings(sectionId)` 交给 `settings.notice` 和 `settings.launcher` 的占用方，
 这两个单占用插槽都已由账号插件使用。
 顶替它们会影响账号菜单和通知，因此 [open-settings.ts](../src/client/open-settings.ts) 改为读取外壳登记的状态。
