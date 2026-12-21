@@ -10,7 +10,7 @@ import { MemberSettings, type MemberSettingsRuntime } from './member-settings.js
 import type { ProfileLabelKey, Translate } from './messages.js'
 import { pluginTitles } from './plugin-titles.js'
 import { Preview } from './preview.js'
-import { CompositeSwitch } from './composite-switch.js'
+import { CompositeSummary } from './composite-switch.js'
 
 function sourceTitle(t: Translate, scene: Source, leaf: Leaf) {
   return t(leaf === 'collapsed' ? 'startup' : scene)
@@ -230,16 +230,16 @@ export function Questions({ t, items, draft, preview, change, openBundle, render
     const shared = choices.some(leaf => !enabled.includes(leaf) && active(leaf))
     const description = `${id}-composite-${key}`
     return <details className="ap-composite" key={key} data-composite={key} open={!!query}>
-      <summary><IconChevronUpOutlineRegular className="ap-chevron" size={14} />
+      <CompositeSummary state={state} label={t(key)} describedBy={description} onChange={all => {
+        if (!all && state === 'some') setSaved(old => ({ ...old, [key]: enabled }))
+        change(chooseSet(items, draft, key, all ? choices : []))
+      }}>
+        <IconChevronUpOutlineRegular className="ap-chevron" size={14} />
         <span>{t(key)}<small id={description} className={issue ? 'ap-warning' : undefined}>
           {issue ? t('noticeUnconfirmed') : state === 'some' ? enabled.map(leaf => t(labelKey(leaf))).join(' · ')
             : state === 'all' ? t('allOn') : shared ? t('shared') : t('allOff')}
         </small></span>
-        <CompositeSwitch state={state} label={t(key)} describedBy={description} onChange={all => {
-          if (!all && state === 'some') setSaved(old => ({ ...old, [key]: enabled }))
-          change(chooseSet(items, draft, key, all ? choices : []))
-        }} />
-      </summary>
+      </CompositeSummary>
       {state === 'none' && previous && <Button variant="ghost" size="sm" data-mix={key} onClick={() => change(chooseSet(items, draft, key, previous))}>{t('restoreSelection')}</Button>}
       {choices.map(row)}
       {key === 'inbox' && row('activity')}

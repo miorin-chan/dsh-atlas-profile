@@ -201,14 +201,22 @@ test('only a partially selected composite replaces its native switch, including 
   assert.equal(h.writes.length, 0)
 })
 
-test('a mixed switch follows the clicked half and ignores short drags and their trailing clicks', async t => {
+test('a mixed switch follows the clicked half and suppresses drag clicks even after switching to native', async t => {
   const h = host(t), ui = await mount(t)
   const summary = () => ui.composite('files')
   const mixed = () => summary().findByProps({ role: 'checkbox' }).props
   const checked = () => summary().findByType('switch-stub' as any).props.checked
   const currentTarget = { getBoundingClientRect: () => ({ left: 100, width: 52 }) }
   const click = (clientX: number) => act(async () => mixed().onClick({ currentTarget, clientX, detail: 1, timeStamp: 110 }))
+  const capture = (detail = 1, timeStamp = 110) => {
+    let prevented = false, stopped = false
+    summary().parent!.props.onClickCapture({ detail, timeStamp,
+      preventDefault() { prevented = true }, stopPropagation() { stopped = true } })
+    assert.equal(prevented, stopped)
+    return stopped
+  }
   const drag = (delta: number) => act(async () => {
+    summary().parent!.props.onPointerDownCapture()
     mixed().onPointerDown({ currentTarget, pointerId: 1, clientX: 126, button: 0 })
     mixed().onPointerMove({ pointerId: 1, clientX: 126 + delta })
     mixed().onPointerUp({ pointerId: 1, clientX: 126 + delta, timeStamp: 100 })
@@ -221,13 +229,21 @@ test('a mixed switch follows the clicked half and ignores short drags and their 
   assert.equal(checked(), true)
   await ui.toggle('files:preview', false)
   await drag(-5)
-  await click(121)
+  assert.equal(capture(), true)
   assert.equal(mixed()['aria-checked'], 'mixed')
   await drag(-6)
   assert.equal(checked(), false)
+  assert.equal(capture(0), false, 'keyboard activation is independent of drag clicks')
+  assert.equal(capture(), true, 'a touch click can hit the new native switch')
+  assert.equal(capture(), false, 'only one trailing click is suppressed')
   await ui.toggle('files:preview', true)
   await drag(6)
   assert.equal(checked(), true)
+  summary().parent!.props.onPointerDownCapture()
+  assert.equal(capture(), false, 'a new press must work immediately')
+  await ui.toggle('files:preview', false)
+  await drag(7)
+  assert.equal(capture(1, 401), false, 'a missing click expires')
   assert.equal(h.writes.length, 0)
 })
 

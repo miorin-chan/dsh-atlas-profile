@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from 'react'
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 
 interface Props {
@@ -7,20 +7,36 @@ interface Props {
   onChange: (all: boolean) => void
 }
 
-export function CompositeSwitch({ state, ...props }: Props & { state: 'all' | 'some' | 'none' }) {
+export function CompositeSummary({ state, children, ...props }: Props & {
+  state: 'all' | 'some' | 'none'
+  children: ReactNode
+}) {
+  // Touch can retarget the drag's click to the replacement switch or the summary itself.
+  const suppressClickUntil = useRef(0)
   // Keep focus on this row when the button changes, without taking it from a child toggle.
   const [focused, setFocused] = useState(false)
-  return <span className="ap-composite-switch" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
-    {state === 'some' ? <MixedSwitch {...props} autoFocus={focused} />
-      : <Switch {...props} checked={state === 'all'} autoFocus={focused} />}
-  </span>
+  return <summary onPointerDownCapture={() => { suppressClickUntil.current = 0 }} onClickCapture={event => {
+    if (!event.detail || event.timeStamp >= suppressClickUntil.current) return
+    suppressClickUntil.current = 0
+    event.preventDefault()
+    event.stopPropagation()
+  }}>
+    {children}
+    <span className="ap-composite-switch" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+      {state === 'some' ? <MixedSwitch {...props} autoFocus={focused}
+        onDragEnd={time => { suppressClickUntil.current = time + 300 }} />
+        : <Switch {...props} checked={state === 'all'} autoFocus={focused} />}
+    </span>
+  </summary>
 }
 
 // Atlas Dev's CollectionSwitch gestures, starting at the middle stop. Only checkboxes support mixed.
 const step = 16
-function MixedSwitch({ label, describedBy, onChange, autoFocus }: Props & { autoFocus: boolean }) {
+function MixedSwitch({ label, describedBy, onChange, autoFocus, onDragEnd }: Props & {
+  autoFocus: boolean
+  onDragEnd: (time: number) => void
+}) {
   const start = useRef<{ id: number; x: number; moved: boolean }>(undefined)
-  const suppressClick = useRef(0)
   const [position, setPosition] = useState<number>()
   function reset() {
     start.current = undefined
@@ -31,7 +47,6 @@ function MixedSwitch({ label, describedBy, onChange, autoFocus }: Props & { auto
     style={{ '--ap-pos': position ?? 0.5 } as CSSProperties} data-dragging={position !== undefined || undefined}
     onPointerDown={event => {
       if (event.button !== 0 || start.current) return
-      suppressClick.current = 0
       start.current = { id: event.pointerId, x: event.clientX, moved: false }
       event.currentTarget.setPointerCapture?.(event.pointerId)
     }}
@@ -48,12 +63,11 @@ function MixedSwitch({ label, describedBy, onChange, autoFocus }: Props & { auto
       if (!press || press.id !== event.pointerId) return
       reset()
       if (!press.moved) return
-      suppressClick.current = event.timeStamp + 300
+      onDragEnd(event.timeStamp)
       const delta = event.clientX - press.x
       if (Math.abs(delta) >= 6) onChange(delta > 0)
     }} onPointerCancel={reset} onLostPointerCapture={reset}
     onClick={event => {
-      if (event.detail && event.timeStamp < suppressClick.current) return
       if (!event.detail) return onChange(true)
       const box = event.currentTarget.getBoundingClientRect()
       onChange(event.clientX >= box.left + box.width / 2)
