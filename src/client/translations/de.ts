@@ -4,7 +4,6 @@ export const de: Messages = {
   deviceLoadFailed: 'Plugin-Informationen konnten nicht geladen werden. Versuche es erneut.',
   deviceUnverified: 'Speicherung unbestätigt. Brich den Entwurf ab und prüfe die Einstellung. Gespeicherte Änderungen bleiben erhalten.',
   deviceDefault: 'Standardwert', deviceSaved: 'Auf diesem Gerät gespeichert',
-  deviceHint: 'Die Ansicht wechselt beim Anwenden sofort und gilt beim nächsten Öffnen auf diesem Gerät.',
   deviceIncompatible: 'Das Listen-Plugin ist mit dieser DSH-Version nicht kompatibel. Die Standardansicht wird eventuell nicht übernommen.',
   incompatiblePlugin: 'Nicht kompatibel mit dieser DSH-Version. Diese Einstellung greift eventuell nicht.',
   otherGroup: 'Installierte Einstellungen',

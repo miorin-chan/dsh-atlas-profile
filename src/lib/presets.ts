@@ -89,5 +89,5 @@ export function bundledFallbackItems(owner: string, locale: string): ParsedSetti
   if (!entry) return []
   const description = pickText(entry.description, locale)
   return parseDeclaration(entry.declaration(), owner, locale, { strict: true }).items
-    .map(item => ({ ...item, description: item.description ?? description, group: item.group ?? entry.group }))
+    .map((item, idx) => ({ ...item, description: item.description ?? (idx === 0 ? description : undefined), group: item.group ?? entry.group }))
 }

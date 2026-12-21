@@ -132,14 +132,14 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
       try {
         const parsed = await inv.declaration(owner)
         const resolved: SnapshotItem[] = []
-        for (const item of parsed.items) {
+        for (const [idx, item] of parsed.items.entries()) {
           const okImg = item.image ? await inv.validAsset(owner, item.image) : false
           const imageUrl = okImg && item.image ? `${ASSET_ROUTE}?owner=${encodeURIComponent(owner)}&path=${encodeURIComponent(item.image)}` : undefined
           const { saved, writable } = await inv.readProfilePrefs(item, status)
           const problem = item.control !== 'detail' && (item.scopes.enabled || item.scopes.profile)
             && ['multi-row', 'ambiguous', 'unverified'].includes(status.rowState) ? (status.problem ?? status.rowState) : undefined
           resolved.push({
-            ...item, description: item.description ?? status.metaDescription, group: item.group ?? fallbackGroupOf(owner),
+            ...item, description: item.description ?? (idx === 0 ? status.metaDescription : undefined), group: item.group ?? fallbackGroupOf(owner),
             ...(okImg ? { image: item.image, imageUrl } : { image: undefined }),
             source: 'installed', profileSaved: saved, profileWritable: writable, ...(problem ? { problem } : {}),
           })

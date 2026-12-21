@@ -234,8 +234,7 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
           </div>
         </div>
         {incompatBanner(item.owner)}
-        {pureDev && !universe?.incompatible.has(item.owner) && <small>{item.description ?? t('deviceHint')}</small>}
-        {!pureDev && item.description && <small>{item.description}</small>}
+        {item.description && !(pureDev && universe?.incompatible.has(item.owner)) && <small>{item.description}</small>}
         <div className="ap-row ap-device-status"><p role="status">{statusMsg}</p>{detailBtn(item.owner, item.title, bundle.installed)}</div>
         {itemErr && <p role="alert" className="ap-warning">{t(itemErr === 'unverified' ? 'deviceUnverified' : 'deviceStale')}</p>}
       </div>

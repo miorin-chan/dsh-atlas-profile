@@ -1,6 +1,5 @@
 export const zh = {
   deviceDefault: '沿用默认值', deviceSaved: '本机已保存',
-  deviceHint: '应用后，本页会立即切换视图。下次在这台设备上打开时也会使用该视图。',
   deviceIncompatible: '会话列表视图与当前 DSH 不兼容，默认视图可能无法生效。',
   incompatiblePlugin: '与当前 DSH 不兼容，此设置可能无法生效。',
   otherGroup: '其他已安装设置',
@@ -214,7 +213,6 @@ export type Translate = (key: ProfileLabelKey, params?: Record<string, string | 
 
 export const en: Messages = {
   deviceDefault: 'Using default', deviceSaved: 'Saved on this device',
-  deviceHint: 'Apply to switch this page now and use this view next time on this device.',
   deviceIncompatible: 'Three sidebar list modes is incompatible with this version of DSH. Your default view may not take effect.',
   incompatiblePlugin: 'Incompatible with this version of DSH. This setting may not take effect.',
   otherGroup: 'Installed settings',

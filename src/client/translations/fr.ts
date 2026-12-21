@@ -4,7 +4,6 @@ export const fr: Messages = {
   deviceLoadFailed: 'Impossible de charger les informations du module. Réessayez.',
   deviceUnverified: 'Enregistrement non confirmé. Annulez le brouillon et vérifiez le réglage. Les modifications enregistrées sont conservées.',
   deviceDefault: 'Valeur par défaut', deviceSaved: 'Enregistré sur cet appareil',
-  deviceHint: 'Appliquez cette vue à la page actuelle et aux prochaines ouvertures sur cet appareil.',
   deviceIncompatible: 'Le module de liste est incompatible avec cette version de DSH. La vue par défaut risque de ne pas s’appliquer.',
   incompatiblePlugin: 'Incompatible avec cette version de DSH. Ce réglage risque de ne pas s’appliquer.',
   otherGroup: 'Réglages installés',
