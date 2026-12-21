@@ -6,15 +6,32 @@
 - [项目约定](../AGENTS.local.md)记录开发、构建与检查规则。
 - [第三方声明](../THIRD-PARTY-NOTICES.md)记录 DSH 设置接口与主题样式来源。
 
-## 独立接入的第一个场景
+## 独立插件的 Host 接入
 
-开发中的 [Host 入口](../src/host/index.ts)提供进程内服务 `atlasRightPanel`，尚未接到设置页。
-`open(locale)` 从 DSH 清单定位已安装的单行插件，[读取器](../src/lib/right-panel.ts)只读包内的 `atlas/settings.json`。
-`select(id)` 替换整份右栏草稿。`apply()` 重新读取后只执行差异，成功清空草稿。若失败，可取回 `draft`，重新打开核对后再选择。
+开发中的 [Host 入口](../src/host/index.ts)提供进程内服务 `atlasSettings`，尚未接到现行设置页。
+`list(locale)` 从 DSH 已安装清单发现包内的 `atlas/settings.json`，无需启用插件。
+[读取器](../src/lib/declaration.ts)只接受与本包同名的 `version: 1` 声明。没有声明的包留在原生插件管理器。
+无效声明、冲突或无法核实的行只保留详情提示。显式声明 `detail` 的插件也只提供原生详情所需的包名与标题。
 
-仅接受 `version: 1` 的 `@miorin/dsh-aggressive-sidebar#wide-layout`。
+```ts
+const view = await atlasSettings.open('@miorin/dsh-session-draft#enabled', 'zh-CN')
+view.select('on')
+await view.apply()
+```
+
+每次 `open` 只编辑一个设置。`select` 替换该项草稿。`apply` 重读声明和原生状态，只执行差异，读回成功后清空草稿。
+若失败，可取回 `draft`，重新打开核对后再选择。普通开关的 `on` 和 `off` 只控制当前单行插件。
+开启时按需选包并开行，关闭时仅停行。`state` 表示 Host 行状态，无法据此判断客户端显示效果或设备偏好。
+
+侧栏待办及浮鲸传信的开启选项引用侧栏中控台。`requires` 给出前置项，`ready` 表示它是否已开启。
+中控台未运行时可关闭成员，尝试开启会保留草稿，需先单独开启中控台。三项待办另有相同的 `group`，浮鲸不计入。
+中控台的 `affected` 列出关停会影响的已知运行项。应用时范围扩大则先重新核对。这里尚未提供组合批量写入。
+
+### 独立接入的第一个场景
+
+`open('@miorin/dsh-aggressive-sidebar#wide-layout', locale)` 使用[右栏布局解析器](../src/lib/right-panel.ts)。
 停用时可读取三项标签。启用后通过 `atlas:@miorin/dsh-aggressive-sidebar#wide-layout` 的 `mode` 读写配置档偏好。
-当目标为原有布局时只停用插件行。写入放大模式后，只有明确保存的值与目标相同才确认成功。
+选择原有布局时只停用插件行。写入放大模式后，只有明确保存的值与目标相同才确认成功。
 这一过程不调用管理卡或读取浏览器设置表单。
 
 ## 实现概览

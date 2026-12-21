@@ -1,7 +1,8 @@
 import { createRequire } from 'node:module'
 import type { Context } from '@deepseek-ai/cordis'
-import type { ChangeResult, PluginEntryId } from '@deepseek-ai/dsh-plugin-manager'
-import { owner, readLayout, setting, type Layout, type Mode } from '../lib/right-panel.js'
+import type { BundleInfo, ChangeResult, PluginEntryId, PluginInfo } from '@deepseek-ai/dsh-plugin-manager'
+import { parseSimple, readDeclaration, surface, text } from '../lib/declaration.js'
+import { owner as sidebar, parseLayout, setting, type Layout, type Mode } from '../lib/right-panel.js'
 
 export const name = '@miorin/dsh-atlas-profile'
 export const inject = ['pluginManager', 'profileContext']
@@ -35,83 +36,147 @@ function applied(change: ChangeResult) {
   if (change.application !== 'applied') throw Error(`Native switch: ${change.application}`)
 }
 
-function matches(target: Layout, row: Row, saved?: Saved) {
+type Item = ReturnType<typeof parseSimple | typeof parseLayout>
+type Target = Layout | Extract<Item, { control: 'switch' }>['options'][number]
+
+function matches(target: Target, row: Row, saved?: Saved) {
   if (!target.enabled) return row.state !== 'active'
-  return row.state === 'active' && saved?.state === 'explicit' && saved.value === target.mode
+  return row.state === 'active' && (!('mode' in target) || (saved?.state === 'explicit' && saved.value === target.mode))
 }
 
 export function apply(ctx: Context): void {
-  ctx.provide('atlasRightPanel', rightPanel(ctx, () => {
+  ctx.provide('atlasSettings', atlasSettings(ctx, owner => {
     const { installAnchor, dir } = ctx.get('profileContext')!
     const { resolveBundleDir } = createRequire(installAnchor)('@deepseek-ai/dsh-app-boot')
     return resolveBundleDir('atlas', owner, installAnchor, dir)
   }))
 }
 
-export function rightPanel(ctx: Context, root: () => string) {
+function nativeRow(owner: string, bundles: BundleInfo[], plugins: PluginInfo[]): { row: Row, rowId: string } {
+  const candidates = bundles.filter(b => b.name === owner && b.installed)
+  const [bundle] = candidates
+  if (candidates.length !== 1 || bundle.error || bundle.rows.length !== 1 || bundle.overrides.length
+    || bundle.rows[0].moduleName !== owner) throw Error('Expected one installed single-row bundle')
+  const { entryId, rowId } = bundle.rows[0]
+  if (bundles.some(b => b !== bundle && b.enabled && (b.overrides.includes(rowId)
+    || b.rows.some(r => r.rowId === rowId || r.moduleName === owner)))) throw Error('Ambiguous plugin row')
+  const rows = plugins.filter(p => p.moduleName === owner || p.patchId === rowId)
+  if (!bundle.enabled && !rows.length) return { row: { state: 'unselected' }, rowId }
+  const [current] = rows
+  if (!bundle.enabled || rows.length !== 1 || current.moduleName !== owner || current.entryId !== entryId
+    || current.patchId !== rowId) throw Error('Missing or ambiguous plugin row')
+  if (current.enabled ? current.fiberPhase !== 'active' : current.fiberPhase !== null) {
+    throw Error(`Unverified plugin state: ${current.fiberPhase}`)
+  }
+  return { row: { state: current.enabled ? 'active' : 'disabled', entry: current.entryId }, rowId }
+}
+
+export function atlasSettings(ctx: Context, root: (owner: string) => string) {
   const pm = ctx.pluginManager
   const current = () => preference(ctx.get(`atlas:${setting}`))
   let active = true
   ctx.effect(() => () => { active = false })
 
   function live(binding?: Preference) {
-    if (!active || (binding && current() !== binding)) throw Error('Layout binding changed; read again')
+    if (!active || (binding && current() !== binding)) throw Error('Setting binding changed; read again')
   }
 
-  async function inventory(): Promise<Row> {
-    const bundles = await pm.listBundles()
-    const matches = bundles.filter(b => b.name === owner && b.installed)
-    const [bundle] = matches
-    if (matches.length !== 1 || bundle.error || bundle.rows.length !== 1 || bundle.overrides.length
-      || bundle.rows[0].moduleName !== owner) throw Error('Expected one installed single-row sidebar')
-    const { entryId, rowId } = bundle.rows[0]
-    if (bundles.some(b => b !== bundle && b.enabled && b.rows.some(r => r.rowId === rowId || r.moduleName === owner))) {
-      throw Error('Ambiguous sidebar row')
-    }
-    if (!bundle.enabled) return { state: 'unselected' }
-    const rows = (await pm.listPlugins()).filter(p => p.moduleName === owner)
-    const [row] = rows
-    if (rows.length !== 1 || row.entryId !== entryId || row.patchId !== rowId) throw Error('Missing or ambiguous sidebar row')
-    if (row.enabled !== (row.fiberPhase === 'active')) throw Error(`Unverified sidebar state: ${row.fiberPhase}`)
-    return { state: row.enabled ? 'active' : 'disabled', entry: row.entryId }
-  }
-
-  async function snapshot(locale: string, withMode = true) {
+  async function inventory(locale: string) {
     live()
-    const row = await inventory()
-    const layout = await readLayout(root(), locale)
-    const running = withMode && row.state === 'active'
+    const bundles = await pm.listBundles()
+    const plugins = await pm.listPlugins()
+    const installed = bundles.filter(b => b.installed && b.name !== name)
+    async function read(owner: string) {
+      if (!installed.some(b => b.name === owner)) throw Error('Unknown installed bundle')
+      const raw = await readDeclaration(root(owner))
+      const item = owner === sidebar ? parseLayout(raw, locale) : parseSimple(raw, owner, locale)
+      return { owner, item, ...nativeRow(owner, bundles, plugins) }
+    }
+    return { installed, read }
+  }
+
+  async function list(locale = 'en') {
+    const { installed, read } = await inventory(locale)
+    const results = await Promise.all(installed.map(async ({ name: owner, meta }) => {
+      try {
+        const { item, row } = await read(owner)
+        const base = { owner, id: item.id, title: item.title, state: row.state, control: item.control }
+        return item.control === 'switch' ? { ...base, group: item.group, requires: item.requires } : base
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return
+        const label = meta?.title ?? owner
+        const title = typeof label === 'string' ? label : text(label, locale)
+        return { owner, control: 'detail' as const, title, problem: 'unavailable' as const }
+      }
+    }))
+    live()
+    return results.filter(result => result !== undefined)
+  }
+
+  async function snapshot(id: string, locale: string, withMode = true) {
+    const { read, installed } = await inventory(locale)
+    const { owner, row, rowId, item } = await read(id.split('#')[0])
+    if (item.id !== id || item.control === 'detail') throw Error('Unknown or read-only setting')
+    const requires = item.control === 'switch' ? item.requires : undefined
+    let ready = !requires
+    if (requires) {
+      try {
+        const hub = await read(requires.split('#')[0])
+        ready = hub.item.id === requires && hub.item.control === 'switch' && hub.row.state === 'active'
+      } catch { /* A missing dependency cannot prevent turning the collector off. */ }
+    }
+    const affected: string[] = []
+    if (id === surface && row.state === 'active') {
+      for (const bundle of installed.filter(b => b.enabled && b.name !== owner)) {
+        try {
+          const peer = await read(bundle.name)
+          if (peer.item.control === 'switch' && peer.item.requires === id && peer.row.state === 'active') affected.push(peer.item.id)
+        } catch { /* Only report verified consumers. */ }
+      }
+    }
+    const running = item.control === 'choice' && withMode && row.state === 'active'
     const binding = running ? current() : undefined
     const saved = running ? await readMode(binding) : undefined
     live(binding)
-    return { row, layout, binding, saved }
+    return { owner, row, rowId, item, binding, saved, requires, ready, affected }
   }
 
-  async function open(locale = 'en') {
-    const before = await snapshot(locale)
-    const { title, options } = before.layout
-    const selected = options.find(o => matches(o, before.row, before.saved))?.id
+  async function open(id: string, locale = 'en') {
+    const before = await snapshot(id, locale)
+    const { owner, item, requires } = before
+    const { title, options } = item
+    const selected = options.find(o => (!o.enabled || before.ready) && matches(o, before.row, before.saved))?.id
 
-    async function execute(target: Layout) {
-      let now = await snapshot(locale, target.enabled)
+    async function execute(target: Target) {
+      async function refresh() {
+        const next = await snapshot(id, locale, target.enabled)
+        if (next.rowId !== before.rowId || next.requires !== requires || next.item.control !== item.control
+          || (!target.enabled && next.affected.some(key => !before.affected.includes(key)))) throw Error('Setting changed; read again')
+        if (target.enabled && !next.ready) throw Error(`Requires ${requires}`)
+        live(next.binding)
+        return next
+      }
+      let now = await refresh()
       if (matches(target, now.row, now.saved)) return now
-      if (now.row.state !== before.row.state || now.row.entry !== before.row.entry) throw Error('Sidebar changed; read again')
+      if (now.row.state !== before.row.state || now.row.entry !== before.row.entry) throw Error('Plugin changed; read again')
       if (!target.enabled) {
         if (now.row.state !== 'active') return now
         applied(await pm.setPluginEnabled(now.row.entry, false))
-        now = await snapshot(locale, false)
+        now = await refresh()
         if (now.row.state !== 'disabled') throw Error('Stop unverified')
         return now
       }
       if (now.row.state === 'unselected') {
         applied(await pm.setBundleEnabled(owner, true))
-        now = await snapshot(locale)
+        now = await refresh()
         if (now.row.state === 'unselected') throw Error('Bundle selection unverified')
       }
       if (now.row.state === 'disabled') {
         applied(await pm.setPluginEnabled(now.row.entry, true))
-        now = await snapshot(locale)
+        now = await refresh()
       }
+      if (now.row.state !== 'active') throw Error('Start unverified')
+      if (!('mode' in target)) return now
       const { binding, saved } = now
       if (!binding || !saved || saved.state === 'unavailable') throw Error('Mode unavailable')
       if (matches(target, now.row, saved)) return now
@@ -123,24 +188,25 @@ export function rightPanel(ctx: Context, root: () => string) {
       try { await binding.write(target.mode) }
       catch (cause) { throw Error('Mode write unverified; read again', { cause }) }
       live(binding)
-      const after = await snapshot(locale)
+      const after = await refresh()
       if (after.binding !== binding || !matches(target, after.row, after.saved)) throw Error('Mode write unverified')
       return after
     }
 
-    let choice: Layout | undefined
+    let choice: Target | undefined
     let consumed = false
     return {
-      title, selected, options: options.map(({ id, label }) => ({ id, label })),
+      id, title, selected, options: options.map(({ id, label }) => ({ id, label })),
+      requires, ready: before.ready, affected: [...before.affected],
       state: before.row.state, saved: before.saved && { ...before.saved },
       get draft() { return choice?.id },
       select(id: string) {
-        if (consumed) throw Error('Read and select a layout first')
+        if (consumed) throw Error('Read and select an option first')
         choice = options.find(o => o.id === id)
-        if (!choice) throw Error('Unknown layout')
+        if (!choice) throw Error('Unknown option')
       },
       async apply() {
-        if (consumed || !choice) throw Error('Read and select a layout first')
+        if (consumed || !choice) throw Error('Read and select an option first')
         consumed = true
         const { row, saved, binding } = await execute(choice)
         live(binding)
@@ -149,5 +215,5 @@ export function rightPanel(ctx: Context, root: () => string) {
       },
     }
   }
-  return { open }
+  return { list, open }
 }

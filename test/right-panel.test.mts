@@ -3,8 +3,9 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test, { type TestContext } from 'node:test'
-import { rightPanel } from '../index.js'
-import { owner, parseLayout, readLayout } from '../lib/right-panel.js'
+import { atlasSettings } from '../index.js'
+import { readDeclaration } from '../lib/declaration.js'
+import { owner, parseLayout, setting } from '../lib/right-panel.js'
 
 function settings() {
   return { version: 1, owner, preferences: [{ id: 'mode', scope: 'profile', values: ['fullscreen', 'left-sidebar'] }],
@@ -53,12 +54,12 @@ function directory(t: TestContext) {
 test('bound the installed file and never follow links outside the bundle', async t => {
   const root = directory(t), file = join(root, 'atlas/settings.json')
   mkdirSync(join(root, 'atlas'))
-  await assert.rejects(readLayout(root, 'en'), { code: 'ENOENT' })
+  await assert.rejects(readDeclaration(root), { code: 'ENOENT' })
   writeFileSync(file, Buffer.alloc(256 * 1024 + 1))
-  await assert.rejects(readLayout(root, 'en'), /Oversized/)
+  await assert.rejects(readDeclaration(root), /Oversized/)
   const linked = directory(t)
   symlinkSync(join(root, 'atlas'), join(linked, 'atlas'))
-  await assert.rejects(readLayout(linked, 'en'), /Linked/)
+  await assert.rejects(readDeclaration(linked), /Linked/)
 })
 
 const left = { state: 'explicit', value: 'left-sidebar' }
@@ -71,7 +72,7 @@ function fixture(t: TestContext) {
   const writes: string[] = []
   const api = { version: 1, mode: { read: () => left, write: (mode: string) => { writes.push(mode) } } }
   let dispose
-  const panel = rightPanel({
+  const catalog = atlasSettings({
     get: () => api, effect: start => { dispose = start() },
     pluginManager: {
       listBundles: async () => [bundle],
@@ -79,18 +80,19 @@ function fixture(t: TestContext) {
       setPluginEnabled: async () => { writes.push('toggle'); return { application: 'overridden' } },
     },
   }, () => root)
-  return { panel, api, file, bundle, writes, dispose }
+  return { panel: { open: () => catalog.open(setting) }, api, file, bundle, writes, dispose }
 }
 
 test('a missing declaration at apply, a multi-row bundle or an invalid selection cannot mutate state', async t => {
   const { panel, file, bundle, writes } = fixture(t)
   const view = await panel.open()
   view.select('full')
-  assert.throws(() => view.select('bad'), /Unknown layout/)
+  assert.throws(() => view.select('bad'), /Unknown option/)
   await assert.rejects(view.apply(), /select/)
   view.select('native')
   writeFileSync(file, '{}')
   await assert.rejects(view.apply(), /settings fields/)
+  writeFileSync(file, JSON.stringify(settings()))
   bundle.rows.push(bundle.rows[0])
   await assert.rejects(panel.open(), /single-row/)
   assert.deepEqual(writes, [])
