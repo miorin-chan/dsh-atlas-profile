@@ -81,7 +81,7 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
   const blockedReason = error === 'unverified' ? t('deviceUnverified') : error === 'stale' ? t('deviceStale')
     : (plan.hasHostChanges && !canToggle) || (plan.installs.length > 0 && !canInstall) ? t('noticeReadOnly')
       : plan.conflicts.length ? t('conflict') : undefined
-  const canApply = !busy && !blockedReason && plan.canApply
+  const canApply = !busy && !state.refreshing && !blockedReason && plan.canApply
   const installing = plan.installs.length > 0
   const showFeedback = Boolean(notice && !dismissedNotice)
   const isErr = Boolean(notice && notice.status !== 'applied')

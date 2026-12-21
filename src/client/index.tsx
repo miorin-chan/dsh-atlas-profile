@@ -235,7 +235,7 @@ export function apply(ctx: ClientContext): void {
       </Button>}
     </div>
     if (canRead && standaloneState.mode !== 'managed') {
-      return <section data-atlas-profile="" data-standalone="" aria-labelledby={headingId} aria-busy={Boolean(standaloneState.busy)}>
+      return <section data-atlas-profile="" data-standalone="" aria-labelledby={headingId} aria-busy={Boolean(standaloneState.busy || standaloneState.refreshing)}>
         {heading}
         <StandaloneProfile store={standalone} state={standaloneState} t={t}
           canToggle={toggle} canInstall={install} open={open} close={close} universe={tools} />

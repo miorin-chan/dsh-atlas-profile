@@ -1462,7 +1462,8 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
   assert.equal(layoutGroup().props.open, true)
   await ui.click('cancel')
 
-  // 3. Install modal shows honest expected source without strict-registry checkbox; cancelling preserves draft across reopening.
+  // 3. Install modal shows honest expected source without strict-registry checkbox; cancelling preserves draft across reopening,
+  // and reopening locks Apply while the fresh snapshot is still in flight.
   await act(async () => ui.find('preset', 'focus').findByType('checkbox-stub' as any).props.onChange())
   await ui.click('apply')
   assert.match(ui.text(), /预计来源：https:\/\/registry\.npmjs\.org\//)
@@ -1471,7 +1472,17 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
   await ui.click('cancel-install')
   assert.equal(posts.length, 0)
   await ui.unmount()
+  let releaseRefresh!: () => void
+  const origFetch = globalThis.fetch
+  t.mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
+    if (!init?.method || init.method === 'GET') await new Promise<void>(r => { releaseRefresh = r })
+    return origFetch(url, init)
+  })
   await ui.open()
+  assert.equal(ui.action('apply').props.disabled, true)
+  await act(async () => { releaseRefresh() })
+  assert.equal(ui.action('apply').props.disabled, undefined)
+  t.mock.method(globalThis, 'fetch', origFetch)
   assert.equal(ui.find('preset', 'focus').props['data-state'], 'on')
   await ui.click('apply')
   nextApplyResponse = () => ({

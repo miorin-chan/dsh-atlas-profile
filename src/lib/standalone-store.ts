@@ -93,6 +93,7 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
     locale = nextLocale
     if (disposed || state.busy) return
     const turn = ++sequence
+    if (state.snapshot && !state.refreshing) publish({ ...state, refreshing: true })
     try {
       const reply = await transport.fetchSnapshot(locale)
       if (disposed || turn !== sequence) return
