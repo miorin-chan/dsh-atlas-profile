@@ -145,10 +145,18 @@ async function mount(t: TestContext, denied: string[] = []) {
   }
   let renderer: ReactTestRenderer
   const unmount = async () => act(async () => renderer.unmount())
-  async function open() {
+  async function render() {
+    let copy: ReactTestRenderer
     await act(async () => {
-      renderer = create(slots.get('settings.section').render({ close, useRemoteAccess: (name: string) => !denied.includes(name) }))
+      copy = create(slots.get('settings.section').render({ close, useRemoteAccess: (name: string) => !denied.includes(name) }))
     })
+    return copy!
+  }
+  async function open() { renderer = await render() }
+  // Universe can show the same section while Settings is open. Returns how to close that second copy.
+  async function openCopy() {
+    const copy = await render()
+    return () => act(async () => copy.unmount())
   }
   t.after(async () => {
     await unmount()
@@ -171,7 +179,7 @@ async function mount(t: TestContext, denied: string[] = []) {
   const values = (key: string) => renderer.root.findAll(node => typeof node.type === 'string' && node.props[`data-${key}`] !== undefined)
     .map(node => node.props[`data-${key}`])
   const search = (value: string) => act(async () => find('atlas-search', '').props.onChange({ currentTarget: { value } }))
-  return { open, close, attach, unmount, find, action, click, checkbox, select, text, description, toggle, composite, members, values, search }
+  return { open, openCopy, close, attach, unmount, find, action, click, checkbox, select, text, description, toggle, composite, members, values, search }
 }
 
 function makeStandaloneSnapshot(empty = false): StandaloneSnapshot {
@@ -822,6 +830,34 @@ test('a missing protocol invalidates a pending installation and a wrong package 
   await ui.click('apply')
   await ui.click('confirm')
   assert.equal(h.writes.length, 1)
+})
+
+test('closing one of two open copies keeps the other refreshing at the same pace', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  host(t)
+  const ui = await mount(t)
+  const reads = () => (globalThis.fetch as unknown as ReturnType<typeof t.mock.fn>).mock.calls
+    .filter(call => call.arguments[0] === '/api/dsh-atlas-requests').length
+  const tick = (ms: number) => act(async () => t.mock.timers.tick(ms))
+  // The remaining copy can read before or after the one that closes.
+  for (const elapsed of [0, 500, 1500, 1700, 2300]) {
+    await tick(700)
+    const closeCopy = await ui.openCopy()
+    await tick(elapsed)
+    await closeCopy()
+    for (let round = 0; round < 3; round++) {
+      const before = reads()
+      await tick(1600)
+      assert.equal(reads(), before + 1, `read ${round + 1} after closing a copy opened for ${elapsed} ms`)
+    }
+  }
+  await ui.unmount()
+  const closed = reads()
+  await tick(5000)
+  assert.equal(reads(), closed, 'nothing reads once every copy is closed')
+  await ui.open()
+  await tick(1600)
+  assert.equal(reads(), closed + 2, 'reopening starts one loop again')
 })
 
 test('draft, individual reset, install cancellation, reopen and discard never apply requests', async t => {

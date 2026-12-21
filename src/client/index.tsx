@@ -84,7 +84,8 @@ export function apply(ctx: ClientContext): void {
   let state: State = { draft: [], prefs: {}, prefDraft: [] }
   let generation = 0
   let disposed = false
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let copies = 0
+  let stopPolling: (() => void) | undefined
   const subscribe = (listener: () => void) => {
     listeners.add(listener)
     return () => { listeners.delete(listener) }
@@ -129,6 +130,23 @@ export function apply(ctx: ClientContext): void {
     } catch {
       if (seq === generation) update({ plan: undefined, issue: 'failed' })
     }
+  }
+
+  function poll() {
+    let live = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    async function observe() {
+      await refresh()
+      if (live && !disposed) timer = setTimeout(observe, 1600)
+    }
+    void observe()
+    return () => { live = false; ++generation; clearTimeout(timer) }
+  }
+
+  // Settings and Universe can show this section at the same time. One loop serves every open copy.
+  function watch() {
+    if (!copies++) stopPolling = poll()
+    return () => { if (!--copies) stopPolling?.() }
   }
 
   function change(draft: Change[], prefDraft = state.prefDraft, restoring = false) {
@@ -201,14 +219,7 @@ export function apply(ctx: ClientContext): void {
       if (canRead) void standalone.refresh(ctx.locale.getSnapshot().active)
     }, [canRead, language])
     useEffect(() => {
-      if (!canRead || standaloneState.mode !== 'managed') return
-      let mounted = true
-      async function observe() {
-        await refresh()
-        if (mounted && !disposed) timer = setTimeout(observe, 1600)
-      }
-      void observe()
-      return () => { mounted = false; ++generation; clearTimeout(timer) }
+      if (canRead && standaloneState.mode === 'managed') return watch()
     }, [canRead, standaloneState.mode])
     const nav = ctx.get?.('pluginNavigation')
     const open = nav?.openBundle && nav.openList ? (name?: string) => {
@@ -296,8 +307,7 @@ export function apply(ctx: ClientContext): void {
     return () => {
       disposed = true
       standalone.dispose()
-      ++generation
-      clearTimeout(timer)
+      stopPolling?.()
       disposeIcon()
       disposeSection()
       disposeLocale()
