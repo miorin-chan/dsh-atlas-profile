@@ -1398,7 +1398,7 @@ test('standalone layout preview reflects inherited defaults, cross-plugin drafts
   assert.equal(posts.length, 0)
 })
 
-test('standalone UI renders per-item outcomes, intercepts Escape in search, preserves details toggles, disables collection switches when read-only, and handles strict registry', async t => {
+test('standalone UI renders per-item outcomes, intercepts Escape in search, preserves details toggles, disables collection switches when read-only, and shows honest install source', async t => {
   const posts: Array<Record<string, unknown>> = []
   const extraGroup = (id: string, owner: string, title: string) => ({
     bundle: { owner, installed: true, enabled: false, rowState: 'disabled' as const, rowId: `row-${owner}`, entryId: `entry-${owner}`, metaTitle: title },
@@ -1410,21 +1410,19 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
   })
   const inputItem = extraGroup('input', '@miorin/dsh-quick-phrases', '常用附言')
   const readItem = extraGroup('read', '@miorin/dsh-preview-file-navigation', '工作区文件')
-  let strictUnavailable = true
   let nextApplyResponse: (() => unknown) | undefined
   let currentSnap: StandaloneSnapshot = {
     ...buildBundledSnap(['@miorin/dsh-approval-inbox', '@miorin/dsh-activity-hub'], {
       extraBundles: { [inputItem.bundle.owner]: inputItem.bundle, [readItem.bundle.owner]: readItem.bundle },
       extraItems: [inputItem.item, readItem.item],
     }),
-    registries: { expected: 'https://registry.npmjs.org/', strictUnavailable: true },
+    registries: { expected: 'https://registry.npmjs.org/' },
   }
-  const makeSnap = () => ({ ...currentSnap, registries: { expected: 'https://registry.npmjs.org/', ...(strictUnavailable ? { strictUnavailable: true } : {}) } })
   t.mock.method(globalThis, 'fetch', async (_url: string, init?: RequestInit) => {
-    if (!init?.method || init.method === 'GET') return Response.json(makeSnap())
+    if (!init?.method || init.method === 'GET') return Response.json(currentSnap)
     const cmd = JSON.parse(String(init.body))
     posts.push(cmd)
-    return Response.json(nextApplyResponse ? nextApplyResponse() : { version: 1, status: 'applied', outcomes: [], snapshot: makeSnap() })
+    return Response.json(nextApplyResponse ? nextApplyResponse() : { version: 1, status: 'applied', outcomes: [], snapshot: currentSnap })
   })
 
   // 1. Search matches 布局示意 and Escape clears non-empty search without bubbling, while empty Escape bubbles normally.
@@ -1464,27 +1462,18 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
   assert.equal(layoutGroup().props.open, true)
   await ui.click('cancel')
 
-  // 3. Strict registry (P7): strictUnavailable pauses installs with warning, disables confirm, opens Plugins cleanly, zero POSTs.
+  // 3. Install modal shows honest expected source without strict-registry checkbox; cancelling preserves draft across reopening.
   await act(async () => ui.find('preset', 'focus').findByType('checkbox-stub' as any).props.onChange())
   await ui.click('apply')
-  assert.equal(ui.action('confirm').props.disabled, false)
-  const strictBox = () => ui.find('atlas-strict-option', '').findByType('checkbox-stub' as any)
-  await act(async () => strictBox().props.onChange(true))
-  assert.equal(ui.action('confirm').props.disabled, true)
-  assert.ok(ui.find('atlas-strict-blocked', ''))
+  assert.match(ui.text(), /预计来源：https:\/\/registry\.npmjs\.org\//)
+  assert.equal(ui.action('confirm').props.disabled, undefined)
   assert.equal(posts.length, 0)
-  await ui.click('open-plugins')
-  assert.deepEqual(ui.opened, [undefined])
-  assert.equal(ui.close.mock.callCount(), 1)
+  await ui.click('cancel-install')
   assert.equal(posts.length, 0)
-  // Draft is still preserved after returning from Plugins (P8); when strictUnavailable is false, confirming sends strictRegistry: true.
-  strictUnavailable = false
   await ui.unmount()
   await ui.open()
   assert.equal(ui.find('preset', 'focus').props['data-state'], 'on')
   await ui.click('apply')
-  await act(async () => strictBox().props.onChange(true))
-  assert.equal(ui.action('confirm').props.disabled, false)
   nextApplyResponse = () => ({
     version: 1, status: 'partial',
     outcomes: [
@@ -1494,11 +1483,10 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
       { itemId: inputItem.item.id, owner: inputItem.bundle.owner, status: 'restart-required' },
       { itemId: readItem.item.id, owner: readItem.bundle.owner, status: 'unverified' },
     ],
-    snapshot: makeSnap(),
+    snapshot: currentSnap,
   })
   await ui.click('confirm')
   assert.equal(posts.length, 1)
-  assert.equal(posts[0].strictRegistry, true)
 
   // 4. Per-item outcomes render every item status and installed-only explanation; dismissing hides outcomes while keeping remaining draft & unverified lock.
   assert.deepEqual(ui.values('atlas-outcome'), [

@@ -17,8 +17,6 @@ export const ru: Messages = {
   preferenceUnavailable: 'Сейчас нельзя прочитать или сохранить эту настройку',
   detailOnly: 'Открыть сведения',
   installedOnly: 'Установлено. Проверьте обновлённую декларацию перед включением.',
-  strictRegistryOption: 'Разрешить загрузку только из ожидаемого источника',
-  strictRegistryBlocked: 'Невозможно гарантировать ограниченный источник. Автоустановка приостановлена.',
   outcomes: 'Результаты ({count})',
   outcomeApplied: 'Применено',
   outcomeSkipped: 'Уже применено',

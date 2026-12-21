@@ -17,8 +17,6 @@ export const ja: Messages = {
   preferenceUnavailable: '現在この設定を読み書きできません',
   detailOnly: '詳細を開く',
   installedOnly: 'インストール済みです。更新された宣言を確認してから有効化してください。',
-  strictRegistryOption: '想定ソースからのダウンロードのみ許可',
-  strictRegistryBlocked: '指定ソースのみへの制限を保証できないため、自動インストールを一時停止しました。',
   outcomes: '適用結果（{count}）',
   outcomeApplied: '適用済み',
   outcomeSkipped: '適用済み（変更なし）',

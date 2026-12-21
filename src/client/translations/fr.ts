@@ -17,8 +17,6 @@ export const fr: Messages = {
   preferenceUnavailable: 'Impossible de lire ou modifier cette préférence pour le moment',
   detailOnly: 'Ouvrir les détails',
   installedOnly: 'Installé. Vérifiez la déclaration mise à jour avant d’activer.',
-  strictRegistryOption: 'Autoriser uniquement les téléchargements depuis la source prévue',
-  strictRegistryBlocked: 'Impossible de garantir la source restreinte. L’installation automatique est en pause.',
   outcomes: 'Résultats ({count})',
   outcomeApplied: 'Appliqué',
   outcomeSkipped: 'Déjà en place',

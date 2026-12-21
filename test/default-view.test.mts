@@ -115,7 +115,6 @@ test('standalone GET publishes localized items, device choices, bundled fallback
   const snap = await res.json()
   assert.equal(snap.version, 1)
   assert.equal(snap.registries.expected, 'https://registry.npmjs.org/')
-  assert.equal(snap.registries.strictUnavailable, true)
   assert.equal((await f.getProfile('zh-CN')).status, 200)
   assert.equal(f.registryReads(), 1)
   const view = snap.items.find((i: any) => i.id === viewSetting)
@@ -153,7 +152,7 @@ test('standalone GET publishes localized items, device choices, bundled fallback
   assert.equal(f.routes.size, 0)
 })
 
-test('standalone POST apply validates baselines, respects strictRegistry, installs missing bundles and checks post-install declarations', async t => {
+test('standalone POST apply validates baselines, installs missing bundles and checks post-install declarations', async t => {
   const f = fixture(t)
   const snap = await (await f.getProfile('zh-CN')).json()
 
@@ -161,13 +160,6 @@ test('standalone POST apply validates baselines, respects strictRegistry, instal
   const draft = togglePresetDraft(snap, {}, {}, 'focus', true)
   const plan = evaluatePlan(snap, {}, draft)
   const cmd = buildApplyCommand(snap, plan)
-
-  // Strict registry pauses before any installBundle call and re-reads live registry!
-  const beforeStrictReads = f.registryReads()
-  const blocked = await (await f.postProfile({ ...cmd, strictRegistry: true })).json()
-  assert.equal(blocked.status, 'strict-registry-blocked')
-  assert.equal(f.registryReads(), beforeStrictReads + 1)
-  assert.equal(f.installs.length, 0)
 
   // Prepare real declarations that installed bundles will have on disk:
   // workspace-switcher & collapsed-sidebar-status match; session-title-history introduces an unexpected extra dependency!
@@ -185,8 +177,10 @@ test('standalone POST apply validates baselines, respects strictRegistry, instal
   f.writePkg('@miorin/dsh-collapsed-sidebar-status', swDoc('@miorin/dsh-collapsed-sidebar-status'))
   f.writePkg('@miorin/dsh-session-title-history', swDoc('@miorin/dsh-session-title-history', true))
 
+  const beforeApplyReads = f.registryReads()
   const res = await f.postProfile(cmd)
   assert.equal(res.status, 200)
+  assert.equal(f.registryReads(), beforeApplyReads + 1)
   const applied = await res.json()
   assert.equal(applied.status, 'partial')
   assert.equal(f.installs.length, 3)

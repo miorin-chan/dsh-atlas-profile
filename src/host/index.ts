@@ -195,7 +195,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     const expected = await expectedRegistry(freshRegistry)
     live()
     return {
-      version: 1, locale, registries: { ...(expected ? { expected } : {}), strictUnavailable: true }, bundles, installInfo,
+      version: 1, locale, registries: expected ? { expected } : {}, bundles, installInfo,
       groups: standardGroups(locale), collections: [...cols.values()].sort((a, b) => a.id.localeCompare(b.id)),
       presets: bundledPresets(locale), items, problems,
     }
@@ -460,13 +460,6 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     const abort = (status: ApplyResponse['status'], itemId: string, owner: string, reason: string): ApplyResponse => ({
       version: 1, status, outcomes: [{ itemId, owner, status: status === 'conflict' ? 'conflict' : 'stale', reason }], snapshot: before,
     })
-
-    if (cmd.strictRegistry && cmd.expectedInstalls.length > 0) {
-      return {
-        version: 1, status: 'strict-registry-blocked', snapshot: before, error: 'strict-registry',
-        outcomes: cmd.operations.map(o => ({ itemId: o.itemId, owner: o.owner, status: 'not-run', reason: 'strict-registry' })),
-      }
-    }
 
     const neededInstalls = new Set<string>()
     for (const op of cmd.operations) {

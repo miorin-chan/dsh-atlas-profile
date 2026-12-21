@@ -17,8 +17,6 @@ export const de: Messages = {
   preferenceUnavailable: 'Diese Einstellung kann derzeit nicht gelesen oder geändert werden',
   detailOnly: 'Details öffnen',
   installedOnly: 'Installiert. Prüfe die aktualisierte Deklaration vor dem Aktivieren.',
-  strictRegistryOption: 'Downloads nur aus der erwarteten Quelle zulassen',
-  strictRegistryBlocked: 'Die eingeschränkte Quelle kann nicht garantiert werden. Automatische Installation pausiert.',
   outcomes: 'Ergebnisse ({count})',
   outcomeApplied: 'Angewendet',
   outcomeSkipped: 'Bereits erfüllt',

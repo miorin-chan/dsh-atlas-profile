@@ -122,6 +122,55 @@ test('missing preset members show a gap, never full on, and deduplicate shared h
   const offPlan = evaluatePlan(snap, {}, offDraft)
   assert.equal(offPlan.installs.length, 0)
   assert.equal(offPlan.changes.length, 0)
+
+  // Install modal reasons use localized titles rather than raw qualified IDs.
+  const hubInstall = plan.installs.find(i => i.owner === '@miorin/dsh-activity-hub')!
+  assert.deepEqual([...hubInstall.reasons].sort(), ['侧栏待审批', '侧栏待答复', '后台任务侧栏'])
+})
+
+test('manually installing a drafted missing package recalculates cleanly without phantom stale conflicts or reinstalls', () => {
+  const hub = '@miorin/dsh-activity-hub'
+  const approval = '@miorin/dsh-approval-inbox'
+  const question = '@miorin/dsh-question-inbox'
+  const jobs = '@miorin/dsh-background-jobs-sidebar'
+
+  const empty = makeSnapshot()
+  const draft = togglePresetDraft(empty, {}, {}, 'sidebar-inbox', true)
+  assert.equal(evaluatePlan(empty, {}, draft).installs.length, 4)
+
+  // Case 1: user manually installs approval (enabled: false -> unselected) and hub (active).
+  const afterUnselected = makeSnapshot({ [hub]: 'active', [approval]: 'unselected' })
+  const plan1 = evaluatePlan(afterUnselected, {}, draft)
+  assert.equal(plan1.canApply, true)
+  assert.deepEqual(plan1.conflicts, [])
+  assert.deepEqual(plan1.installs.map(i => i.owner).sort(), [jobs, question])
+  const approvalCh = plan1.changes.find(c => c.owner === approval)!
+  assert.equal(approvalCh.enableChange, 'enable')
+  assert.equal(approvalCh.baselineRowState, 'unselected')
+  assert.equal(approvalCh.baselineRowId, `row-${approval}`)
+
+  // Case 2: user manually installs AND enables approval (active) + hub (active) -> approval is satisfied and dropped cleanly.
+  const afterActive = makeSnapshot({ [hub]: 'active', [approval]: 'active' })
+  const plan2 = evaluatePlan(afterActive, {}, draft)
+  assert.equal(plan2.canApply, true)
+  assert.deepEqual(plan2.conflicts, [])
+  assert.deepEqual(plan2.installs.map(i => i.owner).sort(), [jobs, question])
+  assert.deepEqual(plan2.changes.map(c => c.owner).sort(), [jobs, question])
+
+  // Case 3: installed package unexpectedly adds an extra dependency -> must still mark stale and block apply.
+  const withExtraReq: StandaloneSnapshot = {
+    ...afterUnselected,
+    items: afterUnselected.items.map(i => i.owner !== approval ? i : {
+      ...i,
+      options: i.options.map(o => o.id !== 'on' ? o : {
+        ...o,
+        requires: [...o.requires, { item: '@miorin/dsh-collapsed-sidebar-status#enabled', option: 'on' }],
+      }),
+    }),
+  }
+  const plan3 = evaluatePlan(withExtraReq, {}, draft)
+  assert.equal(plan3.canApply, false)
+  assert.ok(plan3.conflicts.some(c => c.kind === 'stale' && c.itemId === `${approval}#inbox` && c.reason === 'requires-changed'))
 })
 
 test('right panel selecting full then native leaves zero writes and detects silent override withdrawal', () => {

@@ -111,7 +111,7 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
     recompute({ draft: fn(state.snapshot, prefs.snapshot(), state.draft), notice: undefined, outcomes: undefined, dismissedNotice: false })
   }
 
-  async function apply(strictRegistry = false): Promise<void> {
+  async function apply(): Promise<void> {
     if (disposed || state.busy || !state.snapshot || !state.plan?.canApply || state.error === 'unverified') return
     const { snapshot, plan } = state, turn = ++sequence
     publish({ ...state, busy: true, applyingPhase: plan.installs.length ? 'installing' : 'applying', notice: undefined, outcomes: undefined, dismissedNotice: false })
@@ -127,7 +127,7 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
     }
     try {
       if (plan.hasHostChanges) {
-        const reply = await transport.applyHost(buildApplyCommand(snapshot, plan, strictRegistry))
+        const reply = await transport.applyHost(buildApplyCommand(snapshot, plan))
         if (disposed || turn !== sequence) return
         if (reply.snapshot) { latest = reply.snapshot; hasFreshSnap = true; syncWatchers(latest) }
         for (const o of reply.outcomes) {
@@ -140,7 +140,7 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
         if (reply.status !== 'applied') { status = reply.status; if (reply.status === 'unverified') lockUnverified = true }
       }
       const devChanges = plan.changes.filter(c => c.devicePrefs.length > 0)
-      if (devChanges.length && !['stale', 'conflict', 'restart-required', 'strict-registry-blocked'].includes(status)) {
+      if (devChanges.length && !['stale', 'conflict', 'restart-required'].includes(status)) {
         const fresh = await transport.fetchSnapshot(locale).catch(() => undefined)
         if (disposed || turn !== sequence) return
         if (fresh && !('managed' in fresh)) { latest = fresh; hasFreshSnap = true; syncWatchers(latest) }

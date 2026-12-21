@@ -25,7 +25,6 @@ function feedbackText(t: Translate, status: ApplyResponse['status'], count: numb
     case 'stale': return t('deviceStale')
     case 'conflict': return t('noticeChanged')
     case 'unverified': return t('deviceUnverified')
-    case 'strict-registry-blocked': return t('strictRegistryBlocked')
     case 'partial': return [count && t('applied', { count }), t('failed')].filter(Boolean).join(' · ')
     default: return t('failed')
   }
@@ -37,22 +36,19 @@ const OUTCOME_KEY: Record<ItemApplyOutcome['status'], ProfileLabelKey> = {
   unverified: 'outcomeUnverified', failed: 'outcomeFailed', 'not-run': 'outcomeNotRun',
 }
 
-function InstallModal({ t, installs, strictUnavailable, openPlugins, onApply }: {
-  t: Translate; installs: readonly PlannedInstall[]; strictUnavailable?: boolean
-  openPlugins?: () => void; onApply: (strictRegistry: boolean) => void
+function InstallModal({ t, installs, onApply }: {
+  t: Translate; installs: readonly PlannedInstall[]; onApply: () => void
 }) {
   const [open, setOpen] = useState(false)
-  const [strict, setStrict] = useState(false)
-  const cancel = () => { setOpen(false); setStrict(false) }
-  const blocked = strict && Boolean(strictUnavailable)
+  const cancel = () => setOpen(false)
   return <>
     <Button variant="primary" data-action="apply" data-atlas-apply="" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t('reviewInstall')}</Button>
     {open && <Modal open onClose={cancel} title={t('installConfirmTitle')} closeLabel={t('cancel')}
       description={t('standaloneInstallDesc')} className="ap-install-dialog" contentClassName="ap-install-content"
       footer={<div className="ap-actions">
         <Button variant="outline" data-action="cancel-install" data-atlas-install-cancel="" data-modal-autofocus="" onClick={cancel}>{t('cancel')}</Button>
-        <Button variant="primary" data-action="confirm" data-atlas-confirm="" disabled={blocked}
-          onClick={() => { cancel(); onApply(strict) }}>{t('installConfirmButton')}</Button>
+        <Button variant="primary" data-action="confirm" data-atlas-confirm=""
+          onClick={() => { cancel(); onApply() }}>{t('installConfirmButton')}</Button>
       </div>}>
       <ul>{installs.map(pkg => <li key={pkg.owner}>
         <strong>{pkg.title}</strong>
@@ -61,22 +57,13 @@ function InstallModal({ t, installs, strictUnavailable, openPlugins, onApply }: 
         {pkg.registry && <span className="ap-install-meta">{t('expectedSource', { source: pkg.registry })}</span>}
         {pkg.reasons.length > 0 && <span className="ap-install-meta">{t('requiredByItems', { names: pkg.reasons.join(' · ') })}</span>}
       </li>)}</ul>
-      <div className="ap-strict-option" data-atlas-strict-option="">
-        <Checkbox label={t('strictRegistryOption')} checked={strict} onChange={setStrict} />
-        {blocked && <div className="ap-row ap-strict-notice" data-atlas-strict-blocked="">
-          <p className="ap-message ap-warning" role="alert"><StateDot state="warning" /><span>{t('strictRegistryBlocked')}</span></p>
-          {openPlugins && <Button variant="outline" size="sm" data-action="open-plugins" onClick={() => { cancel(); openPlugins() }}>
-            {t('pluginList')}<IconRightUpOutlineRegular size={14} />
-          </Button>}
-        </div>}
-      </div>
     </Modal>}
   </>
 }
 
-function StandaloneBar({ store, state, plan, t, canToggle, canInstall, open, titlesById, presetsById }: {
+function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesById, presetsById }: {
   store: Store; state: StandaloneStoreState; plan: EvaluatedPlan; t: Translate
-  canToggle: boolean; canInstall: boolean; open?: (owner?: string) => void
+  canToggle: boolean; canInstall: boolean
   titlesById: ReadonlyMap<string, string>; presetsById: ReadonlyMap<string, string>
 }) {
   const listId = useId(), listRef = useRef<HTMLUListElement>(null), toggleRef = useRef<HTMLButtonElement>(null)
@@ -163,9 +150,7 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, open, tit
           <div className="ap-actions" aria-live="polite">
             <Button variant="outline" data-action="cancel" data-atlas-cancel="" title={t('discard')} onClick={() => void store.cancel()}>{t('cancel')}</Button>
             {count > 0 && (installing && canApply
-              ? <InstallModal key={JSON.stringify(plan.installs)} t={t} installs={plan.installs}
-                strictUnavailable={state.snapshot?.registries.strictUnavailable} openPlugins={open ? () => open() : undefined}
-                onApply={strict => void store.apply(strict)} />
+              ? <InstallModal key={JSON.stringify(plan.installs)} t={t} installs={plan.installs} onApply={() => void store.apply()} />
               : <Button variant="primary" data-action="apply" data-atlas-apply="" title={blockedReason} disabled={!canApply} onClick={() => void store.apply()}>
                 {installing ? t('reviewInstall') : t('applyCount', { count })}
               </Button>)}
@@ -360,6 +345,6 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
       </div>
     </section>}
     <Suggestions tools={universe} t={t} busy={busy} close={close} />
-    <StandaloneBar store={store} state={state} plan={plan} t={t} canToggle={canToggle} canInstall={canInstall} open={open} titlesById={titlesById} presetsById={presetsById} />
+    <StandaloneBar store={store} state={state} plan={plan} t={t} canToggle={canToggle} canInstall={canInstall} titlesById={titlesById} presetsById={presetsById} />
   </>
 }

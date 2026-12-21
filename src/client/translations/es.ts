@@ -17,8 +17,6 @@ export const es: Messages = {
   preferenceUnavailable: 'No se puede leer ni guardar esta preferencia ahora',
   detailOnly: 'Abrir detalles',
   installedOnly: 'Instalado. Revisa la declaración actualizada antes de activar.',
-  strictRegistryOption: 'Permitir descargas solo desde el origen previsto',
-  strictRegistryBlocked: 'No se puede garantizar el registro restringido. La instalación automática está en pausa.',
   outcomes: 'Resultados ({count})',
   outcomeApplied: 'Aplicado',
   outcomeSkipped: 'Ya aplicado',

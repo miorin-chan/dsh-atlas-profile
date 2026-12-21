@@ -28,8 +28,7 @@
   悬空与冲突，`conflicts` 做顺序无关检测；启用时按拓扑序先依赖后消费方，停用时反向执行。
 - **两阶段应用与设备偏好**（[client-preferences.ts](../src/lib/client-preferences.ts) 与
   [standalone-store.ts](../src/lib/standalone-store.ts)）：点击应用时，
-  缺包先弹原生确认框列出用途、包名、版本与预计来源（默认聚焦取消），并提供严格限源勾选项——
-  当宿主无法保证单源隔离时暂停补装、保留草稿并给出前往原生插件管理的入口；
+  缺包先弹原生确认框列出用途、包名、版本与预计来源（默认聚焦取消）；
   确认后 Host 先核对全量基线并执行精确版本安装（安装后立即重读真实 `atlas/settings.json`，
   出现额外依赖或声明变化则停在 `installed-only` 等待复核）、原生启停与 `profile` 偏好写入回读。
   随后客户端动态通过 `ctx.inject(['atlas:<itemId>'])` 驱动任意已发现的 `device` 作用域偏好提供者，
