@@ -5,6 +5,8 @@ export const es: Messages = {
   deviceUnverified: 'Guardado sin confirmar. Cancela el borrador y comprueba el ajuste. Los cambios guardados se conservan.',
   deviceDefault: 'Valor predeterminado', deviceSaved: 'Guardado en este dispositivo',
   deviceHint: 'Al aplicar, la vista cambiará en esta página y se usará al volver a abrirla en este dispositivo.',
+  deviceIncompatible: 'El complemento de lista no es compatible con esta versión de DSH. Es posible que la vista predeterminada no se aplique.',
+  viewUniverse: 'Ver en Universe',
   deviceUnavailable: 'No se puede leer la preferencia. Comprueba el complemento de lista y los permisos de almacenamiento del navegador.',
   deviceStale: 'La preferencia o el complemento ha cambiado. Cancela el borrador y revisa tu selección.',
   current: 'Ahora', pending: 'Pendiente', outdated: 'Se modificó en otra ventana',

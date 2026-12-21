@@ -5,6 +5,8 @@ export const ja: Messages = {
   deviceUnverified: '保存結果を確認できません。下書きを取り消して端末の設定を確認してください。保存済みの変更は残ります。',
   deviceDefault: '既定値を使用中', deviceSaved: 'この端末に保存済み',
   deviceHint: '適用するとこのページの表示がすぐに切り替わり、次回この端末で開くときも同じ表示になります。',
+  deviceIncompatible: '一覧プラグインは現在の DSH と互換性がないため、既定の表示が反映されない場合があります。',
+  viewUniverse: 'Universe で確認',
   deviceUnavailable: '設定を読み取れません。一覧プラグインが有効か、ブラウザーのストレージが許可されているか確認してください。',
   deviceStale: '設定またはプラグインが変更されました。下書きを取り消し、選択し直してください。',
   current: '現在', pending: '適用待ち', outdated: '別の場所で変更済み',

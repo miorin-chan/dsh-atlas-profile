@@ -5,6 +5,8 @@ export const fr: Messages = {
   deviceUnverified: 'Enregistrement non confirmé. Annulez le brouillon et vérifiez le réglage. Les modifications enregistrées sont conservées.',
   deviceDefault: 'Valeur par défaut', deviceSaved: 'Enregistré sur cet appareil',
   deviceHint: 'Appliquez cette vue à la page actuelle et aux prochaines ouvertures sur cet appareil.',
+  deviceIncompatible: 'Le module de liste est incompatible avec cette version de DSH. La vue par défaut risque de ne pas s’appliquer.',
+  viewUniverse: 'Voir dans Universe',
   deviceUnavailable: 'Préférence inaccessible. Vérifiez que le module de liste est activé et que le navigateur autorise le stockage.',
   deviceStale: 'La préférence ou le module a changé. Annulez le brouillon et vérifiez votre choix.',
   current: 'Actuellement', pending: 'En attente', outdated: 'Modifié ailleurs',

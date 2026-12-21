@@ -4,6 +4,7 @@ import * as React from 'react'
 import * as jsx from 'react/jsx-runtime'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { SCENE_PACKAGES, type Command, type Change, type Item } from '../lib/scenes.js'
+import { viewOwner, viewSetting, viewRoute } from '../lib/default-view.js'
 
 const globals = globalThis as Record<string, any>
 globals.IS_REACT_ACT_ENVIRONMENT = true
@@ -88,9 +89,20 @@ function host(t: TestContext) {
 async function mount(t: TestContext, denied: string[] = []) {
   const slots = new Map<string, any>()
   const cleanup: Array<() => void> = []
+  const injections = new Map<string, (scope: { get(name: string): unknown }) => () => void>()
+  const close = t.mock.fn()
+  const attach = (name: string, service: unknown) => {
+    const detach = injections.get(name)!({ get(key) { assert.equal(key, name); return service } })
+    cleanup.push(detach)
+    return detach
+  }
   let labels: Record<string, Record<string, string>> = {}
   plugin.apply({
-    inject(keys: string[]) { assert.deepEqual(keys, ['atlas:@miorin/dsh-session-list-toggle#default-view']) },
+    inject(keys: string[], install: (scope: { get(name: string): unknown }) => () => void) {
+      assert.equal(keys.length, 1)
+      assert.ok([`atlas:${viewSetting}`, 'atlasUniverse'].includes(keys[0]))
+      injections.set(keys[0], install)
+    },
     effect: (mount: () => () => void) => cleanup.push(mount()),
     locale: {
       bind: () => (key: string, args: Record<string, string> = {}) => {
@@ -126,7 +138,7 @@ async function mount(t: TestContext, denied: string[] = []) {
   const unmount = async () => act(async () => renderer.unmount())
   async function open() {
     await act(async () => {
-      renderer = create(slots.get('settings.section').render({ close() {}, useRemoteAccess: (name: string) => !denied.includes(name) }))
+      renderer = create(slots.get('settings.section').render({ close, useRemoteAccess: (name: string) => !denied.includes(name) }))
     })
   }
   t.after(async () => {
@@ -150,8 +162,115 @@ async function mount(t: TestContext, denied: string[] = []) {
   const values = (key: string) => renderer.root.findAll(node => typeof node.type === 'string' && node.props[`data-${key}`] !== undefined)
     .map(node => node.props[`data-${key}`])
   const search = (value: string) => act(async () => find('atlas-search', '').props.onChange({ currentTarget: { value } }))
-  return { open, unmount, find, action, click, checkbox, select, text, description, toggle, composite, members, values, search }
+  return { open, close, attach, unmount, find, action, click, checkbox, select, text, description, toggle, composite, members, values, search }
 }
+
+function deviceHost(t: TestContext) {
+  const requests: string[] = []
+  const item = { id: viewSetting, owner: viewOwner, title: '默认视图', control: 'choice', scope: 'device', state: 'active',
+    options: ['all', 'collapsed', 'attention'].map(id => ({ id, label: id })) }
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    requests.push(url)
+    return Response.json({ version: 1, item })
+  })
+  const write = t.mock.fn()
+  const provider = { version: 1, view: { read: () => ({ state: 'explicit', value: 'all' }), write } }
+  const listeners = new Set<() => void>()
+  const data: { snapshot?: unknown } = {}
+  const service = {
+    refresh: t.mock.fn(async () => {}),
+    getSnapshot: () => data.snapshot,
+    subscribe(notify: () => void) { listeners.add(notify); return () => { listeners.delete(notify) } },
+    open: t.mock.fn(),
+  }
+  const publish = (snapshot: unknown) => act(async () => {
+    data.snapshot = snapshot
+    for (const notify of listeners) notify()
+  })
+  t.after(() => {
+    assert.ok(requests.length > 0)
+    assert.deepEqual([...new Set(requests)], [`${viewRoute}?locale=zh`])
+    assert.equal(write.mock.callCount(), 0)
+  })
+  return { provider, service, data, publish, listeners, requests }
+}
+
+const incompatibleView = { name: viewOwner, compatibility: 'incompatible' }
+
+test('standalone view only warns for its own confirmed incompatibility, navigates and preserves the draft', async t => {
+  const h = deviceHost(t), ui = await mount(t)
+  await act(async () => { ui.attach(`atlas:${viewSetting}`, h.provider) })
+  await act(async () => { ui.find('view-option', 'collapsed').props.onClick() })
+  assert.doesNotMatch(ui.text(), /万物/)
+  await act(async () => { ui.attach('atlasUniverse', h.service) })
+  assert.equal(h.listeners.size, 1)
+  assert.equal(h.service.refresh.mock.callCount(), 1)
+  for (const snapshot of [undefined, {}, { members: [] }, { members: [{ ...incompatibleView, name: '@other/provider' }] },
+    { members: [{ name: viewOwner, compatibility: 'compatible', check: 'change', direction: 'upgrade' }] },
+    { members: [{ name: viewOwner, compatibility: 'unknown', check: 'error' }] },
+    { members: [incompatibleView], error: 'unavailable' }, { members: [incompatibleView, incompatibleView] }]) {
+    await h.publish(snapshot)
+    assert.doesNotMatch(ui.text(), /万物/)
+  }
+  await h.publish({ members: [incompatibleView] })
+  assert.match(ui.text(), /会话列表视图与当前 DSH 不兼容/)
+  assert.equal(ui.find('atlas-device', '').findAllByProps({ 'data-action': 'universe' }).length, 1)
+  await ui.click('universe')
+  assert.deepEqual(h.service.open.mock.calls.map(c => c.arguments), [[viewOwner]])
+  assert.equal(ui.close.mock.callCount(), 1)
+  await ui.unmount()
+  assert.equal(h.listeners.size, 0)
+  await h.publish({ members: [{ name: viewOwner, compatibility: 'compatible' }] })
+  await ui.open()
+  assert.equal(h.listeners.size, 1)
+  assert.equal(h.service.refresh.mock.callCount(), 2)
+  assert.doesNotMatch(ui.text(), /万物/)
+  assert.equal(ui.find('atlas-device', '').props['data-draft'], 'collapsed')
+  await h.publish({ members: [incompatibleView] })
+  const reads = h.requests.length
+  await h.publish({ members: [{ name: viewOwner, compatibility: 'compatible' }] })
+  assert.equal(h.requests.length, reads + 1)
+  assert.doesNotMatch(ui.text(), /万物/)
+  assert.equal(ui.find('atlas-device', '').props['data-draft'], 'collapsed')
+})
+
+test('Universe disposal, stale snapshots, refresh failures and reattachment leave no stale warnings or duplicate listeners', async t => {
+  const h = deviceHost(t), ui = await mount(t)
+  h.data.snapshot = { members: [incompatibleView] }
+  const pending = Promise.withResolvers<void>()
+  let detach: () => void
+  await act(async () => { detach = ui.attach('atlasUniverse', { ...h.service, refresh: () => pending.promise }) })
+  assert.doesNotMatch(ui.text(), /万物/)
+  await act(async () => { detach(); pending.resolve() })
+  assert.equal(h.listeners.size, 0)
+  for (const failed of [{}, { ...h.service, refresh: async () => { throw Error('Unavailable') } },
+    { ...h.service, getSnapshot() { throw Error('Unavailable') } }]) {
+    await act(async () => { detach = ui.attach('atlasUniverse', failed) })
+    assert.doesNotMatch(ui.text(), /万物/)
+    await act(async () => { detach() })
+  }
+  for (let i = 0; i < 2; i++) {
+    await act(async () => { detach = ui.attach('atlasUniverse', h.service) })
+    assert.equal(h.listeners.size, 1)
+    const [old] = h.listeners
+    assert.match(ui.text(), /在万物中查看/)
+    await act(async () => { detach() })
+    await act(async () => { old() })
+    assert.equal(h.listeners.size, 0)
+    assert.doesNotMatch(ui.text(), /万物/)
+  }
+})
+
+test('managed settings and denied access never read Universe', async t => {
+  host(t)
+  const managed = await mount(t), denied = await mount(t, ['pluginManager/listBundles'])
+  for (const ui of [managed, denied]) {
+    const refresh = t.mock.fn(async () => {})
+    await act(async () => { ui.attach('atlasUniverse', { refresh, getSnapshot() {}, subscribe() {}, open() {} }) })
+    assert.equal(refresh.mock.callCount(), 0)
+    assert.doesNotMatch(ui.text(), /万物/)
+  }
+})
 
 test('ten groups give every member a single home, with searchable scenarios, plugin names and one link', async t => {
   const h = host(t), ui = await mount(t)

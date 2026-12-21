@@ -40,6 +40,7 @@ type ClientContext = Pick<Context, 'effect' | 'inject'> & Partial<Pick<Context, 
 }
 type SectionProps = PropsRuntime<typeof SECTION_SLOT> & PropsLocale<typeof NS> & MemberSettingsRuntime
 interface State {
+  universe?: unknown
   items?: Items
   draft: Change[]
   prefs: Preferences
@@ -98,6 +99,12 @@ export function apply(ctx: ClientContext): void {
     state = { ...state, ...patch }
     for (const listener of listeners) listener()
   }
+
+  ctx.inject(['atlasUniverse'], scope => {
+    const universe = scope.get('atlasUniverse')
+    update({ universe })
+    return () => { if (state.universe === universe) update({ universe: undefined }) }
+  })
 
   // Re-read committed owners independently of the draft. A preview contains simulated requests.
   async function refresh() {
@@ -179,7 +186,7 @@ export function apply(ctx: ClientContext): void {
     const install = useRemoteAccess('pluginManager/installBundle')
     const canRead = list && plugins
     const headingId = useId()
-    const { items, busy, draft, undo, notice, issue, plan, dismissed, restoring, prefs, prefDraft, prefUndo } = useSyncExternalStore(subscribe, () => state)
+    const { items, busy, draft, undo, notice, issue, plan, dismissed, restoring, prefs, prefDraft, prefUndo, universe } = useSyncExternalStore(subscribe, () => state)
     const pending = draft.length + prefDraft.length > 0
     const language = useSyncExternalStore(subscribeLocale, currentLocale)
     const view = useSyncExternalStore(device.subscribe, device.snapshot)
@@ -211,7 +218,8 @@ export function apply(ctx: ClientContext): void {
     </div>
     if (canRead && view.mode !== 'managed') {
       return <section data-atlas-profile="" aria-labelledby={headingId}>{heading}
-        <DeviceSection editor={device} view={view} t={t} open={open} />
+        <DeviceSection editor={device} view={view} t={t} open={open} close={close}
+          universe={view.mode === 'device' ? universe : undefined} />
       </section>
     }
     if (!canRead || !items) {

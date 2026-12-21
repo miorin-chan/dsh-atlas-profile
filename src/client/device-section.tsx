@@ -1,12 +1,15 @@
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconRightUpOutlineRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { deviceEditor } from '../lib/device-editor.js'
 import type { Translate } from './messages.js'
+import { useViewMaintenance } from './universe.js'
 
 type Editor = ReturnType<typeof deviceEditor>
 
-export function DeviceSection({ editor, view, t, open }: {
+export function DeviceSection({ editor, view, t, open, close, universe }: {
   editor: Editor, view: ReturnType<Editor['snapshot']>, t: Translate, open?: (owner: string) => void,
+  close(): void, universe?: unknown,
 }) {
+  const maintain = useViewMaintenance(universe, editor.refresh)
   if (view.mode === 'loading') return <p role="status">{t('loading')}</p>
   const { item, saved, busy, draft, error, writable } = view
   const label = item?.options.find(option => option.id === saved?.value)?.label
@@ -23,9 +26,13 @@ export function DeviceSection({ editor, view, t, open }: {
           onClick={() => editor.select(option.id)}>{option.label}</button>)}
       </div>}
     </div>
-    <small>{t('deviceHint')}</small>
+    {maintain ? <div className="ap-row">
+      <span className="ap-message" role="status"><StateDot state="warning" />{t('deviceIncompatible')}</span>
+      <Button variant="ghost" size="sm" data-action="universe" disabled={busy}
+        onClick={() => { if (maintain()) close() }}>{t('viewUniverse')}<IconRightUpOutlineRegular size={14} /></Button>
+    </div> : <small>{t('deviceHint')}</small>}
     <div className="ap-row ap-device-status">
-      <p role="status">{!saved ? unavailable : [source, label].filter(Boolean).join(' · ')}
+      <p role="status">{!saved ? !maintain && unavailable : [source, label].filter(Boolean).join(' · ')}
         {view.applied && ` · ${t('applied', { count: 1 })}`}
         {busy && ` · ${t('progressApplying')}`}
       </p>

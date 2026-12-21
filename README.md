@@ -11,6 +11,12 @@ When you see **Using default**, you can select **Needs attention** again to save
 If another window changes the setting, cancel the conflicting draft and review the saved view.
 Canceling keeps any changes already saved.
 
+If Atlas Universe is enabled and reports that the list plugin is incompatible with your DSH version,
+select **View in Universe** beside the default view.
+Reopen Settings in the same client to review your draft.
+Profile only reads local compatibility information.
+It never checks the registry or changes plugin versions for you.
+
 ## Version bundled with the manager
 
 Install and enable `@miorin/dsh-atlas-atlas` 0.2.12 in DeepSeek Harness, then open **Settings → Atlas**.
