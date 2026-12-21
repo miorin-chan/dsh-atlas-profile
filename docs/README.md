@@ -12,12 +12,14 @@
   旧聚合包不参与读写。
 - `src/lib/scenes.ts` 与总管理卡约定 `ATLAS_REQUEST_PROTOCOL = 2`。
   每个 `POST` 请求体和每个 `GET`、`POST` 响应体（含错误）都在顶层携带数字 `protocol: 2`。
-  设置页按 `SCENE_PACKAGES` 核对 53 个成员及其完整包名，其中 `swap` 只能跳转管理。
+  设置页按 `SCENE_PACKAGES` 核对 54 个成员及其完整包名，其中 `swap` 只能跳转管理。
   协议不符、成员缺失、重复或包名错配时，读取或预览失败，已有安装确认作废。
   应用响应无效时不能据此认定已保存或生成恢复记录，需重新读取实际状态。
 - `src/lib/scenes.ts` 将四个批选场景和完整的来源范围分开。
   `scenario:focus` 下的 `collapsed` 只供启动布局单项编辑，保留原始修订号。
   `scenario:habits` 只能逐项编辑。`scenario:background` 新增 `activity`，旧选择保持原样。
+  `qwen`、`dictation`、`glossary` 分别由工作习惯逐项请求，只有 `qwen` 的启动依赖原生语音输入。
+  模型与参考术语的授权保留在口述润色插件内。
   `topic:workspace` 通过工作区切换提供快捷搜索，`topic:visual` 通过低调侧边栏在启动时收起左栏。
   `topic:list` 请求计数或后台任务，`topic:session` 请求旧标题查找。
   主题和用户请求只参与状态与影响展示，场景草稿、提交和反向更改只包含场景来源。

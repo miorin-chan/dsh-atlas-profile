@@ -23,6 +23,11 @@ You can restore your previous selection.
 If a previous task enabled it, you can turn it off here.
 Its source is **Startup layout**.
 
+Under **Voice and proofreading**, choose local transcription, dictation refinement and draft glossary checks separately.
+You can check typed or pasted terms with voice input off.
+Any speech engine works with dictation refinement.
+Choose a model and decide whether to share custom terms in the refinement plugin.
+
 Select a task or adjust its switches individually.
 The checkbox shows a partial selection after a manual edit.
 Each row shows the current state and saved requests separately from your draft.
@@ -50,7 +55,7 @@ Closing Settings keeps the draft in memory.
 Refreshing the page or disabling this plugin clears the draft and restore record.
 Saved requests and independent plugins remain in place.
 
-Settings covers 53 plugins. Request 52 directly and find a link to shortcut swapping under **Miscellaneous**.
+Settings covers 54 plugins. Request 53 directly and find a link to shortcut swapping under **Miscellaneous**.
 You can stage the two default list views, list visibility and counter action on this device.
 Once the wide panel plugin is running and its configuration is writable, you can also choose a layout mode.
 Embedded plugin panels with a separate save notice keep their own changes when you cancel or restore a draft.

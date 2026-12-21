@@ -49,10 +49,11 @@ const prefKeys: Partial<Record<Leaf, PrefKey[]>> = {
   views: ['viewMode', 'hideList'], aggressive: ['wideMode'], watched: ['watchedView'], counts: ['clickCounts'],
 }
 const settings = new Set<Leaf>(['activity', 'unread', 'sounds', 'whale', 'translate', 'modelPresets', 'acp', 'byo',
-  'qwen', 'dictation', 'brand', 'clock', 'hideAccount', 'skin', 'entry', 'tabOrder', 'preview', 'atelier', 'notes', 'iceberg'])
+  'qwen', 'dictation', 'glossary', 'brand', 'clock', 'hideAccount', 'skin', 'entry', 'tabOrder', 'preview', 'atelier', 'notes', 'iceberg'])
 const terms: Partial<Record<Leaf, string>> = {
   activity: '自动展开 无内容时隐藏 默认展开 auto expand hide empty', unread: '已读 停留 滚到底部 mark read',
-  dictation: '原文 听写 术语 纠错 润色 Apple 规则 glossary refine', counts: '计数 分组列表',
+  dictation: '原文 听写 口述整理 润色 Apple refine', glossary: '术语表 词库 词条 校对 拼写 粘贴 glossary proofreading',
+  counts: '计数 分组列表',
   clock: '峰时 谷时 倒计时', swap: '交换 改键 恢复默认', whale: '鲸鱼 动画', resonance: '论文 批注 共读',
   views: '普通列表 常规列表', aggressive: '全屏 保留左栏 右侧栏', modelPresets: '推理等级 滑块 slider',
 }

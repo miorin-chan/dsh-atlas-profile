@@ -68,6 +68,12 @@ function toolArt(leaf: Leaf) {
       <Lines d="M9 12h29M47 12h18M9 20h13M31 20h17" />
       <path d="M79 7q1 10 10 11-9 1-10 11-1-10-10-11 9-1 10-11M90 4l2 4 4 2-4 1-2 4-1-4-4-1 4-2Z" fill={accent} />
       <Lines d="M9 34h47M66 34h23M9 42h33" color={accent} opacity={.95} /></>
+    case 'glossary': return <>
+      <Lines d="M9 11h54M72 11h18M9 23h18M36 23h26M71 23h19M9 40h17" />
+      <path d="M34 28h30" stroke={accent} strokeWidth="2" />
+      <rect x="32" y="32" width="52" height="16" rx="4" fill={accent} opacity=".15" />
+      <Lines d="M39 40h22" color={accent} opacity={1} />
+      <path d="m68 40 3 3 6-7" fill="none" stroke={accent} strokeWidth="2" /></>
     case 'brand': return <><Sidebar />
       <rect x="5" y="4" width="30" height="12" rx="2" fill={accent} opacity=".14" />
       <path d="M7 14l6-6 5 4 5-6 9 8Z" fill={accent} /><circle cx="29" cy="8" r="1.7" fill={accent} /></>

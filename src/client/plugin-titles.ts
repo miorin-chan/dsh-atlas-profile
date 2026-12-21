@@ -54,5 +54,6 @@ export const pluginTitles = {
   clearance: "iOS top clearance iOS 顶部留白 iOSの上部余白 Oberer Abstand unter iOS Margen superior en iOS Marge supérieure sur iOS Margem superior no iOS Верхний отступ в iOS",
   mobileFocus: "Tap to focus 点按输入框再聚焦 タップで入力開始 Zum Schreiben tippen Tocar para escribir Toucher pour écrire Toque para digitar Ввод по касанию",
   qwen: "Voice input (Qwen3-ASR) 语音输入（Qwen3-ASR） 音声入力（Qwen3-ASR） Spracheingabe (Qwen3-ASR) Entrada de voz (Qwen3-ASR) Saisie vocale (Qwen3-ASR) Голосовой ввод (Qwen3-ASR)",
-  dictation: "Dictation refine 口述整理 口述の整理 Diktat-Verfeinerung Refinamiento de dictado Affinage des dictées Refinamento de ditado Улучшение диктовки",
+  dictation: "Dictation refinement 口述润色 口述の推敲 Diktat überarbeiten Revisión del dictado Révision de la dictée Revisão do ditado Правка диктовки",
+  glossary: "Draft glossary 草稿术语校对 下書きの用語チェック Begriffe im Entwurf Glosario de borradores Glossaire du brouillon Glossário de rascunhos Термины в черновике",
 } satisfies Record<Leaf, string>
