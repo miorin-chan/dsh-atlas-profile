@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button, IconChevronUpOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { sceneOf, stale, type Change, type Item, type Items, type Result } from '../lib/scenes.js'
+import { stalePreference, type PrefChange, type Preferences } from '../lib/preferences.js'
 import { rowLabel, sources, warning } from './questions.js'
 import type { Translate } from './messages.js'
 
@@ -8,6 +9,9 @@ interface PendingProps {
   t: Translate
   items: Items
   changed: Change[]
+  prefs: Preferences
+  prefDraft: PrefChange[]
+  onResetPref: (change: PrefChange) => void
   plan?: Result
   review?: boolean
   blockedReason?: string
@@ -17,10 +21,10 @@ interface PendingProps {
   onApply: () => void
 }
 
-function impact(t: Translate, item: Item) {
+function impact(t: Translate, item: Item, owner: Change['owner']) {
   const action = warning(t, item) ?? (item.status === 'install' ? t('install') : item.status === 'start' ? t('enable')
     : item.status === 'stop' ? t('disable') : item.actual === 'running' ? t('continues') : t(item.actual))
-  return [action, sources(t, item)].filter(Boolean).join(' · ')
+  return [action, sources(t, item, owner)].filter(Boolean).join(' · ')
 }
 
 function InstallAction({ t, packages, onApply }: { t: Translate; packages: readonly string[]; onApply: () => void }) {
@@ -42,7 +46,7 @@ function InstallAction({ t, packages, onApply }: { t: Translate; packages: reado
 }
 
 export function PendingChanges({
-  t, items, changed, plan, review, blockedReason, restoring, onReset, onCancel, onApply,
+  t, items, changed, prefs, prefDraft, plan, review, blockedReason, restoring, onReset, onResetPref, onCancel, onApply,
 }: PendingProps) {
   const listId = useId()
   const list = useRef<HTMLUListElement>(null)
@@ -50,10 +54,10 @@ export function PendingChanges({
   const [expanded, setExpanded] = useState(Boolean(restoring || review))
   useLayoutEffect(() => { if (review) setExpanded(true) }, [review])
   const focusRow = useRef<number | undefined>(restoring ? 0 : undefined)
-  const count = changed.length
+  const count = changed.length + prefDraft.length
   const packages = plan?.installs ?? []
   const installing = packages.length > 0
-  const signature = JSON.stringify([changed, packages, changed.map(change => plan?.items[change.leaf])])
+  const signature = JSON.stringify([changed, prefDraft, packages, changed.map(change => plan?.items[change.leaf])])
   const disclosure = installing ? t(expanded ? 'hideCount' : 'showCount', { count }) : t(expanded ? 'hideChanges' : 'showChanges')
 
   // The list opens above its button. Keyboard users enter at the first row and keep their place after a reset.
@@ -73,23 +77,27 @@ export function PendingChanges({
     }
   }}>
     <ul className="ap-changes" hidden={!expanded} id={listId} ref={list} aria-label={t('changes', { count })}>
-      {changed.map((change, index) => {
-        const { owner, leaf, demand } = change
-        const key = `${sceneOf(owner)}:${leaf}`
-        const label = rowLabel(t, sceneOf(owner), leaf)
+      {[...changed, ...prefDraft].map((change, index) => {
+        const pref = 'key' in change
+        const key = pref ? change.key : `${sceneOf(change.owner)}:${change.leaf}`
+        const label = pref ? t(change.key) : rowLabel(t, sceneOf(change.owner), change.leaf)
+        const outdated = pref ? stalePreference(prefs, change) : stale(items, change)
+        const before = pref ? change.before : items[change.leaf].requests[change.owner] === 'run' ? 'after' : 'before'
+        const after = pref ? change.after : change.demand === 'run' ? 'after' : 'before'
         const valueId = `${listId}-${key}`
         return <li key={key} data-change={key} data-atlas-change={key}>
           <span>{label}</span>
           <span id={valueId}>
-            {!stale(items, change) && <>{t(items[leaf].requests[owner] === 'run' ? 'after' : 'before')} → </>}
-            <strong>{t(demand === 'run' ? 'after' : 'before')}</strong>
-            {stale(items, change) ? <small className="ap-warning" data-stale="">{t('outdated')}</small>
-              : plan && <small>{impact(t, plan.items[leaf])}</small>}
+            {!outdated && <>{t(before)} → </>}
+            <strong>{t(after)}</strong>
+            {outdated ? <small className="ap-warning" data-stale="">{t('outdated')}</small>
+              : !pref && plan && <small>{impact(t, plan.items[change.leaf], change.owner)}</small>}
           </span>
           <Button variant="ghost" size="sm" data-atlas-reset={key} className="ap-icon" title={t('reset')}
             aria-label={`${t('reset')} · ${label}`} aria-describedby={valueId} onClick={event => {
               if (event.detail === 0) focusRow.current = index
-              onReset(change)
+              if (pref) onResetPref(change)
+              else onReset(change)
             }}>
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2"
               strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

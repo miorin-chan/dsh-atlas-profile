@@ -48,7 +48,7 @@ test('two tasks can request the same leaf and reset each request separately', ()
 
 test('bulk changes leave startup, personal choices and historical launch revisions alone', async t => {
   const items = inventory()
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ protocol: 1, items: Object.values(items) }))
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ protocol: 2, items: Object.values(items) }))
   items.collapsed.revisions['scenario:focus'] = 4
   assert.deepEqual((await request()).items, items)
   assert.deepEqual(edit(items, [], 'habits', true), [])
@@ -99,12 +99,12 @@ test('layout reflects only touched plans, and honors manual overrides', () => {
   assert.equal(willRun(item, true), false)
 })
 
-test('require protocol 1 on reads, previews and apply responses including empty error snapshots', async t => {
-  assert.equal(ATLAS_REQUEST_PROTOCOL, 1)
+test('require protocol 2 on reads, previews and apply responses including empty error snapshots', async t => {
+  assert.equal(ATLAS_REQUEST_PROTOCOL, 2)
   const items = inventory(), changes = edit(items, [], 'background', true)
   const preview = { action: 'preview', changes } as const
   const apply = { action: 'apply', changes, installs: [], stops: [] } satisfies Command
-  let protocol: unknown = 1
+  let protocol: unknown = 2
   const posts: unknown[] = []
   t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
     const body = init.body && JSON.parse(String(init.body))
@@ -115,8 +115,8 @@ test('require protocol 1 on reads, previews and apply responses including empty 
   assert.deepEqual((await request()).items, items)
   assert.deepEqual((await request(preview)).items, items)
   assert.equal((await request(apply, items)).error, 'stale')
-  assert.deepEqual(posts, [{ ...preview, protocol: 1 }, { ...apply, protocol: 1 }])
-  for (protocol of [undefined, null, '1', 0, 2]) {
+  assert.deepEqual(posts, [{ ...preview, protocol: 2 }, { ...apply, protocol: 2 }])
+  for (protocol of [undefined, null, '2', 0, 1]) {
     await assert.rejects(request(), /Invalid Atlas protocol/)
     await assert.rejects(request(preview), /Invalid Atlas protocol/)
     await assert.rejects(request(apply, items), /Invalid Atlas protocol/)
@@ -128,7 +128,7 @@ test('use the page fetch when the desktop transport has no fetch method and keep
   const calls: string[] = []
   t.mock.method(globalThis, 'fetch', async (url: string) => {
     calls.push(`page:${url}`)
-    return Response.json({ protocol: 1, items: Object.values(items) })
+    return Response.json({ protocol: 2, items: Object.values(items) })
   })
   const globals = globalThis as { __DSH_TRANSPORT__?: unknown }
   const previous = globals.__DSH_TRANSPORT__
@@ -141,7 +141,7 @@ test('use the page fetch when the desktop transport has no fetch method and keep
       fetch(this: { owner: string }, url: string) {
         assert.equal(this.owner, 'desktop-transport')
         calls.push(`bridge:${url}`)
-        return Promise.resolve(Response.json({ protocol: 1, items: Object.values(items) }))
+        return Promise.resolve(Response.json({ protocol: 2, items: Object.values(items) }))
       },
     }
     globals.__DSH_TRANSPORT__ = bridge
@@ -155,8 +155,8 @@ test('use the page fetch when the desktop transport has no fetch method and keep
 
 test('each scenario member has a unique and exact package identity among unrelated manager rows', async t => {
   const items = inventory()
-  const rows = [...Object.values(items), { leaf: 'panel', packageName: '@miorin/dsh-plugin-panel-toggle' }]
-  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ protocol: 1, items: rows }))
+  const rows = [...Object.values(items), { leaf: 'other', packageName: '@miorin/dsh-other' }]
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ protocol: 2, items: rows }))
   assert.deepEqual((await request()).items, items)
   for (const row of Object.values(items)) {
     const name = row.packageName
@@ -180,7 +180,7 @@ test('preview requires exactly the planned installs and approvals cannot reach o
   items.jobs.status = items.counts.status = 'install'
   const { jobs, counts, quick } = SCENE_PACKAGES
   let installs = [jobs, counts]
-  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ protocol: 1, items: Object.values(items), installs }))
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ protocol: 2, items: Object.values(items), installs }))
   const preview = { action: 'preview', changes } satisfies Command
   assert.deepEqual((await request(preview)).installs, installs)
   for (installs of [[jobs], [jobs, jobs], [counts, quick]]) {
@@ -196,7 +196,7 @@ test('incomplete inventories, unrelated installs and forged restore owners are r
   const items = inventory()
   const changes = edit(items, [], 'background', true)
   let payload: object
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ protocol: 1, ...payload }))
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ protocol: 2, ...payload }))
   payload = { items: Object.values(items) }
   assert.deepEqual((await request()).items, items)
   payload = { items: [] }

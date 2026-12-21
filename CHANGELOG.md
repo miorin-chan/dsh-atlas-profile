@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.5 — 2026-12-20
+
+- Search ten groups by activity, scenario, localized plugin title or package name.
+  All 54 members have one home. Settings can request 52 and links to management for the other two.
+- Choose a mix of inbox items, workspace labels or file tools.
+  Review shared requests before applying.
+- Stage list, counter and wide layout preferences alongside plugin requests.
+  Open a running plugin's own controls with a separate save notice.
+- Pair with `@miorin/dsh-atlas-atlas` 0.2.12 using request protocol 2.
+
 ## 0.1.4 — 2026-12-20
 
 - Use the page fetch when the DSH Desktop transport object has no `fetch` method,

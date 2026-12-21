@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Profile Modular Improvement Plan",
-    "description": "Combine everyday tasks in Settings → Atlas, fine-tune individual features and review the changes before applying them.",
+    "description": "In Settings → Atlas, combine four everyday tasks or search 54 plugins and their settings across 10 groups.",
     "detail": "docs/DETAIL.en.md"
   }
 }

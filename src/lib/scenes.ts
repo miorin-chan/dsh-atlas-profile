@@ -1,6 +1,6 @@
 /** Only the scenario slice of the Atlas request endpoint belongs to this client. */
 export const ROUTE = '/api/dsh-atlas-requests'
-export const ATLAS_REQUEST_PROTOCOL = 1
+export const ATLAS_REQUEST_PROTOCOL = 2
 export const SCENES = {
   focus: ['quick', 'history', 'counts'],
   background: ['jobs', 'counts', 'activity'],
@@ -8,16 +8,16 @@ export const SCENES = {
   files: ['preview', 'atelier'],
 } as const
 export type Scene = keyof typeof SCENES
-export const HABITS = {
-  resume: ['drafts', 'notes', 'caesura', 'watched', 'sounds'],
-  conversation: ['queue', 'rewind', 'translate', 'agentPreset', 'nextActions'],
-  extras: ['preset', 'resonance', 'clock', 'quiet', 'swipe', 'clearance'],
-  advanced: ['brand', 'hideAccount', 'skin', 'autoPin', 'aggressive'],
-} as const
-// Keep the original request key and revision for launch preferences, outside every bulk edit.
-const members = { ...SCENES, focus: [...SCENES.focus, 'collapsed'], habits: Object.values(HABITS).flat() } as const
+// Owners are stable across changes to the visible directory. A task can only edit its own requests.
+export const members = { ...SCENES, focus: [...SCENES.focus, 'collapsed'], habits: [
+  'drafts', 'notes', 'caesura', 'watched', 'sounds', 'queue', 'rewind', 'translate', 'agentPreset', 'nextActions',
+  'preset', 'resonance', 'clock', 'quiet', 'swipe', 'clearance', 'brand', 'hideAccount', 'skin', 'autoPin', 'aggressive',
+  'archive', 'afterArchive', 'approvals', 'questions', 'whale', 'unread', 'mobileFocus', 'mention', 'distill',
+  'iceberg', 'modelPresets', 'acp', 'byo', 'qwen', 'dictation', 'panel', 'entry', 'tabOrder', 'pluginSearch', 'audit',
+  'activity', 'jobs', 'quick',
+] } as const
 export type Source = keyof typeof members
-export type Leaf = typeof members[Source][number]
+export type Leaf = typeof members[Source][number] | 'reload' | 'swap'
 // Bind each scenario member to the same independent package as the manager's catalog.
 export const SCENE_PACKAGES = {
   collapsed: '@miorin/dsh-subtle-sidebar',
@@ -35,10 +35,18 @@ export const SCENE_PACKAGES = {
   clock: '@miorin/dsh-peak-clock', quiet: '@miorin/dsh-quiet-context-menu', swipe: '@miorin/dsh-swipe-back',
   clearance: '@miorin/dsh-ios-top-clearance', brand: '@miorin/dsh-sidebar-brand', hideAccount: '@miorin/dsh-hide-signed-in-card',
   skin: '@miorin/dsh-claudelike-ui', autoPin: '@miorin/dsh-auto-pin-session', aggressive: '@miorin/dsh-aggressive-sidebar',
+  archive: '@miorin/dsh-archived-session-viewer', afterArchive: '@miorin/dsh-workspace-after-archive',
+  approvals: '@miorin/dsh-approval-inbox', questions: '@miorin/dsh-question-inbox', whale: '@miorin/dsh-whale-post',
+  unread: '@miorin/dsh-session-unread', mobileFocus: '@miorin/dsh-mobile-composer-focus', mention: '@miorin/dsh-session-mention',
+  distill: '@miorin/dsh-session-distill', iceberg: '@miorin/dsh-iceberg', modelPresets: '@miorin/dsh-model-presets',
+  acp: '@miorin/dsh-acp-agents', byo: '@miorin/dsh-byo-service-hosts', qwen: '@miorin/dsh-qwen3-asr',
+  dictation: '@miorin/dsh-dictation-refine', panel: '@miorin/dsh-plugin-panel-toggle', entry: '@miorin/dsh-plugin-entry',
+  tabOrder: '@miorin/dsh-plugin-tab-order', pluginSearch: '@miorin/dsh-plugin-search', audit: '@miorin/dsh-plugin-security-audit',
+  reload: '@miorin/dsh-local-plugin-reload', swap: '@miorin/dsh-sidebar-shortcut-swap',
 } satisfies Record<Leaf, string>
 export type Owner = `scenario:${Source}`
 // Topics and individual choices affect the outcome but cannot be edited by a scenario.
-export const topics = ['workspace', 'session', 'list', 'continuity', 'visual', 'mobile'] as const
+export const topics = ['workspace', 'session', 'list', 'continuity', 'visual', 'plugin', 'mobile', 'runtime', 'voice'] as const
 type Requester = Owner | `topic:${typeof topics[number]}`
 export type Change = { leaf: Leaf; owner: Owner; demand: 'run' | 'release'; revision: number }
 export type Command = { action: 'preview'; changes: Change[] }
@@ -49,12 +57,13 @@ export type Item = {
   leaf: Leaf
   packageName: string
   actual: 'absent' | 'running' | 'stopped'
+  needsVoiceInput?: true
   status: typeof statuses[number]
   requests: Partial<Record<Requester, 'run'>> & { user?: 'run' | 'keep' }
   revisions: Partial<Record<Requester | 'user', number>>
 }
 export type Items = Record<Leaf, Item>
-export type Failure = 'invalid' | 'stale' | 'confirmation' | 'failed' | 'restart-required' | 'unverified' | 'conflict' | 'read-only'
+export type Failure = 'invalid' | 'stale' | 'confirmation' | 'failed' | 'restart-required' | 'unverified' | 'conflict' | 'read-only' | 'voiceRequired'
 export type Result = { items: Items; error?: Failure; installs: string[]; undo?: Change[] }
 export const scenarios = Object.keys(SCENES) as Scene[]
 export const sources = Object.keys(members) as Source[]

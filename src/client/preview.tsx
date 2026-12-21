@@ -3,7 +3,7 @@ import type { Translate } from './messages.js'
 
 const accent = 'var(--ap-accent)'
 const surface = 'var(--dsw-alias-bg-base)'
-type Settings = { collapsed: boolean; quick: boolean; counts: boolean; jobs: boolean; files: boolean; badge: boolean; wide: boolean }
+type Settings = { collapsed: boolean; quick: boolean; counts: boolean; jobs: boolean; files: boolean; badge: boolean; wide: boolean; full: boolean; hidden: boolean }
 
 function Sidebar({ settings, width }: { settings: Settings; width: number }) {
   const rail = settings.collapsed
@@ -20,12 +20,12 @@ function Sidebar({ settings, width }: { settings: Settings; width: number }) {
       {[40, 51, 62].map(y => <rect key={y} x="5" y={y} width="6" height="5" rx="1.6" opacity=".46" />)}
     </> : <>
       <rect x="15" y="6" width="18" height="4" rx="2" opacity=".48" />
-      <g transform="translate(0 18)">
+      {!settings.hidden && <g transform="translate(0 18)">
         {Array.from({ length: 4 }, (_, i) => <g key={i} transform={`translate(0 ${i * 8})`}>
           <circle cx="7" cy="2" r="1.7" fill={i === 0 ? accent : 'currentColor'} opacity={i === 0 ? 1 : .46} />
           <rect x="12" y=".5" width={i % 2 ? 17 : 22} height="3" rx="1.5" opacity=".4" />
         </g>)}
-      </g>
+      </g>}
       {settings.files && <g fill={accent}><path d="M5 59h3l1 1h3v4H5z" /><rect x="15" y="60" width="20" height="3" rx="1.5" /></g>}
       {settings.jobs && <g fill={accent}><circle cx="7" cy="80" r="2" /><rect x="12" y="78.5" width="18" height="3" rx="1.5" /></g>}
     </>}
@@ -45,17 +45,18 @@ function Chat({ x, width }: { x: number; width: number }) {
 }
 
 function WindowPreview({ settings, open, t }: { settings: Settings; open: boolean; t: Translate }) {
-  const left = settings.collapsed ? 16 : 45
+  const full = open && settings.wide && settings.full
+  const left = full ? 0 : settings.collapsed ? 16 : 45
   const page = open ? settings.wide ? 200 - left : 74 : 0
   const caption = open ? 'open' : 'start'
-  const features = [t(settings.collapsed ? 'collapsed' : 'browse'), settings.quick && t('quick'),
+  const features = full ? [t('wideFull')] : [t(settings.collapsed ? 'collapsed' : 'browse'), settings.quick && t('quick'),
     settings.collapsed ? settings.counts && t('counts') : settings.jobs && t('jobs'),
     !settings.collapsed && settings.files && t('previewFiles'), open && settings.wide && t('aggressive')].filter(Boolean)
-  return <figure data-atlas-preview={caption} data-mode={open ? settings.wide ? 'wide' : 'split' : settings.collapsed ? 'compact' : 'browse'}
+  return <figure data-atlas-preview={caption} data-mode={full ? 'full' : open ? settings.wide ? 'wide' : 'split' : settings.collapsed ? 'compact' : 'browse'}
     aria-label={[t(caption), ...features].join(' · ')}>
     <svg viewBox="0 0 200 88" fill="currentColor" aria-hidden="true">
       <rect width="200" height="88" fill={surface} />
-      <Sidebar settings={settings} width={left} />
+      {!full && <Sidebar settings={settings} width={left} />}
       {(!open || !settings.wide) && <>
         <Chat x={left} width={200 - page - left} />
         {settings.badge && <rect x={left + 13 + (178 - page - left) * .42} y="5" width="14" height="6" rx="2" fill={accent} opacity=".6" />}
@@ -74,9 +75,9 @@ function WindowPreview({ settings, open, t }: { settings: Settings; open: boolea
   </figure>
 }
 
-export function Preview({ items, changes, t }: { items: Items; changes: Change[]; t: Translate }) {
+export function Preview({ items, changes, t, full, hidden }: { items: Items; changes: Change[]; t: Translate; full: boolean; hidden: boolean }) {
   const active = (leaf: Leaf) => willRun(items[leaf], changes.some(change => change.leaf === leaf))
-  const settings = { collapsed: active('collapsed'), quick: active('quick'), counts: active('counts'),
+  const settings = { full, hidden: hidden && active('views'), collapsed: active('collapsed'), quick: active('quick'), counts: active('counts'),
     jobs: active('jobs') && active('activity'), badge: active('badge'), files: active('preview'), wide: active('aggressive') }
   return <div className="ap-diagrams" role="group" aria-label={t('preview')}>
     <WindowPreview settings={settings} open={false} t={t} />

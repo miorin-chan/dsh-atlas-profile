@@ -34,7 +34,7 @@ function host(t: TestContext) {
   const items: Item[] = Object.entries(SCENE_PACKAGES).map(([leaf, packageName]) => ({
     leaf: leaf as Item['leaf'], requests: {}, revisions: {}, actual: 'absent', status: 'idle', packageName,
   }))
-  const options = { partial: false, stale: false, offline: false, protocol: 1 as unknown, badPreview: false }
+  const options = { partial: false, stale: false, offline: false, protocol: 2 as unknown, badPreview: false }
   const writes: Extract<Command, { action: 'apply' }>[] = []
   const get = (leaf: string) => items.find(item => item.leaf === leaf)!
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
@@ -42,11 +42,11 @@ function host(t: TestContext) {
     if (options.offline) throw new Error('Offline')
     if (!init.body) return Response.json({ protocol: options.protocol, items })
     const command: Command & { protocol: number } = JSON.parse(String(init.body))
-    assert.equal(command.protocol, 1)
+    assert.equal(command.protocol, 2)
     const applying = command.action === 'apply'
     if (applying) writes.push(command)
     if ((applying && options.stale) || command.changes.some(c => (get(c.leaf).revisions[c.owner] ?? 0) !== c.revision)) {
-      return Response.json({ protocol: 1, items, error: 'stale' }, { status: 409 })
+      return Response.json({ protocol: 2, items, error: 'stale' }, { status: 409 })
     }
     const target = structuredClone(items)
     const undo: Change[] = []
@@ -66,11 +66,11 @@ function host(t: TestContext) {
     }
     if (!applying) {
       if (options.badPreview) target.find(item => item.leaf === 'counts')!.packageName = '@miorin/dsh-atlas-list'
-      return Response.json({ protocol: 1, items: target, installs: [...installs] })
+      return Response.json({ protocol: 2, items: target, installs: [...installs] })
     }
     assert.deepEqual(command.installs, [...installs])
     if (target.some(item => item.status === 'stop' && !command.stops.includes(item.leaf))) {
-      return Response.json({ protocol: 1, items, error: 'confirmation' }, { status: 409 })
+      return Response.json({ protocol: 2, items, error: 'confirmation' }, { status: 409 })
     }
     for (const item of target) {
       if (!options.partial && ['install', 'start', 'stop'].includes(item.status)) {
@@ -79,7 +79,7 @@ function host(t: TestContext) {
       }
       Object.assign(get(item.leaf), item)
     }
-    return Response.json({ protocol: 1, items, undo, error: options.partial ? 'failed' : undefined }, { status: options.partial ? 500 : 200 })
+    return Response.json({ protocol: 2, items, undo, error: options.partial ? 'failed' : undefined }, { status: options.partial ? 500 : 200 })
   })
   return { options, writes, get }
 }
@@ -144,8 +144,73 @@ async function mount(t: TestContext, denied: string[] = []) {
     .map(node => node.children.join('')).join('\n')
   const toggle = (key: string, on: boolean) => act(async () => find('member', key).findByType('switch-stub' as any).props.onChange(on))
   const members = () => renderer.root.findAllByType('div').map(node => node.props['data-member']).filter(Boolean)
-  return { open, unmount, find, action, click, checkbox, select, text, description, toggle, members }
+  const values = (key: string) => renderer.root.findAll(node => typeof node.type === 'string' && node.props[`data-${key}`] !== undefined)
+    .map(node => node.props[`data-${key}`])
+  const search = (value: string) => act(async () => find('atlas-search', '').props.onChange({ currentTarget: { value } }))
+  return { open, unmount, find, action, click, checkbox, select, text, description, toggle, members, values, search }
 }
+
+test('ten groups give every member a single home, with searchable scenarios, plugin names and two links', async t => {
+  const h = host(t), ui = await mount(t)
+  assert.equal(ui.values('group').length, 10)
+  assert.equal(ui.values('leaf').length, 54)
+  assert.deepEqual(ui.values('leaf').sort(), Object.keys(SCENE_PACKAGES).sort())
+  for (const key of ['swap', 'reload']) assert.equal(ui.find('leaf', key).findAllByType('switch-stub' as any).length, 0)
+  await ui.search('杂项')
+  assert.deepEqual(ui.values('leaf'), ['clock', 'resonance', 'swap', 'reload'])
+  await ui.search('浮鲸传信')
+  assert.deepEqual(ui.values('leaf'), ['whale'])
+  await ui.search('在多个项目间切换')
+  assert.deepEqual(ui.values('leaf'), ['badge', 'workspaceLabel', 'views'])
+  await ui.search('dsh-local-plugin-reload')
+  assert.deepEqual(ui.values('leaf'), ['reload'])
+  await ui.search('no such atlas module')
+  assert.deepEqual(ui.values('leaf'), [])
+  assert.equal(h.writes.length, 0)
+})
+
+test('mixed inbox ignores supporting members, repairs a reset dependency and restores a partial mix', async t => {
+  const h = host(t), ui = await mount(t)
+  const tri = () => ui.find('composite', 'inbox').findByProps({ role: 'checkbox' }).props
+  const key = (key: string) => act(async () => tri().onKeyDown({ key, preventDefault() {} }))
+  await ui.toggle('habits:approvals', true)
+  assert.equal(tri()['aria-checked'], 'mixed')
+  assert.deepEqual(ui.values('change').sort(), ['habits:activity', 'habits:approvals'])
+  await act(async () => ui.find('atlas-reset', 'habits:activity').props.onClick({ detail: 1 }))
+  await act(async () => ui.find('repair', 'activity').props.onClick())
+  await ui.toggle('habits:whale', true)
+  await key('Home')
+  assert.equal(tri()['aria-checked'], false)
+  assert.deepEqual(ui.values('change').sort(), ['habits:activity', 'habits:whale'])
+  await act(async () => ui.find('composite', 'inbox').findByProps({ 'data-mix': 'inbox' }).props.onClick())
+  assert.equal(tri()['aria-checked'], 'mixed')
+  await key('End')
+  assert.equal(tri()['aria-checked'], true)
+  assert.deepEqual(ui.values('change').sort(), ['habits:activity', 'habits:approvals', 'habits:jobs', 'habits:questions', 'habits:whale'])
+  assert.equal(h.writes.length, 0)
+})
+
+test('device choices stage, cancel, apply and restore without claiming an inactive scene', async t => {
+  const h = host(t), data = new Map<string, string>()
+  globals.window = { location: { href: 'https://example.invalid/' }, dispatchEvent() {}, StorageEvent: class {},
+    localStorage: { getItem: (key: string) => data.get(key) ?? null, setItem: (key: string, v: string) => data.set(key, v) } }
+  t.after(() => { delete globals.window })
+  const ui = await mount(t)
+  const option = (name: string, value: string) => act(async () => ui.find('pref', name).findByProps({ 'data-choice': value }).props.onClick())
+  await option('clickCounts', 'countList')
+  assert.deepEqual(ui.values('change'), [])
+  await option('viewMode', 'viewCollapsed')
+  assert.deepEqual(ui.values('change'), ['viewMode'])
+  await ui.click('cancel')
+  assert.equal(data.size, 0)
+  await option('viewMode', 'viewCollapsed')
+  await ui.click('apply')
+  assert.deepEqual([...data.values()], ['collapsed'])
+  await ui.click('restore')
+  await ui.click('apply')
+  assert.deepEqual([...data.values()], ['attention'])
+  assert.equal(h.writes.length, 0)
+})
 
 test('the settings section loads under a desktop transport object without fetch', async t => {
   const globals = globalThis as { __DSH_TRANSPORT__?: unknown }
@@ -164,10 +229,10 @@ test('the settings section loads under a desktop transport object without fetch'
   assert.equal(h.writes.length, 0)
 })
 
-test('all cards leave the last switch alone and habits stay editable across preview, apply and restore', async t => {
+test('all cards leave startup alone and habits stay editable across preview, apply and restore', async t => {
   const h = host(t), ui = await mount(t)
-  assert.equal(ui.members().length, 33)
-  assert.equal(ui.members().at(-1), 'focus:collapsed')
+  assert.equal(new Set(ui.members().map(key => key.split(':')[1])).size, 52)
+  assert.ok(ui.members().includes('focus:collapsed'))
   for (const scene of ['focus', 'background', 'projects', 'files']) await ui.select(scene)
   assert.equal(ui.find('atlas-preview', 'start').props['data-mode'], 'browse')
   assert.match(ui.find('atlas-preview', 'open').props['aria-label'], /浏览本轮和工作区文件/)
@@ -232,7 +297,7 @@ test('a missing protocol invalidates a pending installation and a wrong package 
   assert.doesNotMatch(ui.text(), /"data-action":"confirm"/)
   assert.ok(ui.action('apply').props.disabled)
   await ui.click('apply')
-  h.options.protocol = 1
+  h.options.protocol = 2
   h.options.badPreview = true
   await act(async () => t.mock.timers.tick(1700))
   assert.ok(ui.find('error', 'failed'))
@@ -306,7 +371,7 @@ test('both scenes share running plugins with List, Session and independent choic
   await ui.select('focus')
   await ui.select('background')
   await ui.click('preview')
-  assert.match(ui.description('change', 'focus:counts'), /继续运行 · 请求启用 · 快速找回会话 \/ 让助手在后台工作 \/ 列表模块化改良计划 \/ 独立启用/)
+  assert.equal(ui.description('change', 'focus:counts'), '继续运行 · 请求启用 · 让助手在后台工作 / 列表模块化改良计划 / 独立启用')
   await ui.click('apply')
   await ui.click('confirm')
   assert.deepEqual(h.writes[0].installs, ['@miorin/dsh-workspace-switcher'])
@@ -374,7 +439,7 @@ test('topic-owned members stay active through a scene withdrawal and its inverse
   await ui.click('apply')
   for (const [leaf, topic] of shared) assert.deepEqual(h.get(leaf).requests, { [topic]: 'run' })
   await ui.click('restore')
-  assert.equal(ui.description('change', 'focus:quick'), '继续运行 · 请求启用 · 快速找回会话 / 工作区模块化改良计划')
+  assert.equal(ui.description('change', 'focus:quick'), '继续运行 · 请求启用 · 工作区模块化改良计划')
   assert.doesNotMatch(ui.text(), /"data-change":"focus:collapsed"/)
   await ui.click('apply')
   assert.equal(h.writes.length, 3)
@@ -448,6 +513,7 @@ test('a later topic request refreshes the restore, but a changed scene revision 
 
 test('a Session withdrawal during restore needs a new stop approval even if the user keeps installation', async t => {
   const h = host(t), history = h.get('history')
+  Object.assign(h.get('quick'), { actual: 'running', status: 'satisfied', requests: { 'scenario:focus': 'run' } })
   Object.assign(history, { actual: 'running', status: 'satisfied', requests: { 'topic:session': 'run', user: 'keep' },
     revisions: { 'topic:session': 1, user: 1 } })
   const ui = await mount(t)

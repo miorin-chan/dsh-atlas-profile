@@ -1,7 +1,8 @@
 Encontre sessões renomeadas, acompanhe tarefas em segundo plano,
 alterne entre projetos ou revise alterações em arquivos.
-Você pode combinar tarefas. No fim da página, escolha separadamente se deseja recolher a barra lateral ao iniciar.
+Você pode combinar essas tarefas.
+Se quiser, ative **Recolher a barra ao iniciar** separadamente em **Aparência e layout**.
 Confira o layout e as alterações antes de aplicá-las.
-A instalação de novos pacotes exige uma confirmação separada.
+O Atlas só instala os pacotes que faltam depois que você confirma em **Instalar e aplicar**.
 
 [Guia em inglês](https://github.com/miorin-chan/dsh-atlas-profile/blob/main/README.md)

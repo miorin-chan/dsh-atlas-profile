@@ -2,9 +2,9 @@
 
 [简体中文](README.zh.md)
 
-Install and enable `@miorin/dsh-atlas-atlas` 0.2.11 in DeepSeek Harness, then open **Settings → Atlas**.
-The manager includes this settings plugin (0.1.4).
-Both use Atlas request protocol 1.
+Install and enable `@miorin/dsh-atlas-atlas` 0.2.12 in DeepSeek Harness, then open **Settings → Atlas**.
+The manager includes this settings plugin (0.1.5).
+Both use Atlas request protocol 2.
 If requests cannot be read, use **Open Plugins** to check that the matching manager is enabled.
 
 ## Start with everyday tasks
@@ -15,9 +15,10 @@ Both use the session counter. Removing either request keeps the other one active
 **Switch between projects** adds workspace labels and list views.
 **Review files and changes** brings together file browsing and version history.
 
-Expand a task to adjust its selection.
-Under **Work habits**, mark drafts, save follow-ups or translate messages.
-Choose layout changes individually at the bottom of the page.
+Browse ten groups under **Customize how you work** or search by activity, task, plugin title or package name.
+Try selecting only approvals in the sidebar. The switch moves to the middle.
+Move it right to request all three items or left to clear them.
+You can restore your previous selection.
 **Collapse on launch** is off by default and stays independent of all four tasks.
 If a previous task enabled it, you can turn it off here.
 Its source is **Startup layout**.
@@ -46,9 +47,11 @@ Closing Settings keeps the draft in memory.
 Refreshing the page or disabling this plugin clears the draft and restore record.
 Saved requests and independent plugins remain in place.
 
-Settings covers 32 independent plugins. Choose the wide panel mode in its plugin details.
-The illustration shows the mode that keeps the left sidebar visible.
-Adjust device preferences such as hiding the regular list or clicking counters in their original plugins.
+Settings covers 54 plugins.
+Request 52 directly and find shortcut swapping and local plugin management under **Miscellaneous**.
+You can stage the two default list views, list visibility and counter action on this device.
+Once the wide panel plugin is running and its configuration is writable, you can also choose a layout mode.
+Embedded plugin panels with a separate save notice keep their own changes when you cancel or restore a draft.
 
 Legacy aggregate bundles are incompatible.
 The settings page neither manages them nor imports their settings.

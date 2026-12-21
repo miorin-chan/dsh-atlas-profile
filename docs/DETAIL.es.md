@@ -1,6 +1,7 @@
 Encuentra sesiones renombradas, sigue tareas en segundo plano, cambia de proyecto o revisa cambios en archivos.
-Puedes combinar tareas. Al final de la página eliges por separado si quieres contraer la barra lateral al iniciar.
+Puedes combinar estas tareas.
+Si quieres, activa **Contraer la barra al iniciar** por separado en **Apariencia y diseño**.
 Revisa la distribución y los cambios antes de aplicarlos.
-La instalación de nuevos paquetes requiere una confirmación aparte.
+Atlas solo instala los paquetes que faltan cuando confirmas con **Instalar y aplicar**.
 
 [Guía en inglés](https://github.com/miorin-chan/dsh-atlas-profile/blob/main/README.md)

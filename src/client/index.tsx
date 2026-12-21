@@ -11,6 +11,8 @@ import type { SettingsSectionIconOwnerProps } from '@deepseek-ai/dsh-client-ui-s
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { useEffect, useId, useSyncExternalStore } from 'react'
 import { approved, request, stale, type Change, type Failure, type Items, type Result } from '../lib/scenes.js'
+import { applyPreferences, loadPreferences, stalePreference, type PrefChange, type Preferences } from '../lib/preferences.js'
+import { memberSettingsChildren, mountMemberSettings, type MemberSettingsRuntime } from './member-settings.js'
 import { PendingChanges } from './changes.js'
 import { LABELS } from './labels.js'
 import type { ProfileLabelKey, Translate } from './messages.js'
@@ -33,10 +35,13 @@ type ClientContext = Pick<Context, 'effect'> & Partial<Pick<Context, 'get'>> & {
   locale: LocaleRuntime
   slots: SlotRegistry
 }
-type SectionProps = PropsRuntime<typeof SECTION_SLOT> & PropsLocale<typeof NS>
+type SectionProps = PropsRuntime<typeof SECTION_SLOT> & PropsLocale<typeof NS> & MemberSettingsRuntime
 interface State {
   items?: Items
   draft: Change[]
+  prefs: Preferences
+  prefDraft: PrefChange[]
+  prefUndo?: PrefChange[]
   plan?: Result
   undo?: Change[]
   restoring?: boolean
@@ -48,6 +53,7 @@ interface State {
 
 function message(t: Translate, error: Failure): string {
   switch (error) {
+    case 'voiceRequired': return t('needsVoice')
     case 'stale': case 'conflict': return t(error)
     case 'confirmation': return t('noticeChanged')
     case 'restart-required': return t('noticeRestart')
@@ -68,7 +74,7 @@ function AtlasSectionIcon({ size }: SettingsSectionIconOwnerProps) {
 export function apply(ctx: ClientContext): void {
   const t: Translate = ctx.locale.bind(NS)
   const listeners = new Set<() => void>()
-  let state: State = { draft: [] }
+  let state: State = { draft: [], prefs: {}, prefDraft: [] }
   let generation = 0
   let disposed = false
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -91,51 +97,66 @@ export function apply(ctx: ClientContext): void {
   async function refresh() {
     if (disposed || state.busy) return
     const seq = ++generation
-    const draft = state.draft
+    const { draft, prefDraft } = state
     try {
-      const { items, error } = await request()
+      const [{ items, error }, prefs] = await Promise.all([request(), loadPreferences(ctx)])
       if (seq !== generation) return
-      const issue = error ?? (draft.some(change => stale(items, change)) ? 'stale' : undefined)
+      const issue = error ?? (draft.some(change => stale(items, change)) || prefDraft.some(c => stalePreference(prefs, c)) ? 'stale' : undefined)
       if (issue || !draft.length) {
-        update({ items, issue, plan: undefined })
+        update({ items, prefs, issue, plan: !issue && prefDraft.length ? { items, installs: [] } : undefined })
         return
       }
-      if (state.plan && JSON.stringify(items) === JSON.stringify(state.items)) return
+      if (state.plan && JSON.stringify(items) === JSON.stringify(state.items) && JSON.stringify(prefs) === JSON.stringify(state.prefs)) return
       const plan = await request({ action: 'preview', changes: draft }, items)
       if (seq !== generation) return
       const stops = state.plan && approved(state.plan, draft).stops
       const newStop = stops && approved(plan, draft).stops.some(leaf => !stops.includes(leaf))
-      update({ items, issue: plan.error, plan: plan.error ? undefined : plan,
+      update({ items, prefs, issue: plan.error, plan: plan.error ? undefined : plan,
         notice: newStop ? { count: 0, error: 'confirmation' } : state.notice })
     } catch {
       if (seq === generation) update({ plan: undefined, issue: 'failed' })
     }
   }
 
-  function change(draft: Change[], restoring = false) {
+  function change(draft: Change[], prefDraft = state.prefDraft, restoring = false) {
     if (state.busy || disposed) return
     ++generation
-    update({ draft, restoring, plan: undefined, issue: undefined, notice: undefined, dismissed: undefined })
-    if (draft.length) void refresh()
+    update({ draft, prefDraft, restoring, plan: undefined, issue: undefined, notice: undefined, dismissed: undefined })
+    if (draft.length || prefDraft.length) void refresh()
   }
 
   async function run(plan: Result) {
     if (disposed || state.busy || state.issue || state.plan !== plan) return
     ++generation
-    const changes = state.draft
+    const { draft: changes, prefDraft } = state
     update({ busy: true, notice: undefined, dismissed: undefined })
     try {
-      const result = await request(approved(plan, changes), state.items)
+      if (prefDraft.length) {
+        const prefs = await loadPreferences(ctx)
+        if (disposed) return
+        if (prefDraft.some(c => stalePreference(prefs, c))) {
+          update({ prefs, busy: false, plan: undefined, issue: 'stale' })
+          return
+        }
+      }
+      const result: Result = changes.length ? await request(approved(plan, changes), state.items) : plan
       if (disposed) return
       // Execution can fail after commit. Only the host's inverse authorizes a restore.
-      if (result.undo?.length) {
+      if (result.undo?.length || !changes.length) {
         const unmet = changes.some(({ leaf }) => {
           const item = result.items[leaf]
           return Object.values(item.requests).includes('run') !== (item.actual === 'running')
         })
-        update({ items: result.items, draft: [], plan: undefined, restoring: false, undo: result.undo,
-          busy: false, notice: { count: result.undo.length, error: result.error ?? (unmet ? 'unverified' : undefined) } })
-        if (result.error && listeners.size) void refresh()
+        // A failed batch can already have committed source changes. Keep its inverse and the untouched preference draft.
+        const sourceError = result.error ?? (unmet ? 'unverified' : undefined)
+        const saved = !sourceError && prefDraft.length ? await applyPreferences(ctx, prefDraft).catch(() => undefined) : undefined
+        const remaining = saved?.failed ?? prefDraft
+        const count = (result.undo?.length ?? 0) + (saved?.undo.length ?? 0)
+        const error = sourceError ?? saved?.error ?? (remaining.length ? 'failed' : undefined)
+        update({ items: result.items, draft: [], prefs: saved?.prefs ?? state.prefs, prefDraft: remaining,
+          plan: undefined, restoring: false, ...(count ? { undo: result.undo, prefUndo: saved?.undo } : {}),
+          busy: false, notice: { count, error } })
+        if (error && listeners.size) void refresh()
         return
       }
       update({ busy: false, items: result.items, plan: undefined, notice: { count: 0, error: result.error ?? 'unverified' } })
@@ -145,14 +166,15 @@ export function apply(ctx: ClientContext): void {
     if (listeners.size) void refresh()
   }
 
-  function AtlasProfileSection({ close, useRemoteAccess }: SectionProps) {
+  function AtlasProfileSection({ close, useRemoteAccess, renderSlot }: SectionProps) {
     const list = useRemoteAccess('pluginManager/listBundles')
     const plugins = useRemoteAccess('pluginManager/listPlugins')
     const toggle = useRemoteAccess('pluginManager/setBundleEnabled')
     const install = useRemoteAccess('pluginManager/installBundle')
     const canRead = list && plugins
     const headingId = useId()
-    const { items, busy, draft, undo, notice, issue, plan, dismissed, restoring } = useSyncExternalStore(subscribe, () => state)
+    const { items, busy, draft, undo, notice, issue, plan, dismissed, restoring, prefs, prefDraft, prefUndo } = useSyncExternalStore(subscribe, () => state)
+    const pending = draft.length + prefDraft.length > 0
     useSyncExternalStore(subscribeLocale, currentLocale)
     useEffect(() => {
       if (!canRead) return
@@ -191,17 +213,18 @@ export function apply(ctx: ClientContext): void {
     const error = blocker ?? notice?.error
     const feedback = error && error !== dismissed ? [notice?.count && t('saved'), message(t, error)].filter(Boolean).join(' ')
       : !error && notice ? t('applied', { count: notice.count }) : undefined
-    const restoreButton = !busy && !draft.length && undo?.length ?
-      <Button variant="ghost" data-atlas-undo="" data-action="restore" onClick={() => change(undo, true)}>
+    const restoreButton = !busy && !pending && (undo?.length || prefUndo?.length) ?
+      <Button variant="ghost" data-atlas-undo="" data-action="restore" onClick={() => change(undo ?? [], prefUndo ?? [], true)}>
         <IconRefreshOutlineRegular size={16} />{t('undo')}
       </Button> : null
     return <section data-atlas-profile="" data-ready="" aria-labelledby={headingId} aria-busy={Boolean(busy)}>
       {heading}
       <fieldset disabled={busy || !toggle} aria-label={t('title')}>
-        <Questions t={t} items={items} preview={plan?.items} draft={draft} change={change} openBundle={open} />
+        <Questions t={t} items={items} preview={plan?.items} draft={draft} change={change} openBundle={open}
+          renderSlot={renderSlot} prefs={prefs} prefDraft={prefDraft} />
       </fieldset>
       {!feedback && restoreButton && <div className="ap-footer">{restoreButton}</div>}
-      {(busy || feedback || draft.length > 0) && <div className="ap-bar">
+      {(busy || feedback || pending) && <div className="ap-bar">
         {busy ? <p className="ap-message" role="status"><StateDot state="ongoing" />
           {t(plan?.installs.length ? 'progressInstalling' : 'progressApplying')}<progress /></p> : <>
           {feedback && <div className="ap-row ap-feedback" data-error={error}>
@@ -217,9 +240,10 @@ export function apply(ctx: ClientContext): void {
               </Button>
             </div>
           </div>}
-          {draft.length > 0 && <PendingChanges t={t} items={items} changed={draft} plan={plan}
+          {pending && <PendingChanges t={t} items={items} changed={draft} plan={plan} prefs={prefs} prefDraft={prefDraft}
             review={error === 'stale' || error === 'confirmation'}
-            blockedReason={blockedReason} restoring={restoring} onCancel={() => change([])}
+            blockedReason={blockedReason} restoring={restoring} onCancel={() => change([], [])}
+            onResetPref={target => change(draft, prefDraft.filter(c => c !== target))}
             onReset={target => change(draft.filter(change => change !== target))}
             onApply={() => { if (plan && !blockedReason) void run(plan) }} />}
         </>}
@@ -229,9 +253,13 @@ export function apply(ctx: ClientContext): void {
 
   ctx.effect(() => {
     const disposeLocale = ctx.locale.register(NS, LABELS)
-    const disposeSection = ctx.slots.inject(SECTION_SLOT, () => ctx.slots.register({
-      name: SECTION_SLOT, ...section, label: () => t('nav'), locale: NS,
-    }, (props: SectionProps) => <><style>{CSS}</style><AtlasProfileSection {...props} /></>))
+    const disposeSection = ctx.slots.inject(SECTION_SLOT, () => {
+      const disposeEntry = ctx.slots.register({
+        name: SECTION_SLOT, ...section, label: () => t('nav'), locale: NS, children: memberSettingsChildren,
+      }, (props: SectionProps) => <><style>{CSS}</style><AtlasProfileSection {...props} /></>)
+      const disposeMembers = mountMemberSettings(ctx.slots)
+      return () => { disposeMembers(); disposeEntry() }
+    })
     const disposeIcon = ctx.slots.inject(ICON_SLOT, () => ctx.slots.register({ name: ICON_SLOT, ...section }, AtlasSectionIcon))
     return () => {
       disposed = true

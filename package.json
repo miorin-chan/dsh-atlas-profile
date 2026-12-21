@@ -1,6 +1,6 @@
 {
   "name": "@miorin/dsh-atlas-profile",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "license": "MIT",
   "description": "Combine Atlas tasks in Settings, adjust individual features and review changes before applying them.",
   "type": "module",
