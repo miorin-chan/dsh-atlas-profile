@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type SyntheticEvent } from 'react'
 import {
   Button, Checkbox, IconCheckCircleOutlineRegular, IconChevronUpOutlineRegular,
   IconCloseOutlineRegular, IconRightUpOutlineRegular, Modal, StateDot, Switch,
@@ -7,16 +7,22 @@ import { findMatchingOption } from '../lib/contract.js'
 import {
   searchPlan,
   type ApplyResponse, type CollectionEvaluation, type EvaluatedPlan,
-  type ItemApplyOutcome, type ItemEvaluation, type PlannedInstall,
+  type ItemApplyOutcome, type ItemEvaluation, type PlannedInstall, type PresetEvaluation,
 } from '../lib/planner.js'
 import type { createStandaloneStore, StandaloneStoreState } from '../lib/standalone-store.js'
 import { CompositeSummary } from './composite-switch.js'
+import type { Guide, ProfileView } from './guide-state.js'
+import { GuideView, REVIEW_STEP, answered } from './guide.js'
 import type { ProfileLabelKey, Translate } from './messages.js'
 import { LAYOUT_PREVIEW_ITEMS, StandaloneLayoutPreview } from './preview.js'
 import { Suggestions } from './suggestions.js'
+import { TIPS, TipSection, type Tip, type TipAction } from './tips.js'
 import type { UniverseActions } from './universe.js'
 
 type Store = ReturnType<typeof createStandaloneStore>
+
+/** Their detail-only plugins need a model download or their own permission. The guide points to them at the end. */
+const SETUP_GROUPS = ['@miorin/dsh-atlas-profile#voice', '@miorin/dsh-atlas-profile#assistant']
 
 function feedbackText(t: Translate, status: ApplyResponse['status'], count: number): string {
   switch (status) {
@@ -61,14 +67,18 @@ function InstallModal({ t, installs, onApply }: {
   </>
 }
 
-function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesById, presetsById }: {
+/** In the guide the bar also moves between steps. Only its last step applies the draft. */
+interface GuideNav { review: boolean; answered: boolean; back?: () => void; next: () => void; toReview: () => void; finish: () => void }
+
+function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesById, presetsById, nav }: {
   store: Store; state: StandaloneStoreState; plan: EvaluatedPlan; t: Translate
   canToggle: boolean; canInstall: boolean
-  titlesById: ReadonlyMap<string, string>; presetsById: ReadonlyMap<string, string>
+  titlesById: ReadonlyMap<string, string>; presetsById: ReadonlyMap<string, string>; nav?: GuideNav
 }) {
   const listId = useId(), listRef = useRef<HTMLUListElement>(null), toggleRef = useRef<HTMLButtonElement>(null)
   const focusRow = useRef<number | undefined>(undefined)
-  const [expanded, setExpanded] = useState(false)
+  const [unfolded, setExpanded] = useState(false)
+  const editing = Boolean(nav && !nav.review), expanded = Boolean(nav?.review) || unfolded
   const { busy, notice, dismissedNotice, error, applyingPhase, outcomes } = state
   const count = plan.changes.length
   const review = Boolean(plan.conflicts.length || plan.changes.some(c => c.stale || c.blocked))
@@ -85,9 +95,9 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
   const installing = plan.installs.length > 0
   const showFeedback = Boolean(notice && !dismissedNotice)
   const isErr = Boolean(notice && notice.status !== 'applied')
-  if (!busy && !showFeedback && !count && !error) return null
+  if (!busy && !showFeedback && !count && !error && !nav) return null
 
-  return <div className="ap-bar" data-atlas-bar="">
+  return <div className="ap-bar" data-atlas-bar="" data-review={nav?.review ? '' : undefined}>
     {busy ? <p className="ap-message" role="status"><StateDot state="ongoing" />{t(applyingPhase === 'installing' ? 'progressInstalling' : 'progressApplying')}<progress /></p> : <>
       {showFeedback && notice && <>
         <div className="ap-row ap-feedback" data-error={isErr ? notice.status : undefined}>
@@ -111,10 +121,10 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
           })}
         </ul>}
       </>}
-      {(count > 0 || error) && <div data-atlas-changes="" onKeyDown={e => {
-        if (expanded && e.key === 'Escape' && e.currentTarget.contains(e.target as Node)) { e.preventDefault(); setExpanded(false); toggleRef.current?.focus({ preventScroll: true }) }
+      {(count > 0 || error || nav) && <div data-atlas-changes="" onKeyDown={e => {
+        if (expanded && !nav && e.key === 'Escape' && e.currentTarget.contains(e.target as Node)) { e.preventDefault(); setExpanded(false); toggleRef.current?.focus({ preventScroll: true }) }
       }}>
-        {count > 0 && <ul className="ap-changes" hidden={!expanded} id={listId} ref={listRef} aria-label={t('changes', { count })}>
+        {count > 0 && !editing && <ul className="ap-changes" hidden={!expanded} id={listId} ref={listRef} aria-label={t('changes', { count })}>
           {plan.changes.map((ch, idx) => {
             const valId = `${listId}-${idx}`
             const action = ch.enableChange === 'install-and-enable' ? t('install') : ch.enableChange === 'enable' ? t('enable') : ch.enableChange === 'disable' ? t('disable') : undefined
@@ -142,18 +152,25 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
           })}
         </ul>}
         <div className="ap-row ap-controls">
-          {count > 0 && <Button variant="ghost" ref={toggleRef} data-action="preview" data-atlas-details="" aria-expanded={expanded} aria-controls={listId} aria-description={blockedReason}
+          {nav?.back && <Button variant="ghost" className="ap-back" data-action="back" onClick={nav.back}>{t('back')}</Button>}
+          {count > 0 && !nav && <Button variant="ghost" ref={toggleRef} data-action="preview" data-atlas-details="" aria-expanded={expanded} aria-controls={listId} aria-description={blockedReason}
             onClick={e => { if (!expanded && e.detail === 0) focusRow.current = 0; setExpanded(!expanded) }}>
             {installing ? t(expanded ? 'hideCount' : 'showCount', { count }) : t(expanded ? 'hideChanges' : 'showChanges')}
             <IconChevronUpOutlineRegular className="ap-chevron" size={14} />
           </Button>}
           <div className="ap-actions" aria-live="polite">
-            <Button variant="outline" data-action="cancel" data-atlas-cancel="" title={t('discard')} onClick={() => void store.cancel()}>{t('cancel')}</Button>
-            {count > 0 && (installing && canApply
-              ? <InstallModal key={JSON.stringify(plan.installs)} t={t} installs={plan.installs} onApply={() => void store.apply()} />
-              : <Button variant="primary" data-action="apply" data-atlas-apply="" title={blockedReason} disabled={!canApply} onClick={() => void store.apply()}>
-                {installing ? t('reviewInstall') : t('applyCount', { count })}
-              </Button>)}
+            {editing && nav ? <>
+              {count > 0 && <Button variant="ghost" data-action="review" onClick={nav.toReview}>{t('showCount', { count })}</Button>}
+              <Button variant="primary" data-action="next" onClick={nav.next}>{t(nav.answered ? 'next' : 'skip')}</Button>
+            </> : <>
+              {(count > 0 || error) && <Button variant="outline" data-action="cancel" data-atlas-cancel="" title={t('discard')} onClick={() => void store.cancel()}>{t('cancel')}</Button>}
+              {nav && !count && <Button variant="primary" data-action="finish" onClick={nav.finish}>{t('finish')}</Button>}
+              {count > 0 && (installing && canApply
+                ? <InstallModal key={JSON.stringify(plan.installs)} t={t} installs={plan.installs} onApply={() => void store.apply()} />
+                : <Button variant="primary" data-action="apply" data-atlas-apply="" title={blockedReason} disabled={!canApply} onClick={() => void store.apply()}>
+                  {installing ? t('reviewInstall') : t('applyCount', { count })}
+                </Button>)}
+            </>}
           </div>
         </div>
       </div>}
@@ -162,13 +179,25 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
   </div>
 }
 
-export function StandaloneProfile({ store, state, t, canToggle, canInstall, open, close, universe }: {
+export function StandaloneProfile({ store, state, t, canToggle, canInstall, open, close, universe, guide, startDraft }: {
   store: Store; state: StandaloneStoreState; t: Translate; canToggle: boolean; canInstall: boolean
   open?: (owner?: string) => void; close: () => void; universe?: UniverseActions
+  guide: Guide; startDraft?: (prompt: string) => void
 }) {
   const id = useId(), [query, setQuery] = useState(''), inputRef = useRef<HTMLInputElement>(null)
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({})
+  const { view, step, tip } = useSyncExternalStore(guide.subscribe, guide.snapshot)
+  const askRef = useRef<HTMLHeadingElement>(null), viewRef = useRef<HTMLButtonElement>(null)
+  // Leaving a control that goes away moves the focus to what replaces it.
+  const arrive = useRef<'ask' | 'view' | undefined>(undefined)
+  useLayoutEffect(() => {
+    const target = arrive.current === 'ask' ? askRef.current : arrive.current ? viewRef.current : undefined
+    arrive.current = undefined
+    target?.focus()
+  }, [view, step, query])
   const { mode, snapshot, plan, busy, refreshing } = state
+  const appliedInGuide = view === 'guide' && state.notice?.status === 'applied'
+  useEffect(() => { if (appliedInGuide) guide.remember() }, [appliedInGuide, guide])
   const locked = busy || Boolean(refreshing)
   const toggleDisabled = locked || !canToggle || state.error === 'unverified'
 
@@ -289,6 +318,51 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
     </details>
   }
 
+  function renderPreset({ preset, previewState, missingMembers, pending }: PresetEvaluation) {
+    const meta = [missingMembers.length > 0 && t('missingMembers', { count: missingMembers.length }), previewState === 'partial' && t('partial'), pending && t('pending')].filter(Boolean).join(' · ')
+    return <div key={preset.id} className="ap-scene" data-preset={preset.id} data-state={previewState}>
+      <Checkbox label={preset.title} checked={previewState === 'on'} indeterminate={previewState === 'partial'}
+        disabled={toggleDisabled} onChange={() => store.togglePreset(preset.id, previewState !== 'on')} />
+      <small>{preset.description}</small>
+      {meta && <small className={pending ? 'ap-pending' : undefined}>{meta}</small>}
+    </div>
+  }
+
+  function tipAction({ prompt, plugin }: Tip, onScreen: readonly string[] = []): TipAction | undefined {
+    if (prompt) return startDraft && { label: t('draftRule'), run: () => startDraft(t(prompt)) }
+    if (!plugin) return
+    const item = snapshot!.items.find(i => i.owner === plugin)
+    if (item) return onScreen.includes(item.id) ? undefined : { label: item.title, run: () => { arrive.current = 'view'; setQuery(item.title); guide.show('all') } }
+    if (universe?.offers(plugin)) return { label: t('viewUniverse'), run: () => { if (universe.open(plugin)) close() } }
+  }
+
+  const viewSwitch = <div className="ap-segments ap-views" role="group" aria-label={t('viewLabel')}>
+    {(['guide', 'all'] satisfies ProfileView[]).map(value => <button key={value} ref={view === value ? viewRef : undefined} type="button"
+      data-atlas-view={value} aria-pressed={view === value} onClick={() => guide.show(value)}>{t(value === 'guide' ? 'guide' : 'allSettings')}</button>)}
+  </div>
+  const bar = (nav?: GuideNav) => <StandaloneBar key={nav ? nav.review ? 'review' : 'steps' : 'all'} store={store} state={state} plan={plan} t={t}
+    canToggle={canToggle} canInstall={canInstall} titlesById={titlesById} presetsById={presetsById} nav={nav} />
+
+  if (view === 'guide') {
+    const go = (next: number) => { arrive.current = 'ask'; guide.go(next) }
+    const setupGroups = new Set(snapshot.items.filter(i => i.source === 'installed' && i.control === 'detail' && i.group && SETUP_GROUPS.includes(i.group)).map(i => i.group!))
+    return <>
+      {viewSwitch}
+      <GuideView index={step} plan={plan} t={t} busy={busy} askRef={askRef} go={guide.go} tipAction={tipAction}
+        renderPreset={presetId => { const p = plan.presets.find(entry => entry.preset.id === presetId); return p && renderPreset(p) }}
+        renderItem={itemId => renderItem(plan.items[itemId])}
+        more={setupGroups.size ? () => {
+          arrive.current = 'view'
+          setOpenMap(prev => ({ ...prev, ...Object.fromEntries([...setupGroups].map(g => [`g:${g}`, true])) }))
+          guide.show('all')
+        } : undefined} />
+      {bar({
+        review: step === REVIEW_STEP, answered: answered(step, plan), back: step > 0 ? () => go(step - 1) : undefined,
+        next: () => go(step + 1), toReview: () => go(REVIEW_STEP), finish: () => { arrive.current = 'view'; guide.finish() },
+      })}
+    </>
+  }
+
   const knownGroups = new Set(snapshot.groups.map(g => g.id))
   const sections = snapshot.groups.flatMap(g => {
     const cols = visibleCollections.filter(c => c.collection.group === g.id)
@@ -304,6 +378,7 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
   const installedSectionCount = sections.filter(s => s.hasInstalled).length
 
   return <>
+    {viewSwitch}
     <div className="ap-search">
       <input ref={inputRef} type="search" data-atlas-search="" value={query} onChange={e => setQuery(e.currentTarget.value)}
         onKeyDown={e => { if (e.key === 'Escape' && query) { e.stopPropagation(); e.preventDefault(); setQuery('') } }}
@@ -314,15 +389,7 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
     {visiblePresets.length > 0 && <section className="ap-section ap-scenes" data-atlas-presets="">
       <h3>{t('workspaceHeading')}</h3>
       <div className="ap-scene-list">
-        {visiblePresets.map(({ preset, previewState, missingMembers, pending }) => {
-          const meta = [missingMembers.length > 0 && t('missingMembers', { count: missingMembers.length }), previewState === 'partial' && t('partial'), pending && t('pending')].filter(Boolean).join(' · ')
-          return <div key={preset.id} className="ap-scene" data-preset={preset.id} data-state={previewState}>
-            <Checkbox label={preset.title} checked={previewState === 'on'} indeterminate={previewState === 'partial'}
-              disabled={toggleDisabled} onChange={() => store.togglePreset(preset.id, previewState !== 'on')} />
-            <small>{preset.description}</small>
-            {meta && <small className={pending ? 'ap-pending' : undefined}>{meta}</small>}
-          </div>
-        })}
+        {visiblePresets.map(renderPreset)}
       </div>
     </section>}
     {sections.length > 0 && <section className="ap-more" data-atlas-groups="">
@@ -344,7 +411,8 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
         })}
       </div>
     </section>}
+    <TipSection tip={TIPS[tip]} action={tipAction(TIPS[tip])} t={t} busy={busy} next={guide.nextTip} />
     <Suggestions tools={universe} t={t} busy={busy} close={close} />
-    <StandaloneBar store={store} state={state} plan={plan} t={t} canToggle={canToggle} canInstall={canInstall} titlesById={titlesById} presetsById={presetsById} />
+    {bar()}
   </>
 }

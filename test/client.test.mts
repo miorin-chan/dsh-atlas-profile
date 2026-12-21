@@ -37,12 +37,22 @@ const plugin = registration!.factory(id => {
   throw new Error(`Unexpected client import ${id}`)
 })
 
-async function mount(t: TestContext, denied: string[] = [], shell?: unknown) {
+const viewKey = 'dsh.atlas-profile.view.v1'
+
+/** Most tests cover all settings. Pass an empty store to start like a first visit, in the guide. */
+async function mount(t: TestContext, denied: string[] = [], shell?: unknown, storage = new Map([[viewKey, 'all']])) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => { storage.set(key, value) },
+  } })
+  t.after(() => { previous ? Object.defineProperty(globalThis, 'localStorage', previous) : delete globals.localStorage })
   const slots = new Map<string, any>()
   const cleanup: Array<() => void> = []
   const injections = new Map<string, (scope: { get(name: string): unknown }) => () => void>()
   const close = t.mock.fn()
   const opened: Array<string | undefined> = []
+  const startSession = t.mock.fn((_workspace: unknown, _draft: { prompt: string; whenDraftExists: string }) => {})
   const nav = { openBundle: (owner: string) => opened.push(owner), openList: () => opened.push(undefined) }
   const attach = (name: string, service: unknown) => {
     const detach = injections.get(name)!({ get(key) { assert.equal(key, name); return service } })
@@ -51,7 +61,7 @@ async function mount(t: TestContext, denied: string[] = [], shell?: unknown) {
   }
   let labels: Record<string, Record<string, string>> = {}
   plugin.apply({
-    get: (key: string) => (key === 'pluginNavigation' ? nav : undefined),
+    get: (key: string) => (key === 'pluginNavigation' ? nav : key === 'uiWorkspace' ? { startSession } : undefined),
     inject(keys: string[], install: (scope: { get(name: string): unknown }) => () => void) {
       assert.equal(keys.length, 1)
       assert.ok(keys[0].startsWith('atlas:') || keys[0] === 'atlasUniverse')
@@ -118,7 +128,9 @@ async function mount(t: TestContext, denied: string[] = [], shell?: unknown) {
   const values = (key: string) => renderer.root.findAll(node => typeof node.type === 'string' && node.props[`data-${key}`] !== undefined)
     .map(node => node.props[`data-${key}`])
   const search = (value: string) => act(async () => find('atlas-search', '').props.onChange({ currentTarget: { value } }))
-  return { open, openCopy, close, opened, attach, unmount, find, action, click, text, values, search }
+  const step = (id: string) => act(async () => find('atlas-step', id).props.onClick())
+  const show = (view: 'guide' | 'all') => act(async () => find('atlas-view', view).props.onClick())
+  return { open, openCopy, close, opened, startSession, attach, unmount, find, action, click, text, values, search, step, show }
 }
 
 function makeStandaloneSnapshot(empty = false): StandaloneSnapshot {
@@ -949,4 +961,173 @@ test('an unfamiliar settings shell falls back to the package page of Profile', a
     await link(ui).follow()
     assert.deepEqual(ui.opened, ['@miorin/dsh-atlas-profile'], name)
   }
+})
+
+test('the guide asks one question at a time, only drafts until review, and steps aside once finished', async t => {
+  const posts: Array<{ operations: Array<{ itemId: string }> }> = []
+  let currentSnap = buildBundledSnap(['@miorin/dsh-activity-hub'])
+  t.mock.method(globalThis, 'fetch', async (_url: string, init?: RequestInit) => {
+    if (!init?.method || init.method === 'GET') return Response.json(currentSnap)
+    const cmd = JSON.parse(String(init.body))
+    posts.push(cmd)
+    currentSnap = buildBundledSnap(['@miorin/dsh-activity-hub', ...cmd.operations.map((op: { owner: string }) => op.owner)])
+    return Response.json({
+      version: 1, status: 'applied', snapshot: currentSnap,
+      outcomes: cmd.operations.map((op: { itemId: string; owner: string }) => ({ itemId: op.itemId, owner: op.owner, status: 'applied' })),
+    })
+  })
+  const storage = new Map<string, string>()
+  const ui = await mount(t, [], undefined, storage)
+  const pick = (id: string) => act(async () => ui.find('preset', id).findByType('checkbox-stub' as any).props.onChange())
+
+  // A first visit starts at the first question with nothing chosen, and never offers to apply before review.
+  assert.deepEqual(ui.values('atlas-guide'), ['projects'])
+  assert.deepEqual(ui.values('preset'), ['projects'])
+  assert.equal(ui.find('preset', 'projects').props['data-state'], 'off')
+  assert.deepEqual(ui.values('action'), ['next'])
+  assert.match(ui.text(), /跳过/)
+  assert.equal(storage.size, 0)
+
+  await pick('projects')
+  assert.match(ui.text(), /下一步/)
+  assert.deepEqual(ui.values('action'), ['review', 'next'])
+  await ui.click('next')
+  assert.deepEqual(ui.values('preset'), ['sidebar-inbox', 'background'])
+  // Activity hub already runs, so one of the two choices is partly on without a draft of its own.
+  assert.equal(ui.find('preset', 'background').props['data-state'], 'partial')
+
+  // Both views edit one draft. Coming back resumes the same step.
+  await ui.show('all')
+  assert.equal(ui.find('preset', 'projects').props['data-state'], 'on')
+  assert.deepEqual(ui.values('atlas-guide'), [])
+  assert.equal(storage.get(viewKey), 'all')
+  await ui.show('guide')
+  assert.deepEqual(ui.values('atlas-guide'), ['waiting'])
+
+  await ui.step('wrap-up')
+  assert.deepEqual(ui.values('preset'), ['archive', 'focus'])
+  await ui.click('back')
+  assert.deepEqual(ui.values('atlas-guide'), ['waiting'])
+
+  // Another copy of the page, such as the one in Universe, stands at the same step with the same draft.
+  await ui.unmount()
+  await ui.open()
+  assert.deepEqual(ui.values('atlas-guide'), ['waiting'])
+  assert.ok(ui.values('action').includes('review'))
+
+  // Review lists every change without unfolding, then the native confirmation installs them.
+  await ui.click('review')
+  assert.deepEqual(ui.values('atlas-guide'), ['review'])
+  assert.deepEqual(ui.values('atlas-change').sort(), [
+    '@miorin/dsh-session-list-toggle#enabled', '@miorin/dsh-session-workspace-label#enabled', '@miorin/dsh-workspace-title-badge#enabled',
+  ])
+  assert.equal(posts.length, 0)
+  await ui.click('apply')
+  assert.equal(posts.length, 0)
+  await ui.click('confirm')
+  assert.equal(posts.length, 1)
+  assert.equal(posts[0].operations.length, 3)
+
+  assert.match(ui.text(), /已应用 3 项更改/)
+  assert.deepEqual(ui.values('atlas-change'), [])
+  await ui.click('finish')
+  assert.deepEqual(ui.values('atlas-guide'), [])
+  assert.ok(ui.find('atlas-search', ''))
+  await ui.show('guide')
+  assert.deepEqual(ui.values('atlas-guide'), ['projects'])
+})
+
+test('the guide offers device preferences only while their plugin runs, and leads to plugins that need their own setup', async t => {
+  let currentSnap = buildBundledSnap([])
+  t.mock.method(globalThis, 'fetch', async () => Response.json(currentSnap))
+  const ui = await mount(t, [], undefined, new Map())
+  const listView = '@miorin/dsh-session-list-toggle#default-view', wide = '@miorin/dsh-aggressive-sidebar#wide-layout'
+
+  await ui.step('window')
+  assert.deepEqual(ui.values('atlas-item'), [wide])
+  assert.deepEqual(ui.values('atlas-preview'), ['start', 'open'])
+  assert.deepEqual(ui.values('preset'), ['mobile'])
+  assert.match(ui.text(), /跳过/)
+  await act(async () => ui.find('option', 'keep-left').props.onClick())
+  assert.equal(ui.find('atlas-preview', 'open').props['data-mode'], 'wide')
+  assert.match(ui.text(), /下一步/)
+  await ui.step('review')
+  assert.deepEqual(ui.values('atlas-more'), [])
+  await ui.click('cancel')
+  assert.match(ui.text(), /还没有要做的更改/)
+
+  await ui.unmount()
+  const voice = '@miorin/dsh-qwen3-asr'
+  currentSnap = buildBundledSnap(['@miorin/dsh-session-list-toggle'], {
+    extraBundles: { [voice]: { owner: voice, installed: true, enabled: false, rowState: 'disabled', metaTitle: '语音输入' } },
+    extraItems: [{
+      id: `${voice}#detail`, localId: 'detail', owner: voice, control: 'detail', title: '语音输入', keywords: [], group: '@miorin/dsh-atlas-profile#voice',
+      joins: [], options: [], preferences: [], scopes: { enabled: false, profile: false, device: false }, source: 'installed', profileSaved: {}, profileWritable: {},
+    }],
+  })
+  await ui.open()
+  await ui.step('window')
+  assert.deepEqual(ui.values('atlas-item'), [wide, listView])
+  await ui.step('review')
+  await ui.click('more')
+  assert.deepEqual(ui.values('atlas-guide'), [])
+  assert.equal(ui.find('group', '@miorin/dsh-atlas-profile#voice').props.open, true)
+})
+
+test('tips draft a prompt without sending it, point at known plugins and stay plain text otherwise', async t => {
+  t.mock.method(Math, 'random', () => 0)
+  const mention = '@miorin/dsh-session-mention', rewind = '@miorin/dsh-session-rewind'
+  const known: StandaloneSnapshot['items'][number] = {
+    id: `${mention}#enabled`, localId: 'enabled', owner: mention, control: 'switch', title: '引用到新对话', keywords: [], group: '@miorin/dsh-atlas-profile#continue', joins: [],
+    options: [{ id: 'on', label: '开启', target: { enabled: true }, requires: [], conflicts: [] }, { id: 'off', label: '关闭', target: { enabled: false }, requires: [], conflicts: [] }],
+    preferences: [], scopes: { enabled: true, profile: false, device: false }, source: 'installed', profileSaved: {}, profileWritable: {},
+  }
+  const snap = buildBundledSnap([], {
+    extraBundles: { [mention]: { owner: mention, installed: true, enabled: false, rowState: 'disabled', rowId: 'row-mention', entryId: 'entry-mention' } }, extraItems: [known],
+  })
+  t.mock.method(globalThis, 'fetch', async () => Response.json(snap))
+  const ui = await mount(t)
+
+  // The draft of settings survives leaving for a new session.
+  await act(async () => ui.find('preset', 'focus').findByType('checkbox-stub' as any).props.onChange())
+  assert.deepEqual(ui.values('atlas-tip'), ['archive'])
+  await ui.click('tip')
+  assert.equal(ui.close.mock.callCount(), 1)
+  assert.equal(ui.startSession.mock.callCount(), 1)
+  const [workspace, draft] = ui.startSession.mock.calls[0].arguments
+  assert.equal(workspace, undefined)
+  assert.equal(draft.whenDraftExists, 'append')
+  assert.match(draft.prompt, /AGENTS\.md.*我确认后再写入/)
+  assert.equal(ui.find('preset', 'focus').props['data-state'], 'on')
+  await ui.click('cancel')
+
+  await ui.click('next-tip')
+  assert.deepEqual(ui.values('atlas-tip'), ['repeat'])
+  await ui.click('next-tip')
+  assert.deepEqual(ui.values('atlas-tip'), ['topic'])
+  await ui.click('tip')
+  assert.equal(ui.find('atlas-search', '').props.value, '引用到新对话')
+  assert.deepEqual(ui.values('atlas-item'), [`${mention}#enabled`])
+
+  // Not bundled and no Universe: words only. Universe adds a way there.
+  await ui.click('next-tip')
+  assert.deepEqual(ui.values('atlas-tip'), ['rephrase'])
+  assert.ok(!ui.values('action').includes('tip'))
+  const openDiscovery = t.mock.fn()
+  await act(async () => { ui.attach('atlasUniverse', {
+    refresh: async () => {}, getSnapshot: () => ({ members: [] }), subscribe: () => () => {}, open: () => {},
+    suggestions: () => [{ name: rewind, text: '改写之前的消息' }], openDiscovery,
+  }) })
+  await ui.click('tip')
+  assert.deepEqual(openDiscovery.mock.calls[0].arguments, [rewind])
+
+  // The guide does not repeat a choice that is already on the page.
+  await ui.show('guide')
+  await ui.step('waiting')
+  assert.deepEqual(ui.values('atlas-tip'), ['done'])
+  assert.ok(!ui.values('action').includes('tip'))
+  await ui.step('projects')
+  await ui.click('tip')
+  assert.deepEqual(ui.values('atlas-guide'), [])
+  assert.equal(ui.find('atlas-search', '').props.value, '引用到新对话')
 })

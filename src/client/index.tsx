@@ -9,11 +9,13 @@ import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots
 import { useEffect, useId, useRef, useSyncExternalStore } from 'react'
 import { createStandaloneStore } from '../lib/standalone-store.js'
 import { glide } from './glide.js'
+import { createGuide } from './guide-state.js'
 import { LABELS } from './labels.js'
 import type { ProfileLabelKey, Translate } from './messages.js'
 import { openSettings } from './open-settings.js'
 import { StandaloneProfile } from './standalone.js'
 import { CSS } from './styles.js'
+import { TIPS } from './tips.js'
 import { createSuggestionQueue, universeLink, useUniverse } from './universe.js'
 
 const PACKAGE = '@miorin/dsh-atlas-profile'
@@ -47,6 +49,7 @@ export function apply(ctx: ClientContext): void {
   const t: Translate = ctx.locale.bind(NS)
   const standalone = createStandaloneStore((serviceKey, install) => ctx.inject([serviceKey], install))
   const suggestionQueue = createSuggestionQueue()
+  const guide = createGuide(TIPS.length)
   const universeListeners = new Set<() => void>()
   let universe: unknown
   let disposed = false
@@ -95,6 +98,13 @@ export function apply(ctx: ClientContext): void {
       if (owner) nav.openBundle(owner)
       else nav.openList()
     } : undefined
+    // The prompt waits in a new session. Only the user sends it.
+    const workspace: { startSession?: (workspaceId: undefined, draft: { prompt: string; whenDraftExists: 'append' }) => void } | undefined
+      = ctx.get?.('uiWorkspace')
+    const startDraft = typeof workspace?.startSession === 'function' ? (prompt: string) => {
+      close()
+      workspace.startSession?.(undefined, { prompt, whenDraftExists: 'append' })
+    } : undefined
     // Settings and Universe lead to each other. Without Universe the way out is the native plugin list.
     const home = universeLink(universeSvc, close)
     const link: { to: 'openSettings' | 'openUniverse' | 'pluginList'; go: () => void } | undefined = home?.inside
@@ -120,7 +130,8 @@ export function apply(ctx: ClientContext): void {
       aria-busy={Boolean(standaloneState.busy || standaloneState.refreshing)}>
       {heading}
       <StandaloneProfile store={standalone} state={standaloneState} t={t}
-        canToggle={canToggle} canInstall={canInstall} open={open} close={close} universe={tools} />
+        canToggle={canToggle} canInstall={canInstall} open={open} close={close} universe={tools}
+        guide={guide} startDraft={startDraft} />
     </section>
   }
 

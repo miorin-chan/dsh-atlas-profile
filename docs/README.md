@@ -20,8 +20,8 @@
   并由独立资产路由附带 `sandbox` CSP 下发）、`joins`、`requires` 与 `conflicts`。
   没有声明的包留在原生插件管理器；同包内单个偏好或条目损坏只隔离受影响项，重复设置 ID 冲突会标记并禁止写入。
 - **随包默认预设与共享草稿**（[presets.ts](../src/lib/presets.ts) 与 [planner.ts](../src/lib/planner.ts)）：
-  随 Profile 提供十个标准分组、侧栏待办开放组合元数据与默认固定预设（`focus`、
-  `background`、`projects`、`sidebar-inbox`）及八语离线回退资料。
+  随 Profile 提供十个标准分组、侧栏待办开放组合元数据与默认固定预设（`projects`、`sidebar-inbox`、
+  `background`、`archive`、`focus`、`mobile`，顺序与导览一致）及八语离线回退资料。
   全新配置档只装 Profile 即可离线浏览、搜索、试选并核对缺失包与预计安装源；已安装包始终以本机声明为准。
   共享草稿按操作顺序合并显式目标，改选同一控件会撤下上次附带的隐含依赖；手动预装缺包后返回可按实际声明重算而不重复补装。
   `requires` 递归展开去重并检测环、悬空与冲突，`conflicts` 做顺序无关检测；启用时按拓扑序先依赖后消费方，
@@ -45,6 +45,13 @@
   与打开右栏后的两幅跨插件联动布局图，直接根据共享草稿与当前生效配置（含 `inherited` 默认偏好）实时更新，
   并随 DSH 主题 token 同步深浅配色。
 
+- **导览与小贴士**（[guide.tsx](../src/client/guide.tsx)、
+  [guide-state.ts](../src/client/guide-state.ts) 与 [tips.tsx](../src/client/tips.tsx)）：导览的步骤是一张静态表，
+  每步列出问题、预设、设置 ID 和小贴士，沿用「全部设置」的渲染函数、草稿与操作栏。
+  视图、步骤和当前小贴士保存在客户端实例中，「设置」与万物里的两份页面共用。
+  只有「以后直接打开全部设置」写入本机，键为 `dsh.atlas-profile.view.v1`；读写失败时只在本次页面有效。
+  增加小贴士时，在 `TIPS` 添加一项并补齐八种语言的主张与理由。
+
 ```ts
 const view = await atlasSettings.open('@miorin/dsh-session-draft#enabled', 'zh-CN')
 view.select('on')
@@ -54,6 +61,9 @@ const inbox = await atlasSettings.openCollection('@miorin/dsh-activity-hub#inbox
 const changes = inbox.select('on')
 await inbox.apply()
 ```
+
+导览的真实页面检查在工作区 `tools/atlas-leaf-pilot/guide.mts`，覆盖深浅色、1440 与 390 宽度、键盘移动、
+预填草稿、核对应用和刷新后的默认视图。
 
 参见[契约测试](../test/contract.test.mts)、[草稿规划测试](../test/planner.test.mts)、
 [开关与开放组合测试](../test/switches.test.mts)、

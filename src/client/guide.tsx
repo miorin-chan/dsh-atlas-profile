@@ -1,0 +1,69 @@
+import { Button, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ReactNode, Ref } from 'react'
+import type { EvaluatedPlan } from '../lib/planner.js'
+import type { ProfileLabelKey, Translate } from './messages.js'
+import { LAYOUT_GROUP, StandaloneLayoutPreview, WIDE_ITEM } from './preview.js'
+import { TIPS, TipBody, type Tip, type TipAction, type TipId } from './tips.js'
+
+const LIST_VIEW_ITEM = '@miorin/dsh-session-list-toggle#default-view'
+
+interface Step { id: string; label: ProfileLabelKey; ask: ProfileLabelKey; items: readonly string[]; presets: readonly string[]; tip?: TipId }
+export const STEPS: readonly Step[] = [
+  { id: 'projects', label: 'stepProjects', ask: 'askProjects', items: [], presets: ['projects'], tip: 'topic' },
+  { id: 'waiting', label: 'stepWaiting', ask: 'askWaiting', items: [], presets: ['sidebar-inbox', 'background'], tip: 'done' },
+  { id: 'wrap-up', label: 'stepWrapUp', ask: 'askWrapUp', items: [], presets: ['archive', 'focus'], tip: 'archive' },
+  { id: 'window', label: 'stepWindow', ask: 'askWindow', items: [WIDE_ITEM, LIST_VIEW_ITEM], presets: ['mobile'], tip: 'note' },
+  { id: 'review', label: 'stepReview', ask: 'askReview', items: [], presets: [] },
+]
+export const REVIEW_STEP = STEPS.length - 1
+
+/** Settings this step can edit now. Device preferences need their plugin running, so they join the guide later. */
+function editable(step: Step, plan: EvaluatedPlan): string[] {
+  return step.items.filter(id => {
+    const ev = plan.items[id]
+    return ev && !ev.item.problem && (ev.item.scopes.enabled || ev.bundle.rowState === 'active')
+  })
+}
+
+/** Whether anything this step offers is on or about to change. Otherwise moving on means skipping it. */
+export function answered(index: number, plan: EvaluatedPlan): boolean {
+  const step = STEPS[index]
+  return plan.presets.some(p => step.presets.includes(p.preset.id) && (p.previewState !== 'off' || p.pending))
+    || editable(step, plan).some(id => plan.items[id].pending || plan.items[id].previewOption?.target.enabled === true)
+}
+
+export function GuideView({ index, plan, t, busy, askRef, go, renderPreset, renderItem, tipAction, more }: {
+  index: number; plan: EvaluatedPlan; t: Translate; busy: boolean; askRef: Ref<HTMLHeadingElement>; go: (step: number) => void
+  renderPreset: (id: string) => ReactNode; renderItem: (id: string) => ReactNode
+  tipAction: (tip: Tip, onScreen: readonly string[]) => TipAction | undefined
+  /** Leads to installed plugins the guide leaves out because they need a download or their own permission. */
+  more?: () => void
+}) {
+  const step = STEPS[index], items = editable(step, plan)
+  const tip = TIPS.find(entry => entry.id === step.tip)
+  const onScreen = [...items, ...plan.presets.flatMap(p => step.presets.includes(p.preset.id) ? p.preset.members : [])]
+  return <div className="ap-guide" data-atlas-guide={step.id}>
+    <div className="ap-steps" role="group" aria-label={t('guideSteps')}>
+      {STEPS.map(({ id, label }, i) => <button key={id} type="button" data-atlas-step={id}
+        aria-current={i === index ? 'step' : undefined} onClick={() => go(i)}>{i + 1} {t(label)}</button>)}
+    </div>
+    <div className="ap-step" key={step.id}>
+      <h3 ref={askRef} tabIndex={-1}>{t(step.ask)}</h3>
+      {items.length > 0 && <div className="ap-section">
+        <StandaloneLayoutPreview groupId={LAYOUT_GROUP} visibleItems={items.map(id => plan.items[id])} plan={plan} t={t} />
+        {items.map(renderItem)}
+      </div>}
+      {step.presets.length > 0 && <div className="ap-section ap-scenes"><div className="ap-scene-list">{step.presets.map(renderPreset)}</div></div>}
+      {tip && <TipBody tip={tip} action={tipAction(tip, onScreen)} t={t} busy={busy} />}
+      {index === REVIEW_STEP && <>
+        <p>{t(plan.changes.length ? 'reviewHint' : 'reviewEmpty')}</p>
+        {more && <div className="ap-row ap-item ap-tip" data-atlas-more="">
+          <span>{t('needsSetup')}</span>
+          <Button variant="ghost" size="sm" className="ap-manage" data-action="more" onClick={more}>
+            {t('allSettings')}<IconRightUpOutlineRegular size={14} />
+          </Button>
+        </div>}
+      </>}
+    </div>
+  </div>
+}

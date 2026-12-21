@@ -100,6 +100,7 @@ export interface UniverseActions {
   maintain(owner: string): boolean
   batch: Suggestion[]
   shuffle?: () => void
+  offers(name: string): boolean
   open(name: string): boolean
 }
 
@@ -119,8 +120,9 @@ export function useUniverse(
       if (!live || !incompatibleSet(inventory(service)).has(owner)) return false
       try { service.open(owner); return true } catch { return false }
     }
+    const offers = (name: string) => Boolean(live && inventory(service) && suggestions(service, locale)?.has(name))
     const open = (name: string) => {
-      if (!live || !inventory(service) || !suggestions(service, locale)?.has(name)) return false
+      if (!offers(name)) return false
       try {
         if (!service.openDiscovery) return false
         service.openDiscovery(name)
@@ -143,7 +145,7 @@ export function useUniverse(
       warnedKey = nextKey
       if (!members) return setTools(undefined)
       const { batch, more } = queue.read(suggestions(service, locale))
-      setTools({ service, locale, incompatible, maintain, batch, shuffle: more ? shuffle : undefined, open })
+      setTools({ service, locale, incompatible, maintain, batch, shuffle: more ? shuffle : undefined, offers, open })
     }
     let unsubscribe: (() => void) | undefined
     const start = async () => {

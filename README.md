@@ -5,9 +5,13 @@
 Install and enable this plugin on its own, then open **Settings → Atlas**
 to configure independent DeepSeek Harness plugins by experience:
 
+- **Follow the guide**: a first visit asks a few questions in five steps: projects,
+  waiting, wrapping up, window and review.
+  Skip any step. Plugins only change when you apply at the end.
+  Afterwards this device opens **All settings** first, and you can return to the guide at any time.
 - **Browse and preview bundled default presets offline**: search and combine bundled presets such
-  as **Find sessions quickly**, **Work in the background**, **Switch between projects**,
-  and **Handle pending tasks in the sidebar** in one shared in-memory draft.
+  as **Switch between projects**, **Handle pending tasks in the sidebar**, **Work in the background**,
+  **Archive and move on**, **Find sessions quickly**, and **Use DSH on a phone** in one shared in-memory draft.
   Missing plugins are flagged and listed with package name, version, and expected registry
   in a native confirmation dialog; installation runs only when you choose **Install and apply**.
 - **Discover settings from installed plugins automatically**: read `atlas/settings.json` directly
@@ -17,6 +21,9 @@ to configure independent DeepSeek Harness plugins by experience:
 - **Live layout preview and shared draft**: compare startup and right-panel layouts
   under **Appearance and layout** (searchable via `layout preview`), expand **Show changes** to inspect installations,
   toggles, preferences, and affected presets, revert individual items, or cancel the whole draft.
+- **Pick up a habit**: each tip explains one way of working, such as keeping conclusions
+  in the workspace before archiving a session.
+  **Ask the assistant to add it to AGENTS.md** prepares a prompt in a new session for you to review and send.
 - **Edit device-scoped preferences**: changes such as **Default session list view**, **Hide session list**,
   and **Default watched sessions view** switch the current page immediately and persist on this device.
   Same-origin changes or plugin remounts keep your draft visible and ask you to review before overwriting.

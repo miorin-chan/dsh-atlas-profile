@@ -98,6 +98,29 @@ export const CSS = `
   font: inherit; font-size: 13px; line-height: 20px; background: transparent; color: var(--ap-secondary); cursor: pointer; }
 [data-atlas-profile] .ap-segments button[aria-pressed=true] { background: var(--dsw-alias-bg-layer-2); box-shadow: 0 0 0 1px var(--dsw-alias-border-l2); color: var(--dsw-alias-label-primary); }
 [data-atlas-profile] .ap-segments button:disabled { cursor: default; opacity: .55; }
+[data-atlas-profile] .ap-views { width: fit-content; max-width: 100%; margin-bottom: 20px; }
+[data-atlas-profile] .ap-steps { display: flex; flex-wrap: wrap; gap: 2px 4px; margin: 0 0 18px -8px; }
+[data-atlas-profile] .ap-steps button {
+  border: 0; border-radius: var(--dsw-radius-xs,6px); padding: 3px 8px; font: inherit; font-size: 13px; line-height: 20px;
+  background: none; color: var(--ap-secondary); cursor: pointer;
+}
+[data-atlas-profile] .ap-steps button[aria-current] { color: var(--dsw-alias-label-primary); font-weight: 500; }
+/* The bar stays put between short steps. Review has its list inside the bar instead. */
+[data-atlas-profile] .ap-guide:not([data-atlas-guide="review"]) { min-height: 330px; }
+[data-atlas-profile] .ap-step > h3 { font-size: 16px; line-height: 24px; margin-bottom: 12px; outline: none; scroll-margin-block: 96px 200px; }
+[data-atlas-profile] .ap-step > * + .ap-section { margin-top: 12px; }
+[data-atlas-profile] .ap-step > h3 + .ap-section { margin-top: 0; }
+[data-atlas-profile] .ap-step .ap-scenes { padding-block: 10px; }
+[data-atlas-profile] .ap-step .ap-scene-list { grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0 -8px; }
+[data-atlas-profile] .ap-step .ap-scene { background-color: transparent; }
+[data-atlas-profile] .ap-step :is(.ap-feature,.ap-layout-preview) { margin-inline-start: 0; }
+[data-atlas-profile] .ap-step .ap-layout-preview { padding-top: 14px; }
+[data-atlas-profile] .ap-step .ap-section > .ap-feature:first-child { border-top: 0; }
+[data-atlas-profile] .ap-tip { padding-block: 10px; }
+[data-atlas-profile] .ap-tip > span { min-width: 0; flex: 1 1 14em; }
+[data-atlas-profile] .ap-step > .ap-tip {
+  margin-top: 14px; padding: 10px var(--ap-inset); border: 0; border-radius: var(--dsw-radius-md, 12px); background: var(--dsw-alias-bg-module-platform);
+}
 [data-atlas-profile] .ap-chevron { color: var(--ap-secondary); flex: none; }
 [data-atlas-profile] [aria-expanded=true] > .ap-chevron { transform: rotate(180deg); }
 [data-atlas-profile] .ap-scenes { padding-block: 16px; }
@@ -173,7 +196,9 @@ export const CSS = `
 [data-atlas-profile] .ap-changes strong { color: var(--dsw-alias-label-primary); font-weight: 500; }
 [data-atlas-profile] .ap-changes .ap-icon { margin-inline-end: 4px; }
 [data-atlas-profile] .ap-controls { flex: none; }
-[data-atlas-profile] [data-atlas-details] { margin-inline-start: -6px; padding-inline: 6px; color: var(--ap-secondary); }
+[data-atlas-profile] .ap-bar[data-review] { max-height: 70dvh; }
+[data-atlas-profile] .ap-bar[data-review] .ap-changes { --ap-list-height: min(420px, 50dvh); }
+[data-atlas-profile] :is([data-atlas-details],.ap-back) { margin-inline-start: -6px; padding-inline: 6px; color: var(--ap-secondary); }
 :is([data-atlas-profile],.ap-install-dialog) .ap-actions {
   display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-inline-start: auto; min-width: 0;
 }
@@ -198,6 +223,7 @@ export const CSS = `
 @media (hover: hover) {
   [data-atlas-profile] :is(.ap-group,.ap-composite) > summary:hover { color: var(--ap-accent); }
   [data-atlas-profile] .ap-scene:has(input:enabled:not(:checked,:indeterminate)):hover { background-color: var(--dsw-alias-interactive-bg-hover); }
+  [data-atlas-profile] .ap-steps button:hover { background: var(--dsw-alias-interactive-bg-hover); }
 }
 @container atlas-profile (min-width: 520px) {
   [data-atlas-profile] .ap-scene-list { grid-template-columns: 1fr 1fr; gap: 10px 14px; margin: 10px 0 0; }
@@ -232,7 +258,7 @@ export const CSS = `
   [data-atlas-profile] .ap-bar .ap-icon { width: 40px; }
   [data-atlas-profile] .ap-icon { width: 36px; height: 36px; }
   [data-atlas-profile] .ap-toggle { min-height: 44px; }
-  [data-atlas-profile] .ap-segments button { min-height: 36px; }
+  [data-atlas-profile] :is(.ap-segments,.ap-steps) button { min-height: 36px; }
 }
 /* Folds slide both ways and arriving content fades, at the pace of the native dialogs. Removed content leaves at once. */
 @keyframes ap-fade { from { opacity: 0; } }
@@ -246,7 +272,7 @@ export const CSS = `
   [data-atlas-profile] .ap-tri:not([data-dragging])::before { transition: width .14s ease, opacity .14s ease; }
   [data-atlas-profile] .ap-chevron { transition: transform .16s ease; }
   [data-atlas-profile] :is(.ap-scene,.ap-segments button) { transition: background-color .12s ease, box-shadow .12s ease, color .12s ease; }
-  [data-atlas-profile] > :is(.ap-search,.ap-section,.ap-more,.ap-message), [data-atlas-suggestions] .ap-item,
+  [data-atlas-profile] > :is(.ap-search,.ap-section,.ap-more,.ap-message), :is([data-atlas-suggestions],[data-atlas-tips]) .ap-item, [data-atlas-profile] .ap-step,
   [data-atlas-profile] .ap-bar > :is(.ap-message,.ap-feedback,.ap-outcomes) { animation: ap-fade var(--ap-motion); }
   [data-atlas-profile] .ap-bar { animation: ap-rise var(--ap-motion); }
 

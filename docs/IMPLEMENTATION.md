@@ -59,6 +59,16 @@
 浏览器不支持、用户要求减少动态效果，或上一次过渡尚未结束时，直接跳转。
 过渡期间页面不响应点击，约三分之一秒。
 
+## 小贴士预填新对话
+
+「请助手写进 `AGENTS.md`」先关闭当前页面，
+再调用 DSH 的工作区服务 `uiWorkspace.startSession(undefined, { prompt, whenDraftExists: 'append' })`。
+第一个参数留空表示当前或最近使用的工作区。
+DSH 会回到该工作区尚未发送的新对话，把文字接在已有草稿后面，不发送。
+
+服务在渲染时用 `ctx.get('uiWorkspace')` 读取，不列为必需依赖。
+服务或方法缺失时隐藏按钮，只显示小贴士文字。
+
 ## 升级 DSH 时复查
 
 1. 先看新版本是否提供打开指定设置页的公开接口。
@@ -66,5 +76,7 @@
 2. 否则在工作区根目录运行 `node tools/atlas-leaf-pilot/universe-links.mts`，在一次性 DSH Web 中核对往返跳转。
 
 脚本也会检查两个方向的过渡是否真的移动了配置页，以及结束后有无残留。
+
+另外运行 `node tools/atlas-leaf-pilot/guide.mts`，核对小贴士仍然只预填文字、不发送，且保留未发出的草稿。
 
 [客户端界面测试](../test/client.test.mts)覆盖三种场景、各种失效情形的回退，以及不播放过渡的条件。
