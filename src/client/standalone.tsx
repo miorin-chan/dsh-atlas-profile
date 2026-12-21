@@ -12,50 +12,11 @@ import {
 import type { createStandaloneStore, StandaloneStoreState } from '../lib/standalone-store.js'
 import { CompositeSummary } from './composite-switch.js'
 import type { Translate } from './messages.js'
-import { LayoutPreview, type LayoutPreviewSettings } from './preview.js'
+import { StandaloneLayoutPreview } from './preview.js'
 import { Suggestions } from './suggestions.js'
 import type { UniverseActions } from './universe.js'
 
 type Store = ReturnType<typeof createStandaloneStore>
-
-const LAYOUT_GROUP = '@miorin/dsh-atlas-profile#layout'
-const LAYOUT_IDS = {
-  collapsed: '@miorin/dsh-subtle-sidebar#enabled',
-  quick: '@miorin/dsh-workspace-switcher#enabled',
-  counts: '@miorin/dsh-collapsed-sidebar-status#enabled',
-  jobs: '@miorin/dsh-background-jobs-sidebar#inbox',
-  activity: '@miorin/dsh-activity-hub#surface',
-  files: '@miorin/dsh-preview-file-navigation#enabled',
-  badge: '@miorin/dsh-workspace-title-badge#enabled',
-  wide: '@miorin/dsh-aggressive-sidebar#wide-layout',
-  views: '@miorin/dsh-session-list-toggle#enabled',
-  hideList: '@miorin/dsh-session-list-toggle#hide-list',
-} as const
-
-function effectiveOption(ev?: ItemEvaluation) {
-  if (!ev || ev.item.control === 'detail') return undefined
-  if (ev.explicitDraft) return ev.item.options.find(o => o.id === ev.explicitDraft!.optionId)
-  if (ev.impliedOption) return ev.impliedOption
-  return findMatchingOption(ev.item, ev.bundle.rowState === 'active', ev.savedPrefs, false)
-}
-
-function layoutPreviewSettings(plan: EvaluatedPlan): LayoutPreviewSettings {
-  const on = (id: string) => effectiveOption(plan.items[id])?.target.enabled === true
-  const wideEv = plan.items[LAYOUT_IDS.wide]
-  const wideOpt = effectiveOption(wideEv)
-  const wide = wideOpt ? wideOpt.target.enabled === true : wideEv?.bundle.rowState === 'active'
-  return {
-    collapsed: on(LAYOUT_IDS.collapsed),
-    quick: on(LAYOUT_IDS.quick),
-    counts: on(LAYOUT_IDS.counts),
-    jobs: on(LAYOUT_IDS.jobs) && on(LAYOUT_IDS.activity),
-    files: on(LAYOUT_IDS.files),
-    badge: on(LAYOUT_IDS.badge),
-    wide,
-    full: wide && wideOpt?.target.mode === 'fullscreen',
-    hidden: on(LAYOUT_IDS.views) && effectiveOption(plan.items[LAYOUT_IDS.hideList])?.target.hidden === true,
-  }
-}
 
 function feedbackText(t: Translate, status: ApplyResponse['status'], count: number): string {
   switch (status) {
@@ -334,14 +295,9 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
         {sections.map(sec => {
           const pendingCount = sec.items.filter(e => e.pending).length + sec.cols.reduce((n, c) => n + c.members.filter(m => plan.items[m.id]?.pending).length, 0)
           const openByDefault = Boolean(query) || pendingCount > 0 || (sec.hasInstalled && installedSectionCount <= 3)
-          const showLayoutPreview = sec.id === LAYOUT_GROUP
-            && sec.items.some(e => e.item.id === LAYOUT_IDS.wide || e.item.id === LAYOUT_IDS.collapsed)
           return <details key={sec.id} className="ap-group ap-item" data-group={sec.id} open={openByDefault}>
             <summary><IconChevronUpOutlineRegular className="ap-chevron" size={14} /><span>{sec.title}</span>{pendingCount > 0 && <small className="ap-pending">{t('pending')} · {pendingCount}</small>}</summary>
-            {showLayoutPreview && <div className="ap-layout-preview">
-              <p className="ap-preview-title">{t('preview')}</p>
-              <LayoutPreview settings={layoutPreviewSettings(plan)} t={t} />
-            </div>}
+            <StandaloneLayoutPreview groupId={sec.id} visibleItems={sec.items} plan={plan} t={t} />
             {sec.cols.map(renderCollection)}
             {sec.items.map(renderItem)}
             {sec.id === 'other' && visibleProblems.map(p => <div key={p.owner} className="ap-row ap-link" data-atlas-problem={p.owner}>

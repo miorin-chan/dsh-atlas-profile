@@ -1,14 +1,16 @@
+import { findMatchingOption } from '../lib/contract.js'
+import type { EvaluatedPlan, ItemEvaluation } from '../lib/planner.js'
 import { willRun, type Change, type Items, type Leaf } from '../lib/scenes.js'
 import type { Translate } from './messages.js'
 
 const accent = 'var(--ap-accent)'
 const surface = 'var(--dsw-alias-bg-base)'
-export type LayoutPreviewSettings = {
-  collapsed: boolean; quick: boolean; counts: boolean; jobs: boolean; files: boolean
-  badge: boolean; wide: boolean; full: boolean; hidden: boolean
-}
+const LAYOUT_GROUP = '@miorin/dsh-atlas-profile#layout'
+const WIDE_ITEM = '@miorin/dsh-aggressive-sidebar#wide-layout'
+const COLLAPSED_ITEM = '@miorin/dsh-subtle-sidebar#enabled'
+type Settings = { collapsed: boolean; quick: boolean; counts: boolean; jobs: boolean; files: boolean; badge: boolean; wide: boolean; full: boolean; hidden: boolean }
 
-function Sidebar({ settings, width }: { settings: LayoutPreviewSettings; width: number }) {
+function Sidebar({ settings, width }: { settings: Settings; width: number }) {
   const rail = settings.collapsed
   return <g>
     <rect width={width} height="88" fill="currentColor" opacity=".07" />
@@ -47,7 +49,7 @@ function Chat({ x, width }: { x: number; width: number }) {
   </g>
 }
 
-function WindowPreview({ settings, open, t }: { settings: LayoutPreviewSettings; open: boolean; t: Translate }) {
+function WindowPreview({ settings, open, t }: { settings: Settings; open: boolean; t: Translate }) {
   const full = open && settings.wide && settings.full
   const left = full ? 0 : settings.collapsed ? 16 : 45
   const page = open ? settings.wide ? 200 - left : 74 : 0
@@ -78,18 +80,46 @@ function WindowPreview({ settings, open, t }: { settings: LayoutPreviewSettings;
   </figure>
 }
 
-export function LayoutPreview({ settings, t }: { settings: LayoutPreviewSettings; t: Translate }) {
+function Diagrams({ settings, t }: { settings: Settings; t: Translate }) {
   return <div className="ap-diagrams" role="group" aria-label={t('preview')}>
     <WindowPreview settings={settings} open={false} t={t} />
     <WindowPreview settings={settings} open t={t} />
   </div>
 }
 
+function optionOf(ev?: ItemEvaluation) {
+  return ev && ev.item.control !== 'detail'
+    ? ev.previewOption ?? findMatchingOption(ev.item, ev.bundle.rowState === 'active', ev.savedPrefs, false)
+    : undefined
+}
+
+export function StandaloneLayoutPreview({ groupId, visibleItems, plan, t }: {
+  groupId: string; visibleItems: readonly ItemEvaluation[]; plan: EvaluatedPlan; t: Translate
+}) {
+  if (groupId !== LAYOUT_GROUP || !visibleItems.some(e => e.item.id === WIDE_ITEM || e.item.id === COLLAPSED_ITEM)) return null
+  const on = (id: string) => optionOf(plan.items[id])?.target.enabled === true
+  const wideEv = plan.items[WIDE_ITEM], wideOpt = optionOf(wideEv)
+  const wide = wideOpt ? wideOpt.target.enabled === true : wideEv?.bundle.rowState === 'active'
+  return <div className="ap-layout-preview">
+    <p className="ap-preview-title">{t('preview')}</p>
+    <Diagrams t={t} settings={{
+      collapsed: on(COLLAPSED_ITEM),
+      quick: on('@miorin/dsh-workspace-switcher#enabled'),
+      counts: on('@miorin/dsh-collapsed-sidebar-status#enabled'),
+      jobs: on('@miorin/dsh-background-jobs-sidebar#inbox') && on('@miorin/dsh-activity-hub#surface'),
+      files: on('@miorin/dsh-preview-file-navigation#enabled'),
+      badge: on('@miorin/dsh-workspace-title-badge#enabled'),
+      wide,
+      full: wide && wideOpt?.target.mode === 'fullscreen',
+      hidden: on('@miorin/dsh-session-list-toggle#enabled') && optionOf(plan.items['@miorin/dsh-session-list-toggle#hide-list'])?.target.hidden === true,
+    }} />
+  </div>
+}
+
 export function Preview({ items, changes, t, full, hidden }: { items: Items; changes: Change[]; t: Translate; full: boolean; hidden: boolean }) {
   const active = (leaf: Leaf) => willRun(items[leaf], changes.some(change => change.leaf === leaf))
-  const settings: LayoutPreviewSettings = {
+  return <Diagrams t={t} settings={{
     full, hidden: hidden && active('views'), collapsed: active('collapsed'), quick: active('quick'), counts: active('counts'),
     jobs: active('jobs') && active('activity'), badge: active('badge'), files: active('preview'), wide: active('aggressive'),
-  }
-  return <LayoutPreview settings={settings} t={t} />
+  }} />
 }
