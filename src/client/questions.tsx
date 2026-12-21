@@ -10,6 +10,7 @@ import { MemberSettings, type MemberSettingsRuntime } from './member-settings.js
 import type { ProfileLabelKey, Translate } from './messages.js'
 import { pluginTitles } from './plugin-titles.js'
 import { Preview } from './preview.js'
+import { Example } from './example.js'
 import { CompositeSummary } from './composite-switch.js'
 
 function sourceTitle(t: Translate, scene: Source, leaf: Leaf) {
@@ -84,6 +85,8 @@ export function Questions({ t, items, draft, preview, change, openBundle, render
   const selectedBy = (leaf: Leaf, owner = source(leaf)) => selected(items[leaf], owner, draft)
   const changed = (leaf: Leaf) => draft.some(c => c.leaf === leaf) || prefKeys[leaf]?.some(k => prefDraft.some(c => c.key === k))
   const match = (leaf: Leaf) => normalize([t(labelKey(leaf)), items[leaf].packageName, pluginTitles[leaf], terms[leaf],
+    ...(leaf === 'collapsed' || leaf === 'aggressive'
+      ? [t('preview'), t(leaf === 'collapsed' ? 'start' : 'open'), '布局预览 示意图'] : []),
     ...scenarios.filter(scene => SCENES[scene].some(key => key === leaf)).map(scene => t(scene)),
     ...(prefKeys[leaf] ?? []).flatMap(k => [t(k), ...PREF_OPTIONS[k].map(v => t(v))])].join(' ')).includes(query)
 
@@ -158,11 +161,14 @@ export function Questions({ t, items, draft, preview, change, openBundle, render
       data-status={item.status} data-owners={Object.keys(item.requests).join(',')}>
       {actions && tools(leaf, title)}
       <label>
-        <span className="ap-copy" title={info}>{title}
-          {leaf === 'collapsed' && <small>{t('collapseHint')}</small>}
-          <small hidden={!showInfo}>{info}</small>
-          {pending && <small className="ap-pending">{[t('pending'), t(pending.demand === 'run' ? 'after' : 'before'), continues && t('continues')].filter(Boolean).join(' · ')}</small>}
-          {issue && <small className="ap-warning">{issue}</small>}
+        <span className="ap-copy" title={info}>
+          {actions && <Example leaf={leaf} pref={pref} />}
+          <span>{title}
+            {leaf === 'collapsed' && <small>{t('collapseHint')}</small>}
+            <small hidden={!showInfo}>{info}</small>
+            {pending && <small className="ap-pending">{[t('pending'), t(pending.demand === 'run' ? 'after' : 'before'), continues && t('continues')].filter(Boolean).join(' · ')}</small>}
+            {issue && <small className="ap-warning">{issue}</small>}
+          </span>
         </span>
         <Switch label={label} checked={chosenHere} onChange={on => change(choose(items, draft, owner, leaf, on))} />
       </label>
@@ -175,10 +181,10 @@ export function Questions({ t, items, draft, preview, change, openBundle, render
     const item = items.activity
     const needed = needsHub.map(leaf => t(labelKey(leaf))).join(' · ')
     return <div className="ap-pair">
-      <div className="ap-row"><span>{t('hubSettings')}
+      <div className="ap-row"><span className="ap-copy"><Example leaf="activity" pref={pref} /><span>{t('hubSettings')}
         <small>{[t(item.actual), sources(t, item), changed('activity') && t('pending')].filter(Boolean).join(' · ')}</small>
         {needed && <small className={missingHub ? 'ap-warning' : undefined}>{needed} · {t('requiresHub')}</small>}
-      </span>{tools('activity', t('activity'))}</div>
+      </span></span>{tools('activity', t('activity'))}</div>
       {missingHub && <Button size="sm" variant="outline" data-repair="activity"
         onClick={() => change(edit(items, draft, 'habits', true, 'activity'))}>{t('enable')} · {t('activity')}</Button>}
       <details className="ap-secondary-row" open={selectedBy('activity', 'background')}>
@@ -203,7 +209,7 @@ export function Questions({ t, items, draft, preview, change, openBundle, render
         {preference(leaf, 'wideMode')}
         {!selectedBy(leaf) && active(leaf) && <div className="ap-row"><small>{sources(t, preview?.[leaf] ?? item) || t('shared')}</small>{detail(leaf)}</div>}
       </div> : leaf === 'counts' ? <div className="ap-pair">
-        <div className="ap-row"><span>{t('sharedCounts')}</span>{item.actual !== 'absent' && detail(leaf)}</div>
+        <div className="ap-row"><span className="ap-copy"><Example leaf={leaf} pref={pref} />{t('sharedCounts')}</span>{item.actual !== 'absent' && detail(leaf)}</div>
         {requestRow(leaf, 'focus', t('focus'))}{requestRow(leaf, 'background', t('background'))}
       </div> : leaf === 'activity' ? hub() : requestRow(leaf, source(leaf), title, true)}
       {leaf === 'jobs' && <details className="ap-secondary-row" open={selectedBy(leaf, 'background') || draft.some(c => c.leaf === leaf && c.owner === 'scenario:background')}>
@@ -266,6 +272,12 @@ export function Questions({ t, items, draft, preview, change, openBundle, render
       <summary><span>{t(name)}</span><small className={pending ? 'ap-pending' : ''}>
         {pending ? t('pending') : count ? t('selectedCount', { count, total: leaves.filter(l => l !== 'reload' && l !== 'swap').length }) : ''}
       </small><IconChevronUpOutlineRegular className="ap-chevron" size={14} /></summary>
+      {name === 'layoutGroup' && (visible.includes('aggressive') || visible.includes('collapsed')) &&
+        <div className="ap-layout-preview">
+          <p className="ap-preview-title">{t('preview')}</p>
+          <Preview items={preview ?? items} changes={preview ? draft : []} t={t}
+            full={pref('wideMode') === 'wideFull'} hidden={pref('hideList') === 'onLabel'} />
+        </div>}
       {rows}
     </details>
   }
@@ -289,8 +301,6 @@ export function Questions({ t, items, draft, preview, change, openBundle, render
             </div>
           })}</div>
         </div>
-        <p className="ap-preview-title">{t('preview')}</p>
-        <Preview items={preview ?? items} changes={preview ? draft : []} t={t} full={pref('wideMode') === 'wideFull'} hidden={pref('hideList') === 'onLabel'} />
       </div></>}
     <h3 className={`ap-heading${query ? '' : ' ap-more'}`} id={`${id}-adjust`}>{t('adjust')}</h3>
     <p className="ap-hint">{t('fineHint')}</p>

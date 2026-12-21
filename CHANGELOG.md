@@ -6,6 +6,8 @@
   All 54 members have one home. Settings can request 52 and links to management for the other two.
 - Choose a mix of inbox items, workspace labels or file tools.
   Review shared requests before applying.
+- Compare layouts under Appearance and layout.
+  See examples beside individual settings and preview list and counter changes.
 - Stage list, counter and wide layout preferences alongside plugin requests.
   Open a running plugin's own controls with a separate save notice.
 - Pair with `@miorin/dsh-atlas-atlas` 0.2.12 using request protocol 2.

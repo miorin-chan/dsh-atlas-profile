@@ -31,7 +31,10 @@ Check both bundle and component switches there.
 
 ## Review, apply and restore
 
-- Preview the layout and expand **Show changes** to see what will be installed, started or stopped.
+- Open **Appearance and layout** to compare startup with the right pane open.
+  Illustrations beside individual settings show how they work.
+  List and counter examples follow your draft.
+- Expand **Show changes** to see what will be installed, started or stopped.
   A new request for a running plugin counts as a change.
   Use the curved arrow to reset one row.
 - **Cancel** discards the draft. If installation is needed, **Review installation** lists the packages.
