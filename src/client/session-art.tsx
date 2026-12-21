@@ -86,7 +86,7 @@ function list(watched: boolean, mode: PrefValue | undefined, hidden: boolean) {
   </g>
 }
 
-function counts(quick: boolean) {
+function counts() {
   return <g>
     <rect x="4" y="4" width="20" height="46" rx="4" opacity=".09" />
     <g {...pen} stroke="currentColor">
@@ -94,12 +94,12 @@ function counts(quick: boolean) {
     </g>
     <circle cx="10" cy="26" r="2.6" fill={accent} />{line(15, 26, 6, .85, accent)}
     <circle cx="10" cy="36" r="2.6" opacity=".6" />{line(15, 36, 6)}
-    {quick ? search(27, 69) : <g>
+    <g>
       <rect x="28" y="9" width="67" height="36" rx="5" fill={surface} stroke="currentColor" strokeOpacity=".3" />
       {line(35, 16, 29, .75)}{line(81, 16, 7, .35)}
       <path d="M32 22h59" stroke="currentColor" opacity=".22" />
       {line(35, 28, 20, .7, accent)}{pin(40, 37)}{line(51, 37, 27)}
-    </g>}
+    </g>
   </g>
 }
 
@@ -176,7 +176,7 @@ export function sessionArt(leaf: Leaf, pref: (key: PrefKey) => PrefValue | undef
     case 'watched': return list(true, pref('watchedView'), false)
     case 'drafts': case 'autoPin': case 'unread': return sessionRows(leaf)
     case 'approvals': case 'questions': case 'jobs': case 'activity': return hub(leaf)
-    case 'counts': return counts(pref('clickCounts') === 'countQuick')
+    case 'counts': return counts()
     case 'sounds': return <g>
       <rect x="8" y="8" width="38" height="11" rx="5" opacity=".16" />
       {line(8, 29, 42)}{line(8, 37, 28, .35)}

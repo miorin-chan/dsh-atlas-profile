@@ -7,7 +7,6 @@ import {
 const list = 'dsh.session-list-toggle.default-view.v1'
 const hidden = 'dsh.session-list-toggle.hide-list.v1'
 const watched = 'dsh.watched-sessions.default-view.v1'
-const counts = 'dsh.collapsed-sidebar-status.use-switcher.v1'
 const sidebar = 'dsh-aggressive-sidebar'
 
 function browser(t: TestContext) {
@@ -87,9 +86,9 @@ test('only served, ready, writable sidebar settings with a valid revision are ed
 test('drafts never persist, rebase a repeated edit or accept a value from a different control', async t => {
   const { data, writes, events } = browser(t)
   const prefs = await loadPreferences({})
-  assert.deepEqual(prefs, { viewMode: 'viewAttention', watchedView: 'viewAll', hideList: 'offLabel', clickCounts: 'countList' })
+  assert.deepEqual(prefs, { viewMode: 'viewAttention', watchedView: 'viewAll', hideList: 'offLabel' })
   const draft = editPreference(prefs, [], 'viewMode', 'viewCollapsed')
-  assert.deepEqual(editPreference(prefs, draft, 'hideList', 'countQuick'), draft)
+  assert.deepEqual(editPreference(prefs, draft, 'hideList', 'viewAll'), draft)
   assert.deepEqual(editPreference(prefs, draft, 'viewMode', 'viewAttention'), [])
   data.set(list, 'collapsed')
   const next = await loadPreferences({})
@@ -105,7 +104,7 @@ test('malformed or duplicate entries and stale changes reject the entire draft b
   const { data, writes } = browser(t)
   const good = editPreference(await loadPreferences({}), [], 'viewMode', 'viewAll')
   for (const other of [good[0], { key: '__proto__', before: 'offLabel', after: 'onLabel' },
-    { key: 'hideList', before: 'offLabel', after: 'countList' }, { key: 'hideList', before: 'offLabel', after: 'offLabel' },
+    { key: 'hideList', before: 'offLabel', after: 'viewAll' }, { key: 'hideList', before: 'offLabel', after: 'offLabel' },
     { key: 'hideList', before: 'offLabel', after: 'onLabel', unset: true }]) {
     const result = await applyPreferences({}, [...good, other] as PrefChange[])
     assert.equal(result.error, 'failed')
@@ -128,17 +127,16 @@ test('device edits reach the active window, keep the two defaults separate and p
   let draft = editPreference(before, [], 'viewMode', 'viewCollapsed')
   draft = editPreference(before, draft, 'hideList', 'onLabel')
   draft = editPreference(before, draft, 'watchedView', 'viewAttention')
-  draft = editPreference(before, draft, 'clickCounts', 'countQuick')
   const result = await applyPreferences({}, draft)
   assert.equal(result.error, undefined)
   assert.deepEqual(result.failed, [])
-  assert.deepEqual(writes, [list, hidden, watched, counts])
+  assert.deepEqual(writes, [list, hidden, watched])
   assert.deepEqual(events.map(event => [event.key, event.oldValue, event.newValue]), [
-    [list, 'all', 'collapsed'], [hidden, null, 'true'], [watched, null, 'attention'], [counts, null, 'true'],
+    [list, 'all', 'collapsed'], [hidden, null, 'true'], [watched, null, 'attention'],
   ])
   assert.ok(events.every(event => event.type === 'storage' && event.storageArea === storage))
-  assert.deepEqual(result.prefs, { viewMode: 'viewCollapsed', hideList: 'onLabel', watchedView: 'viewAttention', clickCounts: 'countQuick' })
-  assert.equal(result.undo.length, 4)
+  assert.deepEqual(result.prefs, { viewMode: 'viewCollapsed', hideList: 'onLabel', watchedView: 'viewAttention' })
+  assert.equal(result.undo.length, 3)
   const restored = await applyPreferences({}, result.undo)
   assert.deepEqual(restored.prefs, before)
   assert.deepEqual(restored.undo, draft)
@@ -182,7 +180,7 @@ test('an unconfirmed host write cannot authorize an inverse or subsequent device
   const { ctx, form } = profile()
   const { writes } = browser(t)
   const prefs = await loadPreferences(ctx)
-  const draft = editPreference(prefs, editPreference(prefs, [], 'wideMode', 'wideFull'), 'clickCounts', 'countQuick')
+  const draft = editPreference(prefs, editPreference(prefs, [], 'wideMode', 'wideFull'), 'watchedView', 'viewAttention')
   form.mutate = async () => true
   const result = await applyPreferences(ctx, draft)
   assert.equal(result.error, 'unverified')
@@ -227,16 +225,16 @@ test('only verified writes enter restore when persistence is blocked or ignores 
   for (const failure of ['failed', 'unverified']) {
     data.clear()
     storage.setItem = (key, value) => {
-      if (key !== counts) save(key, value)
+      if (key !== watched) save(key, value)
       else if (failure === 'failed') throw new Error('quota')
     }
     const prefs = await loadPreferences({})
-    const draft = editPreference(prefs, editPreference(prefs, [], 'hideList', 'onLabel'), 'clickCounts', 'countQuick')
+    const draft = editPreference(prefs, editPreference(prefs, [], 'hideList', 'onLabel'), 'watchedView', 'viewAttention')
     const result = await applyPreferences({}, draft)
     assert.equal(result.error, failure)
     assert.deepEqual(result.failed, [draft[1]])
     assert.deepEqual(result.undo, [{ key: 'hideList', before: 'onLabel', after: 'offLabel' }])
-    assert.equal(result.prefs.clickCounts, 'countList')
+    assert.equal(result.prefs.watchedView, 'viewAll')
     assert.ok(events.every(event => event.key === hidden))
     data.set(hidden, 'false')
     assert.equal((await applyPreferences({}, result.undo)).error, 'stale')
@@ -247,13 +245,13 @@ test('unreadable or unknown values cannot authorize fallback writes', async t =>
   const { storage, data, writes } = browser(t)
   const read = storage.getItem
   storage.getItem = key => {
-    if (key === counts) throw new Error('access denied')
+    if (key === hidden) throw new Error('access denied')
     return read(key)
   }
   data.set(watched, 'future-view')
   const prefs = await loadPreferences({})
-  assert.deepEqual(prefs, { viewMode: 'viewAttention', hideList: 'offLabel' })
-  assert.deepEqual(editPreference(prefs, [], 'clickCounts', 'countQuick'), [])
+  assert.deepEqual(prefs, { viewMode: 'viewAttention' })
+  assert.deepEqual(editPreference(prefs, [], 'hideList', 'onLabel'), [])
   assert.deepEqual(editPreference(prefs, [], 'watchedView', 'viewAll'), [])
   assert.deepEqual(writes, [])
 })

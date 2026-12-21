@@ -46,7 +46,7 @@ const originalSources: Partial<Record<Leaf, Source>> = {
   badge: 'projects', workspaceLabel: 'projects', views: 'projects', preview: 'files', atelier: 'files',
 }
 const prefKeys: Partial<Record<Leaf, PrefKey[]>> = {
-  views: ['viewMode', 'hideList'], aggressive: ['wideMode'], watched: ['watchedView'], counts: ['clickCounts'],
+  views: ['viewMode', 'hideList'], aggressive: ['wideMode'], watched: ['watchedView'],
 }
 const settings = new Set<Leaf>(['activity', 'unread', 'sounds', 'whale', 'translate', 'modelPresets', 'acp', 'byo',
   'qwen', 'dictation', 'glossary', 'localModels', 'brand', 'clock', 'hideAccount', 'skin', 'entry', 'tabOrder', 'preview', 'atelier', 'notes', 'iceberg'])
@@ -116,10 +116,7 @@ export function Questions({ t, items, draft, preview, change, openBundle, render
         change(edit(items, draft, owner, false, leaf), prefDraft.filter(c => c.key !== key))
         return
       }
-      let nextDraft = wide && (!active(leaf) || draft.some(c => c.leaf === leaf)) ? edit(items, draft, owner, true, leaf) : draft
-      if (key === 'clickCounts' && (active('counts') || selectedBy('quick', 'habits'))) {
-        nextDraft = edit(items, nextDraft, 'habits', next === 'countQuick', 'quick')
-      }
+      const nextDraft = wide && (!active(leaf) || draft.some(c => c.leaf === leaf)) ? edit(items, draft, owner, true, leaf) : draft
       change(nextDraft, editPreference(prefs, prefDraft, key, next))
     }
     return <div key={key} data-pref={key} className="ap-row ap-pref">
@@ -133,7 +130,7 @@ export function Questions({ t, items, draft, preview, change, openBundle, render
   }
 
   function hasOptions(leaf: Leaf) {
-    return settings.has(leaf) || (leaf !== 'counts' && prefKeys[leaf]?.some(key => !prefs[key]))
+    return settings.has(leaf) || prefKeys[leaf]?.some(key => !prefs[key])
   }
 
   function tools(leaf: Leaf, title: string) {
@@ -202,7 +199,6 @@ export function Questions({ t, items, draft, preview, change, openBundle, render
     const title = t(labelKey(leaf))
     const keys = prefKeys[leaf] ?? []
     const customWide = leaf === 'aggressive' && !!prefs.wideMode && !warning(t, item)
-    const otherQuick = leaf === 'quick' && (selectedBy('quick', 'habits') || draft.some(c => c.owner === 'scenario:habits' && c.leaf === 'quick'))
     if (leaf === 'swap') return <div key={leaf} className="ap-row ap-link" data-leaf={leaf}>
       <span>{title}<small>{t('swapHint')}</small></span>{detail(leaf)}
     </div>
@@ -217,7 +213,6 @@ export function Questions({ t, items, draft, preview, change, openBundle, render
       {leaf === 'jobs' && <details className="ap-secondary-row" open={selectedBy(leaf, 'background') || draft.some(c => c.leaf === leaf && c.owner === 'scenario:background')}>
         <summary>{t('moreInfo')}</summary>{requestRow(leaf, 'background', t('background'))}
       </details>}
-      {otherQuick && <div className="ap-secondary-row">{requestRow('quick', 'habits', t('clickCounts'))}</div>}
       {!customWide && leaf !== 'aggressive' && keys.map(key => preference(leaf, key))}
       {leaf === 'aggressive' && !prefs.wideMode && item.actual !== 'running' && <small className="ap-hint">
         {t('wideLeft')} / {t('wideFull')} · {t('missing')}

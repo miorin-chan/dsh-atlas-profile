@@ -112,7 +112,7 @@ await inbox.apply()
   搜索词来自本地化标签、用途和 `plugin-titles.ts` 中的管理卡成员标题。
   更新管理卡目录时同步核对八语标题。
   搜索不依赖成员已安装。
-- `src/lib/preferences.ts` 复用四个设备偏好的 v1 存储键与同窗通知。
+- `src/lib/preferences.ts` 复用三个设备偏好的 v1 存储键与同窗通知。
   提交前和逐项写入前比对当前值，写后回读。设备存储没有跨窗口事务。
   右栏模式使用 `configForms` 的修订检查，恢复继承值时撤回用户层覆盖。
   先提交来源，再保存偏好。只有回读成功的偏好进入恢复清单，未完成的留在草稿。
@@ -122,7 +122,7 @@ await inbox.apply()
 - `src/client/questions.tsx` 展示场景和逐项请求。
   `src/client/preview.tsx` 在「外观与布局」开头展示启动和宽屏分栏示意。
   `src/client/example.tsx` 组合工具、外观以及 `session-art.tsx`、`chat-art.tsx` 的行内示意图。
-  图形只使用抽象内容，列表与计数示意读取同一份设备偏好草稿。
+  图形只使用抽象内容，列表示意读取同一份设备偏好草稿。
   `src/client/changes.tsx` 展示影响、逐项还原和安装确认。
   安装清单或相关来源变更后原确认失效。同一来源过期时展开清单并指出冲突项。
   关闭提示不会解除应用限制。

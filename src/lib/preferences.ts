@@ -7,7 +7,6 @@ export const PREF_OPTIONS = {
   viewMode: views,
   hideList: ['offLabel', 'onLabel'],
   watchedView: views,
-  clickCounts: ['countList', 'countQuick'],
 } as const
 export type PrefKey = keyof typeof PREF_OPTIONS
 export type PrefValue = typeof PREF_OPTIONS[PrefKey][number]
@@ -30,16 +29,15 @@ type PrefResult = {
 const encoded = {
   wideLeft: 'left-sidebar', wideFull: 'fullscreen',
   viewAll: 'all', viewAttention: 'attention', viewCollapsed: 'collapsed',
-  offLabel: 'false', onLabel: 'true', countList: 'false', countQuick: 'true',
+  offLabel: 'false', onLabel: 'true',
 } satisfies Record<PrefValue, string>
 
-// The two browser plugins document separate v1 defaults. The two boolean keys use
+// The two browser plugins document separate v1 defaults. The boolean key uses
 // the same storage/event contract as @miorin/dsh-session-list/preferences.
 const device = {
   viewMode: { key: 'dsh.session-list-toggle.default-view.v1', fallback: 'viewAttention' },
   hideList: { key: 'dsh.session-list-toggle.hide-list.v1', fallback: 'offLabel' },
   watchedView: { key: 'dsh.watched-sessions.default-view.v1', fallback: 'viewAll' },
-  clickCounts: { key: 'dsh.collapsed-sidebar-status.use-switcher.v1', fallback: 'countList' },
 } as const
 type DeviceKey = keyof typeof device
 
