@@ -6,6 +6,17 @@
 - [项目约定](../AGENTS.local.md)记录开发、构建与检查规则。
 - [第三方声明](../THIRD-PARTY-NOTICES.md)记录 DSH 设置接口与主题样式来源。
 
+## 独立接入的第一个场景
+
+开发中的 [Host 入口](../src/host/index.ts)提供进程内服务 `atlasRightPanel`，尚未接到设置页。
+`open(locale)` 从 DSH 清单定位已安装的单行插件，[读取器](../src/lib/right-panel.ts)只读包内的 `atlas/settings.json`。
+`select(id)` 替换整份右栏草稿。`apply()` 重新读取后只执行差异，成功清空草稿。若失败，可取回 `draft`，重新打开核对后再选择。
+
+仅接受 `version: 1` 的 `@miorin/dsh-aggressive-sidebar#wide-layout`。
+停用时可读取三项标签。启用后通过 `atlas:@miorin/dsh-aggressive-sidebar#wide-layout` 的 `mode` 读写配置档偏好。
+当目标为原有布局时只停用插件行。写入放大模式后，只有明确保存的值与目标相同才确认成功。
+这一过程不调用管理卡或读取浏览器设置表单。
+
 ## 实现概览
 
 以下记录随总管理卡分发的 0.1.5 实现。

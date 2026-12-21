@@ -12,9 +12,11 @@ function inventory(): Items {
   }])) as Items
 }
 
-test('the profile host registers no second request service', () => {
+test('the profile host registers only the lazy layout service and no request endpoint', () => {
   assert.equal(name, '@miorin/dsh-atlas-profile')
-  assert.equal(apply(), undefined)
+  const services = []
+  apply({ effect() {}, provide(key, service) { services.push([key, Object.keys(service)]) } })
+  assert.deepEqual(services, [['atlasRightPanel', ['open']]])
 })
 
 test('an already running counter still needs its second owner', () => {
