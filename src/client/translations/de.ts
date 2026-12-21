@@ -53,6 +53,8 @@ export const de: Messages = {
   previewFiles: 'Dateien der aktuellen Runde und des Arbeitsbereichs durchsuchen',
   aggressive: 'Rechte Leiste auf breiten Bildschirmen vergrößern',
   pluginList: 'Plugins öffnen',
+  openUniverse: 'Universum öffnen',
+  openSettings: 'In Einstellungen öffnen',
   changes: 'Ausstehende Änderungen ({count})',
   showChanges: 'Änderungen anzeigen',
   hideChanges: 'Änderungen ausblenden',

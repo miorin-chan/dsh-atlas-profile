@@ -32,6 +32,7 @@
     "DESIGN.md",
     "THIRD-PARTY-NOTICES.md",
     "docs/README.md",
+    "docs/IMPLEMENTATION.md",
     "docs/DETAIL.*.md"
   ],
   "engines": {

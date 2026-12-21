@@ -53,6 +53,8 @@ export const pt: Messages = {
   previewFiles: 'Explorar arquivos do turno e do espaço de trabalho',
   aggressive: 'Ampliar o painel direito em telas largas',
   pluginList: 'Abrir Plugins',
+  openUniverse: 'Abrir Universo',
+  openSettings: 'Abrir nas Configurações',
   changes: 'Alterações pendentes ({count})',
   showChanges: 'Ver alterações',
   hideChanges: 'Ocultar alterações',

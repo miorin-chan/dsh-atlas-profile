@@ -53,6 +53,8 @@ export const ru: Messages = {
   previewFiles: 'Просматривать файлы текущего хода и рабочей области',
   aggressive: 'Расширять правую панель на широких экранах',
   pluginList: 'Открыть плагины',
+  openUniverse: 'Открыть Вселенную',
+  openSettings: 'Открыть в настройках',
   changes: 'Ожидают применения ({count})',
   showChanges: 'Показать изменения',
   hideChanges: 'Скрыть изменения',

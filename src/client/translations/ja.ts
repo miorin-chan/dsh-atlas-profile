@@ -53,6 +53,8 @@ export const ja: Messages = {
   previewFiles: 'このターンとワークスペースのファイルを参照',
   aggressive: '広い画面で右パネルを拡大',
   pluginList: 'プラグイン一覧を開く',
+  openUniverse: '万物を開く',
+  openSettings: '設定で開く',
   changes: '未適用の変更（{count}）',
   showChanges: '変更を表示',
   hideChanges: '変更を隠す',

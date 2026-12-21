@@ -10,10 +10,12 @@ import { useEffect, useId, useSyncExternalStore } from 'react'
 import { createStandaloneStore } from '../lib/standalone-store.js'
 import { LABELS } from './labels.js'
 import type { ProfileLabelKey, Translate } from './messages.js'
+import { openSettings } from './open-settings.js'
 import { StandaloneProfile } from './standalone.js'
 import { CSS } from './styles.js'
-import { createSuggestionQueue, useUniverse } from './universe.js'
+import { createSuggestionQueue, universeLink, useUniverse } from './universe.js'
 
+const PACKAGE = '@miorin/dsh-atlas-profile'
 const NS = 'dsh-atlas-profile'
 const SECTION_SLOT = 'settings.section'
 const ICON_SLOT = 'settings.section.icon'
@@ -91,11 +93,17 @@ export function apply(ctx: ClientContext): void {
       if (owner) nav.openBundle(owner)
       else nav.openList()
     } : undefined
+    // Settings and Universe lead to each other. Without Universe the way out is the native plugin list.
+    const home = universeLink(universeSvc, close)
+    const link: { to: 'openSettings' | 'openUniverse' | 'pluginList'; go: () => void } | undefined = home?.inside
+      ? { to: 'openSettings', go: () => { if (!openSettings(ctx.slots, section.id)) nav?.openBundle?.(PACKAGE) } }
+      : home ? { to: 'openUniverse', go: () => { close(); home.open() } }
+      : open && { to: 'pluginList', go: () => open() }
     const heading = <div className="ap-row ap-title">
       <h2 id={headingId}>{t('title')}</h2>
-      {open && <Button variant="ghost" size="sm" className="ap-manage" disabled={standaloneState.busy} data-atlas-profile-escape=""
-        onClick={() => open()}>
-        {t('pluginList')}<IconRightUpOutlineRegular size={14} />
+      {link && <Button variant="ghost" size="sm" className="ap-manage" disabled={standaloneState.busy}
+        data-atlas-profile-escape={link.to} onClick={link.go}>
+        {t(link.to)}<IconRightUpOutlineRegular size={14} />
       </Button>}
     </div>
     if (!canRead) {

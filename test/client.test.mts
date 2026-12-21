@@ -37,7 +37,7 @@ const plugin = registration!.factory(id => {
   throw new Error(`Unexpected client import ${id}`)
 })
 
-async function mount(t: TestContext, denied: string[] = []) {
+async function mount(t: TestContext, denied: string[] = [], shell?: unknown) {
   const slots = new Map<string, any>()
   const cleanup: Array<() => void> = []
   const injections = new Map<string, (scope: { get(name: string): unknown }) => () => void>()
@@ -73,6 +73,7 @@ async function mount(t: TestContext, denied: string[] = []) {
     },
     slots: {
       inject: (_: string, fn: () => unknown) => fn(),
+      entriesOfSlot: (name: string) => name === 'sidebar.settings' && shell ? [shell] : [],
       register(meta: { id: string; name: string }, render: (props: unknown) => React.ReactElement) {
         assert.equal(meta.id, 'atlas-profile')
         slots.set(meta.name, { meta, render })
@@ -90,14 +91,14 @@ async function mount(t: TestContext, denied: string[] = []) {
   }
   let renderer: ReactTestRenderer
   const unmount = async () => act(async () => renderer.unmount())
-  async function render() {
+  async function render(leave: () => void = close) {
     let copy: ReactTestRenderer
     await act(async () => {
-      copy = create(slots.get('settings.section').render({ close, useRemoteAccess: (name: string) => !denied.includes(name) }))
+      copy = create(slots.get('settings.section').render({ close: leave, useRemoteAccess: (name: string) => !denied.includes(name) }))
     })
     return copy!
   }
-  async function open() { renderer = await render() }
+  async function open(leave?: () => void) { renderer = await render(leave) }
   // Universe can show the same section while Settings is open. Returns how to close that second copy.
   async function openCopy() {
     const copy = await render()
@@ -840,4 +841,69 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
   assert.equal(mixedBtn.props.disabled, true)
   await act(async () => mixedBtn.props.onClick({ detail: 0 }))
   assert.equal(roMixed.values('atlas-change').length, 0)
+})
+
+const shellWith = (create: () => unknown) => ({ options: {}, store: { create } })
+const link = (ui: Awaited<ReturnType<typeof mount>>) => {
+  const [to, ...others] = ui.values('atlas-profile-escape')
+  assert.deepEqual(others, [])
+  return { to, follow: () => act(async () => ui.find('atlas-profile-escape', to).props.onClick()) }
+}
+
+test('the heading link leads to Universe from Settings and to the plugin list without it', async t => {
+  const h = deviceHost(t, true), ui = await mount(t)
+  assert.equal(link(ui).to, 'pluginList')
+  assert.match(ui.text(), /打开插件管理/)
+  await link(ui).follow()
+  assert.deepEqual(ui.opened, [undefined])
+  assert.equal(ui.close.mock.callCount(), 1)
+
+  const order: string[] = []
+  ui.close.mock.mockImplementation(() => { order.push('close') })
+  let detach!: () => void
+  await act(async () => { detach = ui.attach('atlasUniverse', { ...h.service, openHome: () => order.push('universe'), embeds: () => false }) })
+  assert.match(ui.text(), /打开万物/)
+  await link(ui).follow()
+  assert.deepEqual(order, ['close', 'universe'], 'Settings closes before the page behind it changes')
+  assert.deepEqual(ui.opened, [undefined])
+
+  await act(async () => detach())
+  assert.equal(link(ui).to, 'pluginList')
+  await act(async () => { ui.attach('atlasUniverse', h.service) })
+  assert.equal(link(ui).to, 'pluginList', 'a Universe that cannot be opened is not offered')
+})
+
+test('the copy inside Universe leads to its own Settings page and leaves other surroundings alone', async t => {
+  const h = deviceHost(t, true), sections: string[] = [], stay = t.mock.fn()
+  const instance = { actions: { openSection: (id: string) => { sections.push(id) } } }
+  const ui = await mount(t, [], shellWith(() => instance))
+  const openHome = t.mock.fn()
+  await act(async () => { ui.attach('atlasUniverse', { ...h.service, openHome, embeds: (close: unknown) => close === stay }) })
+  assert.equal(link(ui).to, 'openUniverse')
+  await ui.unmount()
+  await ui.open(stay)
+  assert.match(ui.text(), /在设置中打开/)
+  await link(ui).follow()
+  assert.deepEqual(sections, ['atlas-profile'])
+  assert.deepEqual(ui.opened, [])
+  assert.equal(stay.mock.callCount() + openHome.mock.callCount() + ui.close.mock.callCount(), 0)
+})
+
+test('an unfamiliar settings shell falls back to the package page of Profile', async t => {
+  const h = deviceHost(t, true), stay = () => {}
+  const broken: Record<string, unknown> = {
+    'no shell': undefined,
+    'no store': { options: {} },
+    'renamed action': shellWith(() => ({ actions: {} })),
+    'separate instances': shellWith(() => ({ actions: { openSection: () => {} } })),
+    'throwing store': shellWith(() => { throw new Error('changed') }),
+  }
+  for (const [name, shell] of Object.entries(broken)) {
+    const ui = await mount(t, [], shell)
+    await act(async () => { ui.attach('atlasUniverse', { ...h.service, openHome() {}, embeds: () => true }) })
+    await ui.unmount()
+    await ui.open(stay)
+    await link(ui).follow()
+    assert.deepEqual(ui.opened, ['@miorin/dsh-atlas-profile'], name)
+  }
 })

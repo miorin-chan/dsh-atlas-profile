@@ -53,6 +53,8 @@ export const fr: Messages = {
   previewFiles: 'Parcourir les fichiers du tour et de l’espace de travail',
   aggressive: 'Agrandir le volet droit sur les écrans larges',
   pluginList: 'Ouvrir les plugins',
+  openUniverse: 'Ouvrir Univers',
+  openSettings: 'Ouvrir dans les paramètres',
   changes: 'Modifications en attente ({count})',
   showChanges: 'Voir les modifications',
   hideChanges: 'Masquer les modifications',

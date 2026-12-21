@@ -25,6 +25,7 @@ DSH's native plugin switches always remain the source of truth.
 After applying, you can continue adjusting plugins anywhere; disabling, refreshing,
 or removing this plugin keeps your configuration intact.
 Select **Open Plugins** next to the heading to jump directly to DSH's native plugin manager.
+With Atlas Universe enabled, this link moves between Settings and Universe instead.
 
 ## Optional Atlas Universe integration
 

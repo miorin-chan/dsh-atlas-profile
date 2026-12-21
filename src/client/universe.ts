@@ -10,6 +10,8 @@ interface Universe {
   open(name: string): void
   suggestions?(locale: string): readonly Suggestion[]
   openDiscovery?(name: string): void
+  openHome?(): void
+  embeds?(close: () => void): boolean
 }
 
 function available(value: unknown): value is Universe {
@@ -18,6 +20,17 @@ function available(value: unknown): value is Universe {
     && 'getSnapshot' in value && typeof value.getSnapshot === 'function'
     && 'subscribe' in value && typeof value.subscribe === 'function'
     && 'open' in value && typeof value.open === 'function'
+}
+
+/**
+ * Where the heading link leads while Universe is running. Only the `close` a settings page receives tells
+ * its surroundings apart, so Universe recognizes the one it handed out itself.
+ */
+export function universeLink(service: unknown, close: () => void): { inside: boolean; open: () => void } | undefined {
+  if (!available(service) || typeof service.openHome !== 'function') return
+  try {
+    return { inside: service.embeds?.(close) === true, open: () => service.openHome?.() }
+  } catch { /* Settings remain usable without Universe. */ }
 }
 
 function inventory(service: Universe) {
