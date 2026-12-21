@@ -6,8 +6,9 @@ import { Button, IconRightUpOutlineRegular, StateDot } from '@deepseek-ai/dsh-cl
 import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { SettingsSectionIconOwnerProps } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import { useEffect, useId, useSyncExternalStore } from 'react'
+import { useEffect, useId, useRef, useSyncExternalStore } from 'react'
 import { createStandaloneStore } from '../lib/standalone-store.js'
+import { glide } from './glide.js'
 import { LABELS } from './labels.js'
 import type { ProfileLabelKey, Translate } from './messages.js'
 import { openSettings } from './open-settings.js'
@@ -75,6 +76,7 @@ export function apply(ctx: ClientContext): void {
     const canToggle = useRemoteAccess('pluginManager/setBundleEnabled')
     const canInstall = useRemoteAccess('pluginManager/installBundle')
     const headingId = useId()
+    const page = useRef<HTMLElement>(null)
     const language = useSyncExternalStore(subscribeLocale, currentLocale)
     const universeSvc = useSyncExternalStore(subscribeUniverse, () => universe)
     const standaloneState = useSyncExternalStore(standalone.subscribe, standalone.snapshot)
@@ -96,8 +98,10 @@ export function apply(ctx: ClientContext): void {
     // Settings and Universe lead to each other. Without Universe the way out is the native plugin list.
     const home = universeLink(universeSvc, close)
     const link: { to: 'openSettings' | 'openUniverse' | 'pluginList'; go: () => void } | undefined = home?.inside
-      ? { to: 'openSettings', go: () => { if (!openSettings(ctx.slots, section.id)) nav?.openBundle?.(PACKAGE) } }
-      : home ? { to: 'openUniverse', go: () => { close(); home.open() } }
+      ? { to: 'openSettings', go: () => glide(page.current, () => {
+          if (!openSettings(ctx.slots, section.id)) nav?.openBundle?.(PACKAGE)
+        }) }
+      : home ? { to: 'openUniverse', go: () => glide(page.current, () => { close(); home.open() }) }
       : open && { to: 'pluginList', go: () => open() }
     const heading = <div className="ap-row ap-title">
       <h2 id={headingId}>{t('title')}</h2>
@@ -107,12 +111,12 @@ export function apply(ctx: ClientContext): void {
       </Button>}
     </div>
     if (!canRead) {
-      return <section data-atlas-profile="" aria-labelledby={headingId}>
+      return <section ref={page} data-atlas-profile="" aria-labelledby={headingId}>
         {heading}
         <p className="ap-message" role="status"><StateDot state="warning" />{t('readDenied')}</p>
       </section>
     }
-    return <section data-atlas-profile="" data-standalone="" aria-labelledby={headingId}
+    return <section ref={page} data-atlas-profile="" data-standalone="" aria-labelledby={headingId}
       aria-busy={Boolean(standaloneState.busy || standaloneState.refreshing)}>
       {heading}
       <StandaloneProfile store={standalone} state={standaloneState} t={t}

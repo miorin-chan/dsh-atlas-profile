@@ -873,6 +873,49 @@ test('the heading link leads to Universe from Settings and to the plugin list wi
   assert.equal(link(ui).to, 'pluginList', 'a Universe that cannot be opened is not offered')
 })
 
+test('the change behind the heading link is animated once, and runs plainly when motion is unwelcome', async t => {
+  const h = deviceHost(t, true), ui = await mount(t), order: string[] = []
+  await act(async () => { ui.attach('atlasUniverse', { ...h.service, openHome: () => order.push('universe'), embeds: () => false }) })
+  let still = false
+  const styles: unknown[] = [], updates: (() => Promise<void>)[] = [], entrance = t.mock.fn(), endless = t.mock.fn()
+  const animation = (endTime: number, finish: () => void) => ({ effect: { getComputedTiming: () => ({ endTime }) }, finish })
+  let animations: unknown[] = []
+  const previous = { document: globals.document, matchMedia: globals.matchMedia }
+  t.after(() => Object.assign(globals, previous))
+  let finish!: () => void
+  globals.matchMedia = () => ({ matches: still })
+  globals.document = {
+    head: { append: (style: unknown) => styles.push(style) },
+    createElement: () => ({ remove() { styles.splice(styles.indexOf(this), 1) } }),
+    querySelectorAll: () => [], getAnimations: () => animations,
+    startViewTransition(update: () => Promise<void>) {
+      updates.push(update)
+      return { ready: Promise.reject(new Error('skipped')), finished: new Promise<void>(resolve => { finish = resolve }) }
+    },
+  }
+  await link(ui).follow()
+  assert.deepEqual([order, updates.length, styles.length], [[], 1, 1], 'the old view is captured first')
+  await link(ui).follow()
+  assert.deepEqual([order.splice(0), updates.length], [['universe'], 1], 'a second request does not restart it')
+  const update = updates[0]!()
+  animations = [animation(200, entrance), animation(Infinity, endless)]
+  await update
+  assert.deepEqual(order.splice(0), ['universe'])
+  assert.deepEqual([entrance.mock.callCount(), endless.mock.callCount()], [1, 0])
+  finish()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(styles.length, 0)
+
+  still = true
+  await link(ui).follow()
+  assert.deepEqual([order.splice(0), updates.length], [['universe'], 1])
+  still = false
+  await link(ui).follow()
+  assert.equal(updates.length, 2, 'the next request is animated again')
+  finish()
+  await new Promise(resolve => setImmediate(resolve))
+})
+
 test('the copy inside Universe leads to its own Settings page and leaves other surroundings alone', async t => {
   const h = deviceHost(t, true), sections: string[] = [], stay = t.mock.fn()
   const instance = { actions: { openSection: (id: string) => { sections.push(id) } } }
