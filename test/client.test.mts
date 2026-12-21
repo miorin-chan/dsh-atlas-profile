@@ -154,7 +154,7 @@ async function mount(t: TestContext, denied: string[] = []) {
 test('ten groups give every member a single home, with searchable scenarios, plugin names and one link', async t => {
   const h = host(t), ui = await mount(t)
   assert.equal(ui.values('group').length, 10)
-  assert.equal(ui.values('leaf').length, 54)
+  assert.equal(ui.values('leaf').length, 55)
   assert.deepEqual(ui.values('leaf').sort(), Object.keys(SCENE_PACKAGES).sort())
   assert.equal(ui.find('leaf', 'swap').findAllByType('switch-stub' as any).length, 0)
   await ui.search('杂项')
@@ -170,24 +170,30 @@ test('ten groups give every member a single home, with searchable scenarios, plu
   assert.equal(h.writes.length, 0)
 })
 
-test('draft glossary is discoverable and can be the only plugin requested without voice input', async t => {
+test('draft glossary and local instruct models are discoverable and independently requestable without voice input', async t => {
   const h = host(t)
   h.get('qwen').needsVoiceInput = true
   const ui = await mount(t)
   await ui.search('口述润色')
   assert.deepEqual(ui.values('leaf'), ['dictation'])
-  for (const term of ['草稿术语校对', 'Glossaire du brouillon', 'glossary', '术语表']) {
-    await ui.search(term)
-    assert.deepEqual(ui.values('leaf'), ['glossary'])
+  for (const [leaf, pkg, terms] of [
+    ['glossary', '@miorin/dsh-draft-glossary', ['草稿术语校对', 'Glossaire du brouillon', 'glossary', '术语表']],
+    ['localModels', '@miorin/dsh-local-instruct-models', ['本地指令模型', 'Lokale Instruct-Modelle', 'dsh-local-instruct-models', 'GGUF']],
+  ] as const) {
+    for (const term of terms) {
+      await ui.search(term)
+      assert.deepEqual(ui.values('leaf'), [leaf])
+    }
+    const writes = h.writes.length
+    await ui.toggle(`habits:${leaf}`, true)
+    await ui.click('apply')
+    await ui.click('confirm')
+    assert.deepEqual(h.writes[writes].installs, [pkg])
+    assert.deepEqual(h.writes[writes].changes, [{ leaf, owner: 'scenario:habits', revision: 0, demand: 'run' }])
+    await ui.click('restore')
+    await ui.click('apply')
+    assert.equal(h.get(leaf).actual, 'stopped')
   }
-  await ui.toggle('habits:glossary', true)
-  await ui.click('apply')
-  await ui.click('confirm')
-  assert.deepEqual(h.writes[0].installs, ['@miorin/dsh-draft-glossary'])
-  assert.deepEqual(h.writes[0].changes, [{ leaf: 'glossary', owner: 'scenario:habits', revision: 0, demand: 'run' }])
-  await ui.click('restore')
-  await ui.click('apply')
-  assert.equal(h.get('glossary').actual, 'stopped')
 })
 
 test('layout illustrations belong to Appearance and layout and follow filtered draft edits', async t => {
@@ -394,7 +400,7 @@ test('the settings section loads under a desktop transport object without fetch'
 
 test('all cards leave startup alone and habits stay editable across preview, apply and restore', async t => {
   const h = host(t), ui = await mount(t)
-  assert.equal(new Set(ui.members().map(key => key.split(':')[1])).size, 53)
+  assert.equal(new Set(ui.members().map(key => key.split(':')[1])).size, 54)
   assert.ok(ui.members().includes('focus:collapsed'))
   for (const scene of ['focus', 'background', 'projects', 'files']) await ui.select(scene)
   assert.equal(ui.find('atlas-preview', 'start').props['data-mode'], 'browse')

@@ -8,7 +8,7 @@ export const directory = {
   continueGroup: ['notes', 'caesura', 'mention', 'distill', 'rewind'],
   readGroup: ['preview', 'atelier', 'iceberg'],
   assistantGroup: ['preset', 'agentPreset', 'modelPresets', 'acp', 'byo'],
-  voiceGroup: ['qwen', 'dictation', 'glossary'],
+  voiceGroup: ['qwen', 'dictation', 'glossary', 'localModels'],
   layoutGroup: ['aggressive', 'collapsed', 'brand', 'hideAccount', 'skin', 'swipe', 'clearance'],
   pluginGroup: ['panel', 'entry', 'tabOrder', 'pluginSearch', 'audit'],
   miscGroup: ['clock', 'resonance', 'swap'],

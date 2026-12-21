@@ -123,6 +123,7 @@ export const fr: Messages = {
   qwen: 'Transcrire la voix sur cet appareil avec Qwen',
   dictation: 'Réviser les dictées à la demande ou automatiquement avec le modèle choisi',
   glossary: 'Vérifier les termes sur cet appareil et appliquer les suggestions choisies',
+  localModels: 'Télécharger de petits modèles pour réviser la dictée hors ligne sur cet appareil',
   panel: 'Ouvrir les plugins avec un raccourci et le réutiliser pour revenir en arrière',
   entry: 'Choisir l’onglet par défaut à l’ouverture des plugins depuis le volet gauche',
   tabOrder: 'Personnaliser l’ordre des onglets de la page des plugins',

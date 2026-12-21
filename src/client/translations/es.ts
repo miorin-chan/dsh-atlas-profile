@@ -123,6 +123,7 @@ export const es: Messages = {
   qwen: 'Transcribir voz en este dispositivo con Qwen',
   dictation: 'Revisar el dictado a mano o automáticamente con el modelo elegido',
   glossary: 'Revisar términos en este dispositivo y aplicar las sugerencias elegidas',
+  localModels: 'Descargar modelos pequeños para revisar el dictado sin conexión en este dispositivo',
   panel: 'Abrir Plugins con un atajo y volver a pulsarlo para regresar',
   entry: 'Elegir la pestaña predeterminada al abrir Plugins desde la barra lateral',
   tabOrder: 'Personalizar el orden de las pestañas de Plugins',

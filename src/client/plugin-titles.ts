@@ -56,4 +56,5 @@ export const pluginTitles = {
   qwen: "Voice input (Qwen3-ASR) 语音输入（Qwen3-ASR） 音声入力（Qwen3-ASR） Spracheingabe (Qwen3-ASR) Entrada de voz (Qwen3-ASR) Saisie vocale (Qwen3-ASR) Голосовой ввод (Qwen3-ASR)",
   dictation: "Dictation refinement 口述润色 口述の推敲 Diktat überarbeiten Revisión del dictado Révision de la dictée Revisão do ditado Правка диктовки",
   glossary: "Draft glossary 草稿术语校对 下書きの用語チェック Begriffe im Entwurf Glosario de borradores Glossaire du brouillon Glossário de rascunhos Термины в черновике",
+  localModels: "Local Instruct Models 本地指令模型 ローカル指示追従モデル Lokale Instruct-Modelle Modelos locales de seguimiento de instrucciones Modèles locaux de suivi d’instructions Modelos locais de seguimento de instruções Локальные модели для выполнения инструкций",
 } satisfies Record<Leaf, string>

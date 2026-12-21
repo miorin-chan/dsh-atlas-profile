@@ -123,6 +123,7 @@ export const de: Messages = {
   qwen: 'Sprache mit Qwen auf diesem Gerät erkennen',
   dictation: 'Diktate mit dem gewählten Modell manuell oder automatisch überarbeiten',
   glossary: 'Begriffe lokal prüfen und ausgewählte Vorschläge übernehmen',
+  localModels: 'Kleine Modelle laden, um Diktate offline auf diesem Gerät zu überarbeiten',
   panel: 'Plugins per Tastenkürzel öffnen und durch erneutes Drücken zurückkehren',
   entry: 'Standardtab beim Öffnen der Plugins über die Seitenleiste wählen',
   tabOrder: 'Reihenfolge der Tabs auf der Plugin-Seite anpassen',

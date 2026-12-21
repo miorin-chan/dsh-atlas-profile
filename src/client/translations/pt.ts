@@ -123,6 +123,7 @@ export const pt: Messages = {
   qwen: 'Reconhecer a fala neste dispositivo com o Qwen',
   dictation: 'Revisar o ditado manual ou automaticamente com o modelo escolhido',
   glossary: 'Verificar termos neste dispositivo e aplicar as sugestões escolhidas',
+  localModels: 'Baixar modelos pequenos para revisar o ditado offline neste dispositivo',
   panel: 'Abrir Plugins com um atalho e pressioná-lo de novo para voltar',
   entry: 'Escolher a aba padrão ao abrir Plugins pela barra lateral',
   tabOrder: 'Personalizar a ordem das abas de Plugins',

@@ -74,6 +74,13 @@ function toolArt(leaf: Leaf) {
       <rect x="32" y="32" width="52" height="16" rx="4" fill={accent} opacity=".15" />
       <Lines d="M39 40h22" color={accent} opacity={1} />
       <path d="m68 40 3 3 6-7" fill="none" stroke={accent} strokeWidth="2" /></>
+    case 'localModels': return <>
+      <path d="M21 9v5m8-5v5m8-5v5M21 40v5m8-5v5m8-5v5M10 20h5m-5 7h5m-5 7h5m28-14h5m-5 7h5m-5 7h5"
+        stroke="currentColor" strokeWidth="2" strokeLinecap="round" opacity=".55" />
+      <rect x="15" y="14" width="28" height="26" rx="5" fill={accent} opacity=".15" stroke={accent} strokeWidth="2" />
+      <Lines d="M22 23h14M22 30h9" color={accent} opacity={1} />
+      <path d="M53 27h9m-4-4 4 4-4 4" stroke="currentColor" strokeWidth="2" fill="none" />
+      <Lines d="M68 18h23M68 27h19M68 36h13" color={accent} opacity={.9} /></>
     case 'brand': return <><Sidebar />
       <rect x="5" y="4" width="30" height="12" rx="2" fill={accent} opacity=".14" />
       <path d="M7 14l6-6 5 4 5-6 9 8Z" fill={accent} /><circle cx="29" cy="8" r="1.7" fill={accent} /></>

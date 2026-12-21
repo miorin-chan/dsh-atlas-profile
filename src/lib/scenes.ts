@@ -13,7 +13,7 @@ export const members = { ...SCENES, focus: [...SCENES.focus, 'collapsed'], habit
   'drafts', 'notes', 'caesura', 'watched', 'sounds', 'queue', 'rewind', 'translate', 'agentPreset', 'nextActions',
   'preset', 'resonance', 'clock', 'quiet', 'swipe', 'clearance', 'brand', 'hideAccount', 'skin', 'autoPin', 'aggressive',
   'archive', 'afterArchive', 'approvals', 'questions', 'whale', 'unread', 'mobileFocus', 'mention', 'distill',
-  'iceberg', 'modelPresets', 'acp', 'byo', 'qwen', 'dictation', 'glossary', 'panel', 'entry', 'tabOrder', 'pluginSearch', 'audit',
+  'iceberg', 'modelPresets', 'acp', 'byo', 'qwen', 'dictation', 'glossary', 'localModels', 'panel', 'entry', 'tabOrder', 'pluginSearch', 'audit',
   'activity', 'jobs', 'quick',
 ] } as const
 export type Source = keyof typeof members
@@ -40,7 +40,7 @@ export const SCENE_PACKAGES = {
   unread: '@miorin/dsh-session-unread', mobileFocus: '@miorin/dsh-mobile-composer-focus', mention: '@miorin/dsh-session-mention',
   distill: '@miorin/dsh-session-distill', iceberg: '@miorin/dsh-iceberg', modelPresets: '@miorin/dsh-model-presets',
   acp: '@miorin/dsh-acp-agents', byo: '@miorin/dsh-byo-service-hosts', qwen: '@miorin/dsh-qwen3-asr',
-  dictation: '@miorin/dsh-dictation-refine', glossary: '@miorin/dsh-draft-glossary',
+  dictation: '@miorin/dsh-dictation-refine', glossary: '@miorin/dsh-draft-glossary', localModels: '@miorin/dsh-local-instruct-models',
   panel: '@miorin/dsh-plugin-panel-toggle', entry: '@miorin/dsh-plugin-entry',
   tabOrder: '@miorin/dsh-plugin-tab-order', pluginSearch: '@miorin/dsh-plugin-search', audit: '@miorin/dsh-plugin-security-audit',
   swap: '@miorin/dsh-sidebar-shortcut-swap',

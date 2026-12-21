@@ -3,9 +3,10 @@
 ## 0.1.5 — 2026-12-20
 
 - Search ten groups by activity, scenario, localized plugin title or package name.
-  All 54 members have one home. Settings can request 53 and links to management for the other one.
+  All 55 members have one home. Settings can request 54 and links to management for the other one.
   Local plugin reload is gone. Plugin search lists local bundles and uninstalls disabled ones.
-- Select Draft glossary independently of Qwen3-ASR and Dictation refinement under Voice and proofreading.
+- Select Draft glossary and Local Instruct Models independently of Qwen3-ASR and Dictation refinement
+  under Voice and proofreading.
 - Choose a mix of inbox items, workspace labels or file tools.
   Review shared requests before applying.
 - Compare layouts under Appearance and layout.
