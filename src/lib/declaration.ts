@@ -24,7 +24,7 @@ export function text(value: unknown, locale: string): string {
 }
 
 export const surface = '@miorin/dsh-activity-hub#surface'
-const inbox = '@miorin/dsh-activity-hub#inbox'
+export const inbox = '@miorin/dsh-activity-hub#inbox'
 
 // Only the public hub switch is needed today. Never turn an arbitrary reference into a write.
 function switchOption(raw: unknown, locale: string) {

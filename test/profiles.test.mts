@@ -16,7 +16,7 @@ test('the profile host registers only the lazy settings service and no request e
   assert.equal(name, '@miorin/dsh-atlas-profile')
   const services = []
   apply({ effect() {}, provide(key, service) { services.push([key, Object.keys(service)]) } })
-  assert.deepEqual(services, [['atlasSettings', ['list', 'open']]])
+  assert.deepEqual(services, [['atlasSettings', ['list', 'open', 'openInbox']]])
 })
 
 test('an already running counter still needs its second owner', () => {

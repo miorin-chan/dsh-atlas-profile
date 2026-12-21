@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import type { Context } from '@deepseek-ai/cordis'
 import type { BundleInfo, ChangeResult, PluginEntryId, PluginInfo } from '@deepseek-ai/dsh-plugin-manager'
-import { parseSimple, readDeclaration, surface, text } from '../lib/declaration.js'
+import { inbox, parseSimple, readDeclaration, surface, text } from '../lib/declaration.js'
 import { owner as sidebar, parseLayout, setting, type Layout, type Mode } from '../lib/right-panel.js'
 
 export const name = '@miorin/dsh-atlas-profile'
@@ -86,10 +86,17 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     const bundles = await pm.listBundles()
     const plugins = await pm.listPlugins()
     const installed = bundles.filter(b => b.installed && b.name !== name)
-    async function declaration(owner: string) {
+    async function parse(owner: string) {
       if (!installed.some(b => b.name === owner)) throw Error('Unknown installed bundle')
       const raw = await readDeclaration(root(owner))
       return owner === sidebar ? parseLayout(raw, locale) : parseSimple(raw, owner, locale)
+    }
+    // Share a single parse within one inventory read, never across previews or writes.
+    const declarations = new Map<string, Promise<Item>>()
+    function declaration(owner: string) {
+      const pending = declarations.get(owner) ?? parse(owner)
+      declarations.set(owner, pending)
+      return pending
     }
     async function read(owner: string) {
       const item = await declaration(owner)
@@ -99,8 +106,13 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     return { installed, read, declaration, rowFor: (owner: string) => nativeRow(owner, bundles, plugins).row }
   }
 
+  type Inventory = Awaited<ReturnType<typeof inventory>>
+
   async function list(locale = 'en') {
-    const { installed, declaration, rowFor } = await inventory(locale)
+    return describe(await inventory(locale), locale)
+  }
+
+  async function describe({ installed, declaration, rowFor }: Inventory, locale: string) {
     const results = await Promise.all(installed.map(async ({ name: owner, meta, rows, enabled }) => {
       try {
         const item = await declaration(owner)
@@ -122,11 +134,11 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     return results.filter(result => result !== undefined)
   }
 
-  async function snapshot(id: string, locale: string, withMode = true) {
-    const { read, installed } = await inventory(locale)
+  async function snapshot(id: string, { read, installed }: Inventory, withMode = true) {
     const { owner, row, rowId, item } = await read(id.split('#')[0])
     if (item.id !== id) throw Error('Unknown or read-only setting')
     const requires = item.control === 'switch' ? item.requires : undefined
+    const group = item.control === 'switch' ? item.group : undefined
     let ready = !requires
     if (requires) {
       try {
@@ -147,19 +159,24 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     const binding = running ? current() : undefined
     const saved = running ? await readMode(binding) : undefined
     live(binding)
-    return { owner, row, rowId, item, binding, saved, requires, ready, affected }
+    return { owner, row, rowId, item, binding, saved, requires, group, ready, affected }
   }
 
   async function open(id: string, locale = 'en') {
-    const before = await snapshot(id, locale)
+    return edit(await snapshot(id, await inventory(locale)), locale)
+  }
+
+  type Snapshot = Awaited<ReturnType<typeof snapshot>>
+
+  function edit(before: Snapshot, locale: string) {
     const { owner, item, requires } = before
-    const { title, options } = item
+    const { id, title, options } = item
     const selected = options.find(o => (!o.enabled || before.ready) && matches(o, before.row, before.saved))?.id
 
     async function execute(target: Target) {
       async function refresh() {
-        const next = await snapshot(id, locale, target.enabled)
-        if (next.rowId !== before.rowId || next.requires !== requires || next.item.control !== item.control
+        const next = await snapshot(id, await inventory(locale), target.enabled)
+        if (next.rowId !== before.rowId || next.requires !== requires || next.group !== before.group || next.item.control !== item.control
           || (!target.enabled && next.affected.some(key => !before.affected.includes(key)))) throw Error('Setting changed; read again')
         if (target.enabled && !next.ready) throw Error(`Requires ${requires}`)
         live(next.binding)
@@ -224,5 +241,73 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
       },
     }
   }
-  return { list, open }
+
+  async function openInbox(locale = 'en') {
+    const current = await inventory(locale)
+    const rows = await describe(current, locale)
+    const ids = rows.flatMap(r => 'group' in r && r.group === inbox ? [r.id] : []).sort()
+    if (!ids.length) throw Error('No installed inbox members')
+    const members = await Promise.all(ids.map(id => snapshot(id, current)))
+    const hub = rows.some(r => 'id' in r && r.id === surface && r.control === 'switch')
+      ? await snapshot(surface, current) : undefined
+    live()
+    const running = members.filter(m => m.row.state === 'active').length
+    const state = !running ? 'off' : running === members.length && hub?.row.state === 'active' ? 'on' : 'partial'
+    type Choice = 'on' | 'off'
+    let draft: Choice | undefined
+    let consumed = false
+    const completed: string[] = []
+    const scope = (choice: Choice) => choice === 'on' && hub ? [hub, ...members] : members
+    const satisfied = (m: Snapshot, choice: Choice) => (m.row.state === 'active') === (choice === 'on')
+
+    // Check every reviewed row before the first effect. Only the original IDs participate,
+    // even if another plugin has since joined the open group.
+    async function verify(targets: Snapshot[], choice: Choice, final: boolean) {
+      const { read } = await inventory(locale)
+      for (const before of targets) {
+        const { row, rowId, item } = await read(before.owner)
+        if (item.control !== 'switch' || item.id !== before.item.id || rowId !== before.rowId
+          || item.group !== before.group || item.requires !== before.requires) throw Error('Inbox changed; read again')
+        if ((row.state === 'active') === (choice === 'on')) continue
+        if (final) throw Error(`Inbox result unverified: ${item.id}`)
+        if (row.state !== before.row.state || row.entry !== before.row.entry) throw Error('Plugin changed; read again')
+      }
+      live()
+    }
+
+    return {
+      id: inbox, state, running, requires: surface, hub: hub?.row.state,
+      members: members.map(({ item, row }) => ({ id: item.id, title: item.title, state: row.state })),
+      get draft() { return draft },
+      get completed() { return [...completed] },
+      select(choice: Choice) {
+        if (consumed) throw Error('Read and select an option first')
+        draft = undefined
+        if (choice !== 'on' && choice !== 'off') throw Error('Unknown option')
+        draft = choice
+        return scope(choice).filter(m => !satisfied(m, choice)).map(({ item, row }) => ({
+          id: item.id, title: item.title, from: row.state, to: choice, requiredBy: item.id === surface ? [...ids] : [],
+        }))
+      },
+      async apply() {
+        if (consumed || !draft) throw Error('Read and select an option first')
+        consumed = true
+        const choice = draft
+        if (choice === 'on' && !hub) throw Error(`Requires ${surface}`)
+        const targets = scope(choice)
+        await verify(targets, choice, false)
+        for (const target of targets) {
+          if (satisfied(target, choice)) continue
+          const view = edit(target, locale)
+          view.select(choice)
+          await view.apply()
+          completed.push(target.item.id)
+        }
+        await verify(targets, choice, true)
+        draft = undefined
+        return { state: choice }
+      },
+    }
+  }
+  return { list, open, openInbox }
 }

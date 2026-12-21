@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { atlasSettings } from '../index.js'
-import { parseSimple, surface } from '../lib/declaration.js'
+import { inbox, parseSimple, surface } from '../lib/declaration.js'
 
 const owner = '@local/independent', id = `${owner}#compact`, hub = surface.split('#')[0]
 const title = { en: 'Compact', zh: '紧凑' }
@@ -167,4 +167,116 @@ test('a claimed activation without readback cannot be replayed', async t => {
   await assert.rejects(view.apply(), /Read and select/)
   assert.equal(view.draft, 'on')
   assert.deepEqual(writes, [[owner, true]])
+})
+
+const provider = { ...doc, owner: hub, items: [{ ...item, id: 'surface' }] }
+const collector = (owner: string) => ({ ...doc, owner, items: [{ ...item, joins: [inbox], options: [off, linked] }] })
+
+test('inbox changes coalesce the hub, freeze members and keep unrelated consumers active', async t => {
+  const { catalog, add, writes } = fixture(t)
+  const center = add(hub, provider)
+  const peer = add('outside', { ...doc, owner: 'outside', items: [{ ...item, options: [off, linked] }] }, true)
+  await assert.rejects(catalog.openInbox(), /No installed/)
+  const one = add('a', collector('a')), two = add('b', collector('b'))
+  const group = await catalog.openInbox('zh-CN')
+  assert.equal(group.state, 'off')
+  assert.deepEqual(group.members.map(m => m.title), ['紧凑', '紧凑'])
+  const preview = group.select('on')
+  assert.deepEqual(preview.map(p => p.id), [surface, 'a#compact', 'b#compact'])
+  assert.deepEqual(preview[0].requiredBy, ['a#compact', 'b#compact'])
+  assert.deepEqual(group.select('off'), [])
+  assert.throws(() => group.select('other'), /Unknown option/)
+  await assert.rejects(group.apply(), /select/)
+  group.select('on')
+  const late = add('c', collector('c'))
+  group.members.push({ id: 'outside#compact' })
+  assert.deepEqual(writes, [])
+  assert.deepEqual(await group.apply(), { state: 'on' })
+  assert.equal(group.draft, undefined)
+  assert.deepEqual(writes, [[hub, true], [center.row.entryId, true], ['a', true], [one.row.entryId, true],
+    ['b', true], [two.row.entryId, true]])
+  assert.equal(late.bundle.enabled, false)
+  const next = await catalog.openInbox()
+  assert.equal(next.state, 'partial')
+  assert.equal(next.running, 2)
+  assert.deepEqual(next.select('on').map(p => p.id), ['c#compact'])
+  assert.deepEqual(next.select('off').map(p => p.id), ['a#compact', 'b#compact'])
+  await next.apply()
+  assert.equal(center.bundle.running, true)
+  assert.equal(peer.bundle.running, true)
+  assert.equal(late.bundle.enabled, false)
+  assert.equal((await catalog.openInbox()).state, 'off')
+})
+
+test('missing hub blocks completion but allows stopping an orphan collector', async t => {
+  const { catalog, add, writes } = fixture(t)
+  const leaf = add(owner, collector(owner), true)
+  const start = await catalog.openInbox()
+  assert.equal(start.state, 'partial')
+  assert.equal(start.hub, undefined)
+  start.select('on')
+  await assert.rejects(start.apply(), /Requires/)
+  assert.equal(start.draft, 'on')
+  assert.deepEqual(writes, [])
+  const stop = await catalog.openInbox()
+  stop.select('off')
+  await stop.apply()
+  assert.deepEqual(writes, [[leaf.row.entryId, false]])
+})
+
+test('check the whole scope before starting the hub and refuse expanded changes', async t => {
+  const { catalog, add, writes } = fixture(t)
+  add(hub, provider)
+  add('a', collector('a'))
+  const last = add('z', collector('z'), true)
+  const expired = await catalog.openInbox()
+  expired.select('on')
+  last.bundle.running = false
+  await assert.rejects(expired.apply(), /Plugin changed/)
+  const changed = await catalog.openInbox()
+  changed.select('on')
+  last.save({ ...doc, owner: 'z', items: [{ ...item, options: [off, linked] }] })
+  await assert.rejects(changed.apply(), /Inbox changed/)
+  assert.equal(changed.draft, 'on')
+  assert.deepEqual(writes, [])
+})
+
+test('interrupted inbox apply retains progress, rereading skips completed and externally satisfied rows', async t => {
+  const { catalog, pm, add, writes } = fixture(t)
+  add(hub, provider, true)
+  add('a', collector('a'))
+  const b = add('b', collector('b')), c = add('c', collector('c'))
+  const original = pm.setPluginEnabled
+  pm.setPluginEnabled = async (entry, enabled) => entry === b.row.entryId ? { application: 'failed' } : original(entry, enabled)
+  const first = await catalog.openInbox()
+  first.select('on')
+  await assert.rejects(first.apply(), /failed/)
+  assert.deepEqual(first.completed, ['a#compact'])
+  assert.equal(first.draft, 'on')
+  await assert.rejects(first.apply(), /select/)
+  assert.equal(c.bundle.enabled, false)
+  pm.setPluginEnabled = original
+  const retry = await catalog.openInbox()
+  assert.deepEqual(retry.select('on').map(p => p.id), ['b#compact', 'c#compact'])
+  c.bundle.enabled = c.bundle.running = true
+  await retry.apply()
+  assert.deepEqual(writes, [['a', true], ['entry-a', true], ['b', true], ['entry-b', true]])
+  assert.equal((await catalog.openInbox()).state, 'on')
+})
+
+test('a concurrent stop of a previously confirmed member prevents group success', async t => {
+  const { catalog, pm, add, writes } = fixture(t)
+  add(hub, provider, true)
+  const a = add('a', collector('a'), true)
+  add('b', collector('b'))
+  const original = pm.setPluginEnabled
+  pm.setPluginEnabled = async (entry, enabled) => {
+    a.bundle.running = false
+    return original(entry, enabled)
+  }
+  const batch = await catalog.openInbox()
+  batch.select('on')
+  await assert.rejects(batch.apply(), /Inbox result unverified: a#compact/)
+  assert.equal(batch.draft, 'on')
+  assert.deepEqual(writes, [['b', true], ['entry-b', true]])
 })
