@@ -86,26 +86,35 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     const bundles = await pm.listBundles()
     const plugins = await pm.listPlugins()
     const installed = bundles.filter(b => b.installed && b.name !== name)
-    async function read(owner: string) {
+    async function declaration(owner: string) {
       if (!installed.some(b => b.name === owner)) throw Error('Unknown installed bundle')
       const raw = await readDeclaration(root(owner))
-      const item = owner === sidebar ? parseLayout(raw, locale) : parseSimple(raw, owner, locale)
+      return owner === sidebar ? parseLayout(raw, locale) : parseSimple(raw, owner, locale)
+    }
+    async function read(owner: string) {
+      const item = await declaration(owner)
+      if (item.control === 'detail') throw Error('Unknown or read-only setting')
       return { owner, item, ...nativeRow(owner, bundles, plugins) }
     }
-    return { installed, read }
+    return { installed, read, declaration, rowFor: (owner: string) => nativeRow(owner, bundles, plugins).row }
   }
 
   async function list(locale = 'en') {
-    const { installed, read } = await inventory(locale)
-    const results = await Promise.all(installed.map(async ({ name: owner, meta }) => {
+    const { installed, declaration, rowFor } = await inventory(locale)
+    const results = await Promise.all(installed.map(async ({ name: owner, meta, rows, enabled }) => {
       try {
-        const { item, row } = await read(owner)
-        const base = { owner, id: item.id, title: item.title, state: row.state, control: item.control }
+        const item = await declaration(owner)
+        // A detail links to the whole bundle. Its rows need not share a single state.
+        const state = item.control === 'detail' && rows.length > 1
+          ? (enabled ? undefined : 'unselected') : rowFor(owner).state
+        const base = { owner, id: item.id, title: item.title, state, control: item.control }
         return item.control === 'switch' ? { ...base, group: item.group, requires: item.requires } : base
       } catch (error) {
         if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return
         const label = meta?.title ?? owner
-        const title = typeof label === 'string' ? label : text(label, locale)
+        let title = owner
+        try { title = typeof label === 'string' ? label : text(label, locale) }
+        catch { /* Malformed metadata in one bundle must not hide its peers. */ }
         return { owner, control: 'detail' as const, title, problem: 'unavailable' as const }
       }
     }))
@@ -116,7 +125,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
   async function snapshot(id: string, locale: string, withMode = true) {
     const { read, installed } = await inventory(locale)
     const { owner, row, rowId, item } = await read(id.split('#')[0])
-    if (item.id !== id || item.control === 'detail') throw Error('Unknown or read-only setting')
+    if (item.id !== id) throw Error('Unknown or read-only setting')
     const requires = item.control === 'switch' ? item.requires : undefined
     let ready = !requires
     if (requires) {

@@ -100,6 +100,24 @@ test('an unknown package joins without a catalog change, invalid siblings and de
   assert.deepEqual(writes, [[owner, true], [row.entryId, true], [row.entryId, false], [row.entryId, true]])
 })
 
+test('multi-row bundles expose one localized detail, never a synthetic switch or shared active state', async t => {
+  const { catalog, add, writes } = fixture(t)
+  const { bundle, save } = add(owner, { ...doc, items: [{ id: 'show', control: 'detail', title }] })
+  bundle.rows.push({ rowId: 'second', entryId: 'second', moduleName: `${owner}/extra` })
+  const bad = add('invalid', doc)
+  bad.bundle.meta = { title: {} }
+  const [detail, fallback] = await catalog.list('zh-CN')
+  assert.deepEqual(detail, { owner, id: `${owner}#show`, title: '紧凑', state: 'unselected', control: 'detail' })
+  assert.equal(fallback.title, 'invalid')
+  bundle.enabled = true
+  assert.equal((await catalog.list())[0].state, undefined)
+  await assert.rejects(catalog.open(detail.id), /read-only/)
+  save(doc)
+  await assert.rejects(catalog.open(id), /single-row/)
+  assert.equal((await catalog.list())[0].problem, 'unavailable')
+  assert.deepEqual(writes, [])
+})
+
 test('a changed row, newly required dependency and conflicting native row cannot expand the preview', async t => {
   const { catalog, add, writes } = fixture(t)
   const { row, save } = add(owner, doc)
