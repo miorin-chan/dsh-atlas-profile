@@ -12,7 +12,7 @@ function inventory(): Items {
   }])) as Items
 }
 
-test('the profile host registers only the lazy settings service and no request endpoint', () => {
+test('the profile host can register its lazy settings service without a connection', () => {
   assert.equal(name, '@miorin/dsh-atlas-profile')
   const services = []
   apply({ effect() {}, provide(key, service) { services.push([key, Object.keys(service)]) } })

@@ -1,7 +1,9 @@
 import { createRequire } from 'node:module'
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-connection'
 import type { BundleInfo, ChangeResult, PluginEntryId, PluginInfo } from '@deepseek-ai/dsh-plugin-manager'
 import { inbox, parseSimple, readDeclaration, surface, text } from '../lib/declaration.js'
+import { viewOwner, viewRoute, type DefaultViewItem, type ViewResponse } from '../lib/default-view.js'
 import { owner as sidebar, parseLayout, setting, type Layout, type Mode } from '../lib/right-panel.js'
 
 export const name = '@miorin/dsh-atlas-profile'
@@ -81,9 +83,9 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     if (!active || (binding && current() !== binding)) throw Error('Setting binding changed; read again')
   }
 
-  async function inventory(locale: string) {
+  async function inventory(locale: string, knownBundles?: BundleInfo[]) {
     live()
-    const bundles = await pm.listBundles()
+    const bundles = knownBundles ?? await pm.listBundles()
     const plugins = await pm.listPlugins()
     const installed = bundles.filter(b => b.installed && b.name !== name)
     async function parse(owner: string) {
@@ -108,6 +110,38 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
 
   type Inventory = Awaited<ReturnType<typeof inventory>>
 
+  function deviceChoice(item: Item, state: Row['state']): DefaultViewItem | null {
+    return item.control === 'switch' && item.view ? { ...item.view, state } : null
+  }
+
+  async function viewResponse(locale: string): Promise<ViewResponse> {
+    live()
+    const bundles = await pm.listBundles()
+    if (!bundles.some(b => b.name === name && b.installed && b.enabled)) return { version: 1, managed: true }
+    const { read } = await inventory(locale, bundles)
+    try {
+      const { item, row } = await read(viewOwner)
+      return { version: 1, item: deviceChoice(item, row.state) }
+    } catch { return { version: 1, item: null } }
+  }
+
+  // Only the localized declaration crosses this route. Device storage stays in the client.
+  ctx.inject?.(['connection'], scope => {
+    scope.effect(() => scope.connection.fetch.register({
+      path: viewRoute, methods: ['GET'], requestBody: 'buffered',
+      async fetch(request) {
+        const headers = { 'Cache-Control': 'no-store' }
+        if (request.method !== 'GET') return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET' } })
+        const locale = new URL(request.url).searchParams.get('locale') || 'en'
+        try {
+          const reply = await viewResponse(locale)
+          live()
+          return Response.json(reply, { headers })
+        } catch { return new Response(null, { status: 503, headers }) }
+      },
+    }), 'Atlas default view')
+  })
+
   async function list(locale = 'en') {
     return describe(await inventory(locale), locale)
   }
@@ -120,18 +154,21 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
         const state = item.control === 'detail' && rows.length > 1
           ? (enabled ? undefined : 'unselected') : rowFor(owner).state
         const base = { owner, id: item.id, title: item.title, state, control: item.control }
-        return item.control === 'switch' ? { ...base, group: item.group, requires: item.requires } : base
+        if (item.control !== 'switch') return [base]
+        const toggle = { ...base, group: item.group, requires: item.requires }
+        const view = state && deviceChoice(item, state)
+        return view ? [toggle, view] : [toggle]
       } catch (error) {
-        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return
+        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return []
         const label = meta?.title ?? owner
         let title = owner
         try { title = typeof label === 'string' ? label : text(label, locale) }
         catch { /* Malformed metadata in one bundle must not hide its peers. */ }
-        return { owner, control: 'detail' as const, title, problem: 'unavailable' as const }
+        return [{ owner, control: 'detail' as const, title, problem: 'unavailable' as const }]
       }
     }))
     live()
-    return results.filter(result => result !== undefined)
+    return results.flat()
   }
 
   async function snapshot(id: string, { read, installed }: Inventory, withMode = true) {
@@ -245,7 +282,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
   async function openInbox(locale = 'en') {
     const current = await inventory(locale)
     const rows = await describe(current, locale)
-    const ids = rows.flatMap(r => 'group' in r && r.group === inbox ? [r.id] : []).sort()
+    const ids = rows.flatMap(r => 'id' in r && 'group' in r && r.group === inbox ? [r.id] : []).sort()
     if (!ids.length) throw Error('No installed inbox members')
     const members = await Promise.all(ids.map(id => snapshot(id, current)))
     const hub = rows.some(r => 'id' in r && r.id === surface && r.control === 'switch')

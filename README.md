@@ -2,6 +2,17 @@
 
 [简体中文](README.zh.md)
 
+## Standalone development build
+
+Install this plugin on its own with an Atlas-compatible build of **Three sidebar list modes**.
+In **Settings → Atlas**, choose **All**, **Collapsed** or **Needs attention** and apply.
+The list switches immediately on this page and opens in that view next time on this device.
+When you see **Using default**, you can select **Needs attention** again to save it explicitly.
+If another window changes the setting, cancel the conflicting draft and review the saved view.
+Canceling keeps any changes already saved.
+
+## Version bundled with the manager
+
 Install and enable `@miorin/dsh-atlas-atlas` 0.2.12 in DeepSeek Harness, then open **Settings → Atlas**.
 The manager includes this settings plugin (0.1.5).
 Both use Atlas request protocol 2.

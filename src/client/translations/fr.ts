@@ -1,6 +1,12 @@
 import type { Messages } from '../messages.js'
 
 export const fr: Messages = {
+  deviceLoadFailed: 'Impossible de charger les informations du module. Réessayez.',
+  deviceUnverified: 'Enregistrement non confirmé. Annulez le brouillon et vérifiez le réglage. Les modifications enregistrées sont conservées.',
+  deviceDefault: 'Valeur par défaut', deviceSaved: 'Enregistré sur cet appareil',
+  deviceHint: 'Appliquez cette vue à la page actuelle et aux prochaines ouvertures sur cet appareil.',
+  deviceUnavailable: 'Préférence inaccessible. Vérifiez que le module de liste est activé et que le navigateur autorise le stockage.',
+  deviceStale: 'La préférence ou le module a changé. Annulez le brouillon et vérifiez votre choix.',
   current: 'Actuellement', pending: 'En attente', outdated: 'Modifié ailleurs',
   nav: 'Atlas',
   title: 'Plan d’amélioration modulaire',

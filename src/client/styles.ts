@@ -95,6 +95,7 @@ export const CSS = `
 }
 [data-atlas-profile] .ap-pref { gap: 8px; margin-inline-start: 14px; font-size: 13px; padding: 5px 0 10px; }
 [data-atlas-profile] .ap-wide { padding-block: 8px; }
+[data-atlas-profile] .ap-device-status { margin-top: 10px; padding-top: 8px; border-top: var(--ap-divider); }
 [data-atlas-profile] .ap-wide .ap-pref { font-size: 14px; padding: 0; margin: 0; }
 [data-atlas-profile] .ap-segments { display: flex; flex-wrap: wrap; background: var(--dsw-alias-bg-module-platform); padding: 3px; gap: 2px; border-radius: var(--dsw-radius-sm,8px); }
 [data-atlas-profile] .ap-segments button { border: 0; border-radius: var(--dsw-radius-xs,6px); padding: 4px 9px; flex: 1 0 auto; max-width: 100%;

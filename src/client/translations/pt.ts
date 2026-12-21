@@ -1,6 +1,12 @@
 import type { Messages } from '../messages.js'
 
 export const pt: Messages = {
+  deviceLoadFailed: 'Não foi possível ler os dados do plugin. Tente de novo.',
+  deviceUnverified: 'Não foi possível confirmar. Cancele o rascunho e confira a preferência. As mudanças salvas serão mantidas.',
+  deviceDefault: 'Usando o padrão', deviceSaved: 'Salvo neste dispositivo',
+  deviceHint: 'Ao aplicar, a visualização muda nesta página e será usada na próxima abertura neste dispositivo.',
+  deviceUnavailable: 'Não foi possível ler a preferência. Verifique o plugin da lista e as permissões de armazenamento do navegador.',
+  deviceStale: 'A preferência ou o plugin mudou. Cancele o rascunho e confira sua escolha.',
   current: 'Atual', pending: 'Pendente', outdated: 'Alterado em outra janela',
   nav: 'Atlas',
   title: 'Plano de melhoria modular',

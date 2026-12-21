@@ -1,6 +1,12 @@
 import type { Messages } from '../messages.js'
 
 export const es: Messages = {
+  deviceLoadFailed: 'No se pudo leer la información del complemento. Vuelve a intentarlo.',
+  deviceUnverified: 'Guardado sin confirmar. Cancela el borrador y comprueba el ajuste. Los cambios guardados se conservan.',
+  deviceDefault: 'Valor predeterminado', deviceSaved: 'Guardado en este dispositivo',
+  deviceHint: 'Al aplicar, la vista cambiará en esta página y se usará al volver a abrirla en este dispositivo.',
+  deviceUnavailable: 'No se puede leer la preferencia. Comprueba el complemento de lista y los permisos de almacenamiento del navegador.',
+  deviceStale: 'La preferencia o el complemento ha cambiado. Cancela el borrador y revisa tu selección.',
   current: 'Ahora', pending: 'Pendiente', outdated: 'Se modificó en otra ventana',
   nav: 'Atlas',
   title: 'Plan de mejora modular',

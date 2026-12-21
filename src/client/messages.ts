@@ -1,4 +1,10 @@
 export const zh = {
+  deviceDefault: '沿用默认值', deviceSaved: '本机已保存',
+  deviceHint: '应用后，本页会立即切换视图。下次在这台设备上打开时也会使用该视图。',
+  deviceUnavailable: '无法读取本机偏好，请检查会话列表视图是否已启用及浏览器存储权限。',
+  deviceStale: '偏好或插件状态已变化。请取消草稿，核对后重选。',
+  deviceLoadFailed: '暂时无法读取插件信息，请重试。',
+  deviceUnverified: '无法确认保存结果。请取消草稿并核对本机设置。取消不会撤销已经保存的更改。',
   nav: '模块化改良计划',
   title: '模块化改良计划',
   workspaceHeading: '你的工作空间',
@@ -193,6 +199,12 @@ export type Messages = Record<ProfileLabelKey, string>
 export type Translate = (key: ProfileLabelKey, params?: Record<string, string | number>) => string
 
 export const en: Messages = {
+  deviceDefault: 'Using default', deviceSaved: 'Saved on this device',
+  deviceHint: 'Apply to switch this page now and use this view next time on this device.',
+  deviceUnavailable: 'Cannot read this preference. Check that Three sidebar list modes is enabled and browser storage is allowed.',
+  deviceStale: 'The preference or plugin changed. Cancel the draft and review your choice.',
+  deviceLoadFailed: 'Could not load plugin information. Try again.',
+  deviceUnverified: 'Save unconfirmed. Cancel the draft and check this device. Canceling keeps any saved changes.',
   nav: 'Atlas',
   title: 'Modular Improvement Plan',
   workspaceHeading: 'Your workspace',

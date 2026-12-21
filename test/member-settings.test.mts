@@ -40,6 +40,7 @@ test('inline settings follow live package owners and release only the private re
   }
   const cleanup: Array<() => void> = []
   modules.get('@miorin/dsh-atlas-profile').apply({
+    inject() {},
     slots, effect: (setup: () => () => void) => cleanup.push(setup()),
     locale: { bind: () => (label: string) => label, register: () => () => {} },
   })

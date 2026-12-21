@@ -1,6 +1,7 @@
 import { constants } from 'node:fs'
 import { open, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDefaultView, viewOwner, viewSetting, type DefaultViewItem } from './default-view.js'
 
 export function fields(value: unknown, path: string, ...allowed: string[]): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)
@@ -41,10 +42,31 @@ function switchOption(raw: unknown, locale: string) {
   return { id: option.id, label, enabled, requires: linked ? surface : undefined } as const
 }
 
+function parseView(preferences: unknown, raw: unknown, locale: string): Omit<DefaultViewItem, 'state'> {
+  const pref = fields(one(preferences, 'preference'), 'preference', 'id', 'scope', 'values')
+  if (pref.id !== 'view' || pref.scope !== 'device' || !Array.isArray(pref.values)
+    || pref.values.length !== 3 || !pref.values.every(isDefaultView) || new Set(pref.values).size !== 3) {
+    throw Error('Invalid view preference')
+  }
+  const item = fields(raw, 'view item', 'id', 'control', 'title', 'options')
+  if (item.id !== 'default-view' || item.control !== 'choice' || !Array.isArray(item.options)
+    || item.options.length !== 3) throw Error('Invalid view item')
+  const options = item.options.map(raw => {
+    const { id, label, target } = fields(raw, 'view option', 'id', 'label', 'target')
+    if (!isDefaultView(id) || fields(target, 'view target', 'view').view !== id) throw Error('Invalid view target')
+    return { id, label: text(label, locale) }
+  })
+  if (new Set(options.map(o => o.id)).size !== 3) throw Error('Expected three distinct views')
+  return { owner: viewOwner, id: viewSetting, title: text(item.title, locale), control: 'choice', scope: 'device', options }
+}
+
 export function parseSimple(input: unknown, owner: string, locale: string) {
-  const doc = fields(input, 'settings', 'version', 'owner', 'items')
+  const list = owner === viewOwner
+  const preferences = list && !!input && typeof input === 'object' && 'preferences' in input
+  const doc = fields(input, 'settings', 'version', 'owner', 'items', ...(preferences ? ['preferences'] : []))
   if (doc.version !== 1 || doc.owner !== owner) throw Error('Incompatible settings version or owner')
-  const raw = one(doc.items, 'item')
+  const items = list && Array.isArray(doc.items) ? doc.items : undefined
+  const raw = one(items ? items.filter(i => i?.id === 'enabled') : doc.items, 'item')
   if (!raw || typeof raw !== 'object') throw Error('Invalid item')
   const detail = 'control' in raw && raw.control === 'detail'
   const joined = 'joins' in raw
@@ -58,7 +80,12 @@ export function parseSimple(input: unknown, owner: string, locale: string) {
   if (options.length !== 2 || !on || !options.some(o => !o.enabled)) throw Error('Expected on and off')
   if (on.requires && on.requires === id) throw Error('Circular requirement')
   if (joined && (one(item.joins, 'group') !== inbox || !on.requires)) throw Error('Invalid inbox member')
-  return { id, title, control: 'switch', options, requires: on.requires, group: joined ? inbox : undefined } as const
+  let view: Omit<DefaultViewItem, 'state'> | undefined
+  if (items?.length === 2) {
+    try { view = parseView(doc.preferences, items.find(i => i !== raw), locale) }
+    catch { /* An incompatible device preference must not disable the native switch. */ }
+  }
+  return { id, title, control: 'switch', options, requires: on.requires, group: joined ? inbox : undefined, view } as const
 }
 
 export async function readDeclaration(root: string): Promise<unknown> {

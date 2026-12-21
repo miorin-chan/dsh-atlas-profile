@@ -38,6 +38,7 @@ function host(t: TestContext) {
   const writes: Extract<Command, { action: 'apply' }>[] = []
   const get = (leaf: string) => items.find(item => item.leaf === leaf)!
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    if (url.startsWith('/api/dsh-atlas-default-view?')) return Response.json({ version: 1, managed: true })
     assert.equal(url, '/api/dsh-atlas-requests')
     if (options.offline) throw new Error('Offline')
     if (!init.body) return Response.json({ protocol: options.protocol, items })
@@ -89,6 +90,7 @@ async function mount(t: TestContext, denied: string[] = []) {
   const cleanup: Array<() => void> = []
   let labels: Record<string, Record<string, string>> = {}
   plugin.apply({
+    inject(keys: string[]) { assert.deepEqual(keys, ['atlas:@miorin/dsh-session-list-toggle#default-view']) },
     effect: (mount: () => () => void) => cleanup.push(mount()),
     locale: {
       bind: () => (key: string, args: Record<string, string> = {}) => {

@@ -8,7 +8,8 @@
 
 ## 独立插件的 Host 接入
 
-开发中的 [Host 入口](../src/host/index.ts)提供进程内服务 `atlasSettings`，尚未接到现行设置页。
+开发中的 [Host 入口](../src/host/index.ts)提供进程内服务 `atlasSettings`。
+独立安装时，[设置页](../src/client/device-section.tsx)已接入会话列表的设备偏好，其余独立设置仍在进程内验证。
 `list(locale)` 从 DSH 已安装清单发现包内的 `atlas/settings.json`，无需启用插件。
 [读取器](../src/lib/declaration.ts)只接受与本包同名的 `version: 1` 声明。
 没有声明的包留在原生插件管理器。无效声明、冲突或无法核实的行只保留详情提示。
@@ -60,6 +61,25 @@ await inbox.apply()
 停用时可读取三项标签。启用后通过 `atlas:@miorin/dsh-aggressive-sidebar#wide-layout` 的 `mode` 读写配置档偏好。
 选择原有布局时只停用插件行。写入放大模式后，只有明确保存的值与目标相同才确认成功。
 这一过程不调用管理卡或读取浏览器设置表单。
+
+### 会话列表默认视图
+
+会话列表的声明可同时提供原生开关和 `@miorin/dsh-session-list-toggle#default-view`。
+`list` 分别列出两项。默认视图声明无效时保留合法开关，Host 的 `open` 拒绝编辑设备偏好。
+`GET /api/dsh-atlas-default-view?locale=zh-CN` 只返回本机安装状态与本地化选项，不能读写浏览器偏好。
+随总管理卡加载时返回 `managed` 标记，设置页继续使用下文的场景流程。
+
+[设备编辑器](../src/lib/device-editor.ts)在客户端订阅 `atlas:@miorin/dsh-session-list-toggle#default-view` 的 `view`。
+仅在插件运行且偏好可读写时开放选择，应用前复核声明、服务、保存来源和值。
+已明确保存的相同选择跳过写入。写后读回显式目标才确认成功。
+列表插件负责立即切换本页，临时视图不参与保存判断。
+更改来源也会触发重读，即使默认显示未变。
+写前比较无法保证跨窗口原子性。
+
+设置项停用后显示静态选项，重挂重新读取，旧草稿需取消后重选。
+请求超时或写后无法确认时，先核对设备值，再允许新选择。
+旧响应不会清空现有草稿或触发重放。
+参见[设备编辑器测试](../test/device-editor.test.mts)。
 
 ## 实现概览
 

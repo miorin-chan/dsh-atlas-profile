@@ -18,6 +18,9 @@ import { LABELS } from './labels.js'
 import type { ProfileLabelKey, Translate } from './messages.js'
 import { Questions } from './questions.js'
 import { CSS } from './styles.js'
+import { deviceEditor } from '../lib/device-editor.js'
+import { viewSetting } from '../lib/default-view.js'
+import { DeviceSection } from './device-section.js'
 
 const NS = 'dsh-atlas-profile'
 const SECTION_SLOT = 'settings.section'
@@ -31,7 +34,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   }
 }
 
-type ClientContext = Pick<Context, 'effect'> & Partial<Pick<Context, 'get'>> & {
+type ClientContext = Pick<Context, 'effect' | 'inject'> & Partial<Pick<Context, 'get'>> & {
   locale: LocaleRuntime
   slots: SlotRegistry
 }
@@ -73,6 +76,9 @@ function AtlasSectionIcon({ size }: SettingsSectionIconOwnerProps) {
 
 export function apply(ctx: ClientContext): void {
   const t: Translate = ctx.locale.bind(NS)
+  const device = deviceEditor()
+  const key = `atlas:${viewSetting}`
+  ctx.inject([key], scope => device.attach(scope.get(key), () => scope.get(key)))
   const listeners = new Set<() => void>()
   let state: State = { draft: [], prefs: {}, prefDraft: [] }
   let generation = 0
@@ -175,9 +181,13 @@ export function apply(ctx: ClientContext): void {
     const headingId = useId()
     const { items, busy, draft, undo, notice, issue, plan, dismissed, restoring, prefs, prefDraft, prefUndo } = useSyncExternalStore(subscribe, () => state)
     const pending = draft.length + prefDraft.length > 0
-    useSyncExternalStore(subscribeLocale, currentLocale)
+    const language = useSyncExternalStore(subscribeLocale, currentLocale)
+    const view = useSyncExternalStore(device.subscribe, device.snapshot)
     useEffect(() => {
-      if (!canRead) return
+      if (canRead) void device.refresh(ctx.locale.getSnapshot().active)
+    }, [canRead, language])
+    useEffect(() => {
+      if (!canRead || view.mode !== 'managed') return
       let mounted = true
       async function observe() {
         await refresh()
@@ -185,7 +195,7 @@ export function apply(ctx: ClientContext): void {
       }
       void observe()
       return () => { mounted = false; ++generation; clearTimeout(timer) }
-    }, [canRead])
+    }, [canRead, view.mode])
     const nav = ctx.get?.('pluginNavigation')
     const open = nav?.openBundle && nav.openList ? (name?: string) => {
       close()
@@ -199,6 +209,11 @@ export function apply(ctx: ClientContext): void {
         {t(items ? 'manage' : 'pluginList')}<IconRightUpOutlineRegular size={14} />
       </Button>}
     </div>
+    if (canRead && view.mode !== 'managed') {
+      return <section data-atlas-profile="" aria-labelledby={headingId}>{heading}
+        <DeviceSection editor={device} view={view} t={t} open={open} />
+      </section>
+    }
     if (!canRead || !items) {
       return <section data-atlas-profile="" aria-labelledby={headingId}>{heading}
         <p className="ap-message" role="status">
@@ -263,6 +278,7 @@ export function apply(ctx: ClientContext): void {
     const disposeIcon = ctx.slots.inject(ICON_SLOT, () => ctx.slots.register({ name: ICON_SLOT, ...section }, AtlasSectionIcon))
     return () => {
       disposed = true
+      device.dispose()
       ++generation
       clearTimeout(timer)
       disposeIcon()
