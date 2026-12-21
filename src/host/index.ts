@@ -12,7 +12,7 @@ import { readBundleAsset, readDeclaration } from '../lib/declaration.js'
 import {
   ASSET_ROUTE, PROFILE_ROUTE, parseApplyCommand,
   type ApplyCommand, type ApplyResponse, type BundleStatus, type ItemApplyOutcome,
-  type SnapshotItem, type SnapshotResponse, type StandaloneSnapshot,
+  type SnapshotItem, type StandaloneSnapshot,
 } from '../lib/planner.js'
 import {
   BUNDLED_PACKAGE_FALLBACKS, builtinCollections, bundledFallbackItems, bundledInstallInfo,
@@ -199,14 +199,6 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
       groups: standardGroups(locale), collections: [...cols.values()].sort((a, b) => a.id.localeCompare(b.id)),
       presets: bundledPresets(locale), items, problems,
     }
-  }
-
-  const isStandalone = (bundles: BundleInfo[]) => bundles.some(b => b.name === name && b.installed && b.enabled)
-
-  async function snapshotResponse(locale = 'en'): Promise<SnapshotResponse> {
-    live()
-    const bundles = await pm.listBundles()
-    return isStandalone(bundles) ? snapshot(locale, bundles) : { version: 1, managed: true }
   }
 
   // ---- Shared native toggle + profile preference execution ----
@@ -452,8 +444,6 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     try { cmd = parseApplyCommand(raw) }
     catch (err) { return { version: 1, status: 'failed', outcomes: [], error: err instanceof Error ? err.message : 'invalid' } }
     const bundles = await pm.listBundles()
-    if (!isStandalone(bundles)) return { version: 1, status: 'conflict', outcomes: [], error: 'managed' }
-
     const before = await snapshot(cmd.locale, bundles, cmd.expectedInstalls.length > 0)
     const byId = new Map(before.items.map(i => [i.id, i]))
     const expectedInstalls = new Map(cmd.expectedInstalls.map(e => [e.owner, e]))
@@ -567,7 +557,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
       path: PROFILE_ROUTE, methods: ['GET', 'POST'], requestBody: 'buffered',
       async fetch(req) {
         if (req.method === 'GET') {
-          try { const reply = await snapshotResponse(new URL(req.url).searchParams.get('locale') || 'en'); live(); return Response.json(reply, { headers: noStore }) }
+          try { const reply = await snapshot(new URL(req.url).searchParams.get('locale') || 'en'); live(); return Response.json(reply, { headers: noStore }) }
           catch { return new Response(null, { status: 503, headers: noStore }) }
         }
         if (req.method === 'POST') {

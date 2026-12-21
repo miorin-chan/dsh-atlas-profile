@@ -4,12 +4,12 @@ import {
   PROFILE_ROUTE, buildApplyCommand, evaluatePlan, parseApplyResponse, parseSnapshotResponse,
   revertItemDraft, selectItemDraft, toggleCollectionDraft, togglePresetDraft,
   type ApplyCommand, type ApplyResponse, type ClientPreferencesMap, type DraftState,
-  type EvaluatedPlan, type ItemApplyOutcome, type SnapshotResponse, type StandaloneSnapshot,
+  type EvaluatedPlan, type ItemApplyOutcome, type StandaloneSnapshot,
 } from './planner.js'
 import type { PreferenceSpec } from './contract.js'
 
 export interface StandaloneStoreState {
-  mode: 'loading' | 'managed' | 'standalone' | 'failed'
+  mode: 'loading' | 'standalone' | 'failed'
   snapshot?: StandaloneSnapshot; devicePrefs: ClientPreferencesMap
   draft: DraftState; plan?: EvaluatedPlan; busy: boolean; refreshing?: boolean
   applyingPhase?: 'installing' | 'applying'; outcomes?: ItemApplyOutcome[]
@@ -18,7 +18,7 @@ export interface StandaloneStoreState {
 }
 
 export interface StandaloneTransport {
-  fetchSnapshot(locale: string): Promise<SnapshotResponse>
+  fetchSnapshot(locale: string): Promise<StandaloneSnapshot>
   applyHost(command: ApplyCommand): Promise<ApplyResponse>
 }
 export type DeviceInjector = (key: string, install: (scope: { get(k: string): unknown }) => () => void) => (() => void) | { dispose?(): void } | void
@@ -97,7 +97,6 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
     try {
       const reply = await transport.fetchSnapshot(locale)
       if (disposed || turn !== sequence) return
-      if ('managed' in reply) return publish({ mode: 'managed', devicePrefs: prefs.snapshot(), draft: {}, busy: false, refreshing: false })
       syncWatchers(reply)
       await prefs.refreshAll()
       if (disposed || turn !== sequence) return
@@ -144,7 +143,7 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
       if (devChanges.length && !['stale', 'conflict', 'restart-required'].includes(status)) {
         const fresh = await transport.fetchSnapshot(locale).catch(() => undefined)
         if (disposed || turn !== sequence) return
-        if (fresh && !('managed' in fresh)) { latest = fresh; hasFreshSnap = true; syncWatchers(latest) }
+        if (fresh) { latest = fresh; hasFreshSnap = true; syncWatchers(latest) }
         for (const ch of devChanges) {
           if (failedOwners.has(ch.owner)) { recordOutcome({ itemId: ch.itemId, owner: ch.owner, status: 'not-run' }); continue }
           const liveItem = latest.items.find(i => i.id === ch.itemId)
@@ -171,7 +170,7 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
     if (!hasFreshSnap || status !== 'applied' || lockUnverified) {
       const verified = await transport.fetchSnapshot(locale).catch(() => undefined)
       if (disposed || turn !== sequence) return
-      if (verified && !('managed' in verified)) { latest = verified; syncWatchers(latest) }
+      if (verified) { latest = verified; syncWatchers(latest) }
     }
     await prefs.refreshAll()
     if (disposed || turn !== sequence) return

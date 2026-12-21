@@ -304,10 +304,9 @@ test('searchPlan matches localized titles, keywords, option labels and package n
   const plan = evaluatePlan(snap, {}, draft)
   const cmd = buildApplyCommand(snap, plan)
   assert.deepEqual(parseApplyCommand(cmd), cmd)
-  assert.deepEqual(parseSnapshotResponse({ version: 1, managed: true }), { version: 1, managed: true })
   assert.deepEqual(parseSnapshotResponse(snap), snap)
 
-  for (const bad of [null, {}, { version: 2, managed: true }, { version: 1, managed: false }]) {
+  for (const bad of [null, {}, { version: 1, managed: true }, { version: 2, managed: true }, { version: 1, managed: false }]) {
     assert.throws(() => parseSnapshotResponse(bad))
   }
   assert.throws(() => parseApplyCommand({ ...cmd, operations: [] }))

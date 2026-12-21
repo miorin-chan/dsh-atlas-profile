@@ -24,13 +24,12 @@ export interface SnapshotItem extends ParsedSettingItem {
   imageUrl?: string; problem?: string
 }
 export interface StandaloneSnapshot {
-  version: 1; managed?: never; locale: string
+  version: 1; locale: string
   registries: { expected?: string }
   bundles: Record<string, BundleStatus>; installInfo: Record<string, PackageInstallInfo>
   groups: GroupSpec[]; collections: CollectionSpec[]; presets: PresetSpec[]
   items: SnapshotItem[]; problems: { owner: string; title: string; reason: string }[]
 }
-export type SnapshotResponse = StandaloneSnapshot | { version: 1; managed: true }
 
 export interface ClientItemPreferences {
   bindingEpoch?: number; saved: Record<string, SavedPreference>
@@ -456,12 +455,8 @@ function validSaved(raw: unknown): SavedPreference {
   throw Error('Invalid saved preference')
 }
 
-export function parseSnapshotResponse(input: unknown): SnapshotResponse {
+export function parseSnapshotResponse(input: unknown): StandaloneSnapshot {
   if (!isPlainObject(input) || input.version !== CONTRACT_VERSION) throw Error('Unsupported profile snapshot version')
-  if ('managed' in input) {
-    if (checkAllowedKeys(input, 'managed', ['version', 'managed']).managed !== true) throw Error('Invalid managed response')
-    return { version: 1, managed: true }
-  }
   checkAllowedKeys(input, 'snapshot', ['version', 'locale', 'registries', 'bundles', 'installInfo', 'groups', 'collections', 'presets', 'items', 'problems'])
   if (typeof input.locale !== 'string' || !input.locale.trim() || !isPlainObject(input.registries) || !isPlainObject(input.bundles) || !isPlainObject(input.installInfo)
     || !Array.isArray(input.groups) || !Array.isArray(input.collections) || !Array.isArray(input.presets) || !Array.isArray(input.items) || !Array.isArray(input.problems)) {
@@ -514,7 +509,6 @@ export function parseApplyResponse(input: unknown): ApplyResponse {
   const res = checkAllowedKeys(input, 'apply response', ['version', 'status', 'outcomes'], ['snapshot', 'error'])
   if (res.version !== CONTRACT_VERSION || typeof res.status !== 'string' || !Array.isArray(res.outcomes)) throw Error('Invalid apply response')
   const snapshot = res.snapshot !== undefined ? parseSnapshotResponse(res.snapshot) : undefined
-  if (snapshot && 'managed' in snapshot) throw Error('Unexpected managed snapshot')
   return {
     version: 1, status: res.status as ApplyResponse['status'], outcomes: structuredClone(res.outcomes) as ItemApplyOutcome[],
     ...(snapshot ? { snapshot } : {}), ...(typeof res.error === 'string' ? { error: res.error } : {}),

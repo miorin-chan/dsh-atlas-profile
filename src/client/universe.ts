@@ -100,7 +100,6 @@ export function useUniverse(
   useEffect(() => {
     setTools(undefined)
     if (!available(service)) return
-    if (!refreshView && (typeof service.suggestions !== 'function' || typeof service.openDiscovery !== 'function')) return
     let live = true
     let warnedKey = ''
     const maintain = (owner: string) => {
@@ -123,7 +122,7 @@ export function useUniverse(
     const read = () => {
       if (!live) return
       const members = inventory(service)
-      const incompatible = refreshView ? incompatibleSet(members) : new Set<string>()
+      const incompatible = incompatibleSet(members)
       const nextKey = [...incompatible].sort().join(',')
       if (warnedKey && nextKey !== warnedKey && incompatible.size < warnedKey.split(',').filter(Boolean).length) {
         void refreshView?.()

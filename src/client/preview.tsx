@@ -1,6 +1,5 @@
 import { findMatchingOption } from '../lib/contract.js'
 import type { EvaluatedPlan, ItemEvaluation } from '../lib/planner.js'
-import { willRun, type Change, type Items, type Leaf } from '../lib/scenes.js'
 import type { Translate } from './messages.js'
 
 const accent = 'var(--ap-accent)'
@@ -115,12 +114,4 @@ export function StandaloneLayoutPreview({ groupId, visibleItems, plan, t }: {
       hidden: on('@miorin/dsh-session-list-toggle#enabled') && optionOf(plan.items['@miorin/dsh-session-list-toggle#hide-list'])?.target.hidden === true,
     }} />
   </div>
-}
-
-export function Preview({ items, changes, t, full, hidden }: { items: Items; changes: Change[]; t: Translate; full: boolean; hidden: boolean }) {
-  const active = (leaf: Leaf) => willRun(items[leaf], changes.some(change => change.leaf === leaf))
-  return <Diagrams t={t} settings={{
-    full, hidden: hidden && active('views'), collapsed: active('collapsed'), quick: active('quick'), counts: active('counts'),
-    jobs: active('jobs') && active('activity'), badge: active('badge'), files: active('preview'), wide: active('aggressive'),
-  }} />
 }

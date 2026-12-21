@@ -104,7 +104,7 @@ function fixture(t: TestContext) {
   return { catalog, pm, bundles, profileBundle, writes, installs, registryReads: () => registryReads, routes, writePkg, getProfile, postProfile, getAsset, dispose: () => dispose?.(), unregisters }
 }
 
-test('standalone GET publishes localized items, device choices, bundled fallbacks and safe assets, while managed mode defers', async t => {
+test('standalone GET publishes localized items, device choices, bundled fallbacks and safe assets', async t => {
   const f = fixture(t)
   assert.ok(f.routes.has(PROFILE_ROUTE))
   assert.ok(f.routes.has(ASSET_ROUTE))
@@ -131,18 +131,6 @@ test('standalone GET publishes localized items, device choices, bundled fallback
   assert.equal(asset.headers.get('x-content-type-options'), 'nosniff')
   assert.equal((await f.getAsset(viewOwner, 'atlas/other.svg')).status, 404)
   assert.equal((await f.getAsset(viewOwner, '../escape.svg')).status, 400)
-
-  // Managed mode returns { version: 1, managed: true } and refuses POST apply.
-  f.profileBundle.enabled = false
-  assert.deepEqual(await (await f.getProfile()).json(), { version: 1, managed: true })
-  const managedPost = await f.postProfile({
-    version: 1, action: 'apply', locale: 'zh-CN', expectedInstalls: [],
-    operations: [{
-      itemId: `${viewOwner}#enabled`, owner: viewOwner, optionId: 'on', target: { enabled: true },
-      requires: [], expectedRowState: 'unselected', expectedProfilePrefs: {}, expectedAffected: [],
-    }],
-  })
-  assert.equal(managedPost.status, 409)
   assert.equal((await f.getProfile('zh-CN', 'DELETE')).status, 405)
   assert.equal((await f.postProfile('{}', 'text/plain')).status, 415)
   assert.deepEqual(f.writes, [])
