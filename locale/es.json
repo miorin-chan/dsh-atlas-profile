@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Perfil del plan de mejora modular",
-    "description": "En Configuración → Atlas, combina cuatro tareas o busca entre 55 plugins y sus ajustes en 10 grupos.",
+    "description": "Ajusta los plugins en Configuración → Atlas y consulta sugerencias cuando Universo esté activo.",
     "detail": "docs/DETAIL.es.md"
   }
 }

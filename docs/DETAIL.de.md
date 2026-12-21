@@ -1,8 +1,6 @@
-Finden Sie umbenannte Sitzungen, verfolgen Sie Hintergrundaufgaben,
-wechseln Sie Projekte oder prüfen Sie Dateiänderungen.
-Die Aufgaben lassen sich kombinieren.
-Bei Bedarf aktivieren Sie **Linke Leiste beim Start einklappen** separat unter **Darstellung und Layout**.
-Prüfen Sie vor dem Anwenden das Layout und die Änderungen.
-Atlas installiert fehlende Pakete erst nach Ihrer Bestätigung mit **Installieren und anwenden**.
+Aktivierte Plugins bestimmen die verfügbaren Einstellungen, etwa die Standardansicht der Sitzungsliste.
+In der Gruppenansicht können Sie Aufgaben kombinieren und Änderungen vor dem Anwenden prüfen.
+Ein Vorschlag öffnet eine Vorschau.
+Die Installation erfordert eine separate Bestätigung.
 
 [Anleitung auf Englisch](https://github.com/miorin-chan/dsh-atlas-profile/blob/main/README.md)

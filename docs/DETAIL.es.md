@@ -1,7 +1,6 @@
-Encuentra sesiones renombradas, sigue tareas en segundo plano, cambia de proyecto o revisa cambios en archivos.
-Puedes combinar estas tareas.
-Si quieres, activa **Contraer la barra al iniciar** por separado en **Apariencia y diseño**.
-Revisa la distribución y los cambios antes de aplicarlos.
-Atlas solo instala los paquetes que faltan cuando confirmas con **Instalar y aplicar**.
+Los plugins activos determinan los ajustes disponibles, como la vista predeterminada de la lista de sesiones.
+En la vista agrupada puedes combinar tareas y revisar los cambios antes de aplicarlos.
+Abrir una sugerencia muestra una vista previa.
+La instalación requiere una confirmación aparte.
 
 [Guía en inglés](https://github.com/miorin-chan/dsh-atlas-profile/blob/main/README.md)

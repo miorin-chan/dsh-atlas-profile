@@ -1,8 +1,5 @@
-Encontre sessões renomeadas, acompanhe tarefas em segundo plano,
-alterne entre projetos ou revise alterações em arquivos.
-Você pode combinar essas tarefas.
-Se quiser, ative **Recolher a barra ao iniciar** separadamente em **Aparência e layout**.
-Confira o layout e as alterações antes de aplicá-las.
-O Atlas só instala os pacotes que faltam depois que você confirma em **Instalar e aplicar**.
+Os plugins ativos determinam as opções disponíveis, como a visualização padrão da lista de sessões.
+Na visualização agrupada, combine tarefas e confira as alterações antes de aplicá-las.
+Uma sugestão abre uma prévia. A instalação exige uma confirmação separada.
 
 [Guia em inglês](https://github.com/miorin-chan/dsh-atlas-profile/blob/main/README.md)

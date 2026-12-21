@@ -1,8 +1,5 @@
-Retrouvez des sessions renommées, suivez les tâches en arrière-plan,
-changez de projet ou vérifiez les fichiers modifiés.
-Combinez les tâches à votre guise.
-Si vous le souhaitez, activez **Replier le volet gauche au démarrage** séparément dans **Apparence et disposition**.
-Vérifiez la disposition et les modifications avant de les appliquer.
-Atlas installe les paquets manquants uniquement après confirmation avec **Installer et appliquer**.
+Les réglages disponibles dépendent des plugins actifs, par exemple la vue par défaut de la liste des sessions.
+Dans la vue groupée, combinez les tâches et vérifiez les modifications avant de les appliquer.
+Une suggestion ouvre un aperçu. L’installation demande une confirmation distincte.
 
 [Guide en anglais](https://github.com/miorin-chan/dsh-atlas-profile/blob/main/README.md)
