@@ -4,16 +4,24 @@
 
 ## Standalone development build
 
-Install this plugin on its own with an Atlas-compatible build of **Three sidebar list modes**.
-In **Settings → Atlas**, choose **All**, **Collapsed** or **Needs attention** and apply.
-The list switches immediately on this page and opens in that view next time on this device.
-When you see **Using default**, you can select **Needs attention** again to save it explicitly.
-If another window changes the setting, cancel the conflicting draft and review the saved view.
-Canceling keeps any changes already saved.
+Install and enable this plugin on its own, then open **Settings → Atlas** without the manager bundle to:
 
-If Atlas Universe is enabled and reports that the list plugin is incompatible with your DSH version,
-select **View in Universe** beside the default view.
-Reopen Settings in the same client to review your draft.
+- **Browse and preview bundled default presets offline**: search and combine bundled presets such
+  as **Find sessions quickly**, **Work in the background**, **Switch between projects**,
+  and **Handle pending items in the sidebar** in one shared in-memory draft.
+  Missing leaf plugins are flagged and listed with package name, version, and expected registry
+  in a native confirmation dialog; installation runs only when you choose **Install and apply**.
+- **Discover settings from installed plugins automatically**: read `atlas/settings.json` directly
+  from each installed package (without activating the plugin first) and present single-row switches,
+  open-collection tri-state controls, `profile`- and `device`-scoped preference choices,
+  and read-only detail links in one unified page.
+- **Edit device-scoped preferences**: changes such as **Default session list view** switch the current page immediately
+  and persist on this device.
+  Same-origin changes or plugin remounts keep your draft visible and ask you to review before overwriting.
+
+If Atlas Universe is enabled and reports that any installed plugin is incompatible
+with your DSH version, select **View in Universe** beside that item.
+Reopen Settings in the same client to continue reviewing your draft.
 
 ## Discover more improvements in Settings
 

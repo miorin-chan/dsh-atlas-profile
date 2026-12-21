@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
-import { viewOwner } from '../lib/default-view.js'
 
-type Suggestion = { name: string, text: string }
+type Suggestion = { name: string; text: string }
 
 // Optional Client service. Profile only uses local status and navigation.
 interface Universe {
   refresh(): Promise<void>
-  getSnapshot(): { members: { name: string, compatibility: string }[], error?: string } | undefined
+  getSnapshot(): { members: { name: string; compatibility: string }[]; error?: string } | undefined
   subscribe(listener: () => void): () => void
   open(name: string): void
   suggestions?(locale: string): readonly Suggestion[]
@@ -28,9 +27,19 @@ function inventory(service: Universe) {
   } catch { /* The service may have disappeared. */ }
 }
 
-function incompatible(members: ReturnType<typeof inventory>) {
-  const matches = members?.filter(member => member?.name === viewOwner)
-  return matches?.length === 1 && matches[0].compatibility === 'incompatible'
+function incompatibleSet(members: ReturnType<typeof inventory>): ReadonlySet<string> {
+  const counts = new Map<string, number>()
+  const flagged = new Set<string>()
+  for (const member of members ?? []) {
+    if (typeof member?.name !== 'string') continue
+    counts.set(member.name, (counts.get(member.name) ?? 0) + 1)
+    if (member.compatibility === 'incompatible') flagged.add(member.name)
+  }
+  const unique = new Set<string>()
+  for (const name of flagged) {
+    if (counts.get(name) === 1) unique.add(name)
+  }
+  return unique
 }
 
 function suggestions(service: Universe, locale: string) {
@@ -71,22 +80,32 @@ export function createSuggestionQueue() {
   }
 }
 
-type UniverseActions = {
-  service: Universe, locale: string, maintain?: () => boolean,
-  batch: Suggestion[], shuffle?: () => void, open(name: string): boolean,
+export interface UniverseActions {
+  service: Universe
+  locale: string
+  incompatible: ReadonlySet<string>
+  maintain(owner: string): boolean
+  batch: Suggestion[]
+  shuffle?: () => void
+  open(name: string): boolean
 }
 
-export function useUniverse(service: unknown, locale: string, queue: ReturnType<typeof createSuggestionQueue>,
-  refreshView?: () => Promise<void>) {
+export function useUniverse(
+  service: unknown,
+  locale: string,
+  queue: ReturnType<typeof createSuggestionQueue>,
+  refreshView?: () => Promise<void>,
+): UniverseActions | undefined {
   const [tools, setTools] = useState<UniverseActions>()
   useEffect(() => {
     setTools(undefined)
     if (!available(service)) return
     if (!refreshView && (typeof service.suggestions !== 'function' || typeof service.openDiscovery !== 'function')) return
-    let live = true, warned = false
-    const maintain = () => {
-      if (!live || !incompatible(inventory(service))) return false
-      try { service.open(viewOwner); return true } catch { return false }
+    let live = true
+    let warnedKey = ''
+    const maintain = (owner: string) => {
+      if (!live || !incompatibleSet(inventory(service)).has(owner)) return false
+      try { service.open(owner); return true } catch { return false }
     }
     const open = (name: string) => {
       if (!live || !inventory(service) || !suggestions(service, locale)?.has(name)) return false
@@ -104,12 +123,15 @@ export function useUniverse(service: unknown, locale: string, queue: ReturnType<
     const read = () => {
       if (!live) return
       const members = inventory(service)
-      const next = !!refreshView && incompatible(members)
-      if (warned && !next) void refreshView?.()
-      warned = next
+      const incompatible = refreshView ? incompatibleSet(members) : new Set<string>()
+      const nextKey = [...incompatible].sort().join(',')
+      if (warnedKey && nextKey !== warnedKey && incompatible.size < warnedKey.split(',').filter(Boolean).length) {
+        void refreshView?.()
+      }
+      warnedKey = nextKey
       if (!members) return setTools(undefined)
       const { batch, more } = queue.read(suggestions(service, locale))
-      setTools({ service, locale, maintain: next ? maintain : undefined, batch, shuffle: more ? shuffle : undefined, open })
+      setTools({ service, locale, incompatible, maintain, batch, shuffle: more ? shuffle : undefined, open })
     }
     let unsubscribe: (() => void) | undefined
     const start = async () => {

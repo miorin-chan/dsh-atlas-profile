@@ -2,48 +2,66 @@ import { createRequire } from 'node:module'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type { BundleInfo, ChangeResult, PluginEntryId, PluginInfo } from '@deepseek-ai/dsh-plugin-manager'
-import { inbox, parseSimple, readDeclaration, surface, text } from '../lib/declaration.js'
-import { viewOwner, viewRoute, type DefaultViewItem, type ViewResponse } from '../lib/default-view.js'
-import { owner as sidebar, parseLayout, setting, type Layout, type Mode } from '../lib/right-panel.js'
+import {
+  ACTIVITY_HUB_INBOX, bounded, isPackageName, isSafeRelativeAssetPath, parseDeclaration, pickText,
+  preferenceAccessor, readPreference, sameSaved, splitQualifiedId, targetMatches,
+  type CollectionSpec, type ParsedDeclaration, type ParsedSettingItem, type PreferenceAccessor,
+  type PreferenceValue, type SavedPreference, type SettingOption,
+} from '../lib/contract.js'
+import { readBundleAsset, readDeclaration } from '../lib/declaration.js'
+import {
+  ASSET_ROUTE, PROFILE_ROUTE, parseApplyCommand,
+  type ApplyCommand, type ApplyResponse, type BundleStatus, type ItemApplyOutcome,
+  type SnapshotItem, type SnapshotResponse, type StandaloneSnapshot,
+} from '../lib/planner.js'
+import {
+  BUNDLED_PACKAGE_FALLBACKS, builtinCollections, bundledFallbackItems, bundledInstallInfo,
+  bundledPresets, fallbackGroupOf, standardGroups,
+} from '../lib/presets.js'
 
 export const name = '@miorin/dsh-atlas-profile'
 export const inject = ['pluginManager', 'profileContext']
+const MAX_POST_BYTES = 64 * 1024
 
-type Saved = { state: 'explicit', value: Mode } | { state: 'inherited', value?: Mode } | { state: 'unavailable', reason: string }
-type Row = { state: 'unselected', entry?: never } | { state: 'disabled' | 'active', entry: PluginEntryId }
-type Preference = { read(): unknown, write?(mode: Mode): Promise<void> | void }
-
-function preference(service: unknown): Preference | undefined {
-  if (!service || typeof service !== 'object' || !('version' in service) || service.version !== 1
-    || !('mode' in service)) return
-  const { mode } = service
-  if (mode && typeof mode === 'object' && 'read' in mode && typeof mode.read === 'function'
-    && (!('write' in mode) || typeof mode.write === 'function')) return mode as Preference
+function safeMeta(raw: unknown, locale: string, fallback: string): string {
+  if (typeof raw === 'string' && raw.trim()) return raw.trim()
+  try { return pickText(raw, locale) } catch { return fallback }
 }
 
-async function readMode(mode: Preference | undefined): Promise<Saved> {
-  try {
-    const raw = await mode?.read()
-    if (raw && typeof raw === 'object' && 'state' in raw && raw.state === 'inherited' && !('value' in raw)) {
-      return { state: 'inherited' }
-    }
-    if (raw && typeof raw === 'object' && 'state' in raw && 'value' in raw
-      && (raw.state === 'explicit' || raw.state === 'inherited')
-      && (raw.value === 'left-sidebar' || raw.value === 'fullscreen')) return { state: raw.state, value: raw.value }
-  } catch { /* A failed read never authorizes a write. */ }
-  return { state: 'unavailable', reason: 'mode' }
+function inspectBundleStatus(bundle: BundleInfo, bundles: BundleInfo[], plugins: PluginInfo[], locale: string): BundleStatus {
+  const owner = bundle.name
+  const metaTitle = safeMeta(bundle.meta?.title, locale, owner)
+  const metaDescription = bundle.meta?.description !== undefined ? safeMeta(bundle.meta.description, locale, '') || undefined : undefined
+  const base = {
+    owner, installed: bundle.installed, enabled: bundle.enabled,
+    ...(bundle.version ? { version: bundle.version } : {}), ...(bundle.source ? { source: bundle.source } : {}),
+    metaTitle, ...(metaDescription ? { metaDescription } : {}),
+  }
+  if (!bundle.installed) return { ...base, rowState: 'absent' }
+  if (bundle.error) return { ...base, rowState: 'unverified', problem: bundle.error.code }
+  if (bundle.rows.length > 1) return { ...base, rowState: 'multi-row' }
+  if (bundle.rows.length !== 1 || bundle.overrides.length || bundle.rows[0].moduleName !== owner) return { ...base, rowState: 'unverified', problem: 'unsupported-rows' }
+  const { entryId, rowId } = bundle.rows[0]
+  if (bundles.some(b => b !== bundle && b.enabled && (b.overrides.includes(rowId) || b.rows.some(r => r.rowId === rowId || r.moduleName === owner)))) {
+    return { ...base, rowState: 'ambiguous', rowId, problem: 'ambiguous-row' }
+  }
+  const rows = plugins.filter(p => p.moduleName === owner || p.patchId === rowId)
+  if (!bundle.enabled && !rows.length) return { ...base, rowState: 'unselected', rowId }
+  const [cur] = rows
+  if (!bundle.enabled || rows.length !== 1 || cur.moduleName !== owner || cur.entryId !== entryId || cur.patchId !== rowId) {
+    return { ...base, rowState: 'ambiguous', rowId, problem: 'ambiguous-row' }
+  }
+  if (cur.enabled ? cur.fiberPhase !== 'active' : cur.fiberPhase !== null) return { ...base, rowState: 'unverified', rowId, entryId, problem: `fiber:${cur.fiberPhase}` }
+  return { ...base, rowState: cur.enabled ? 'active' : 'disabled', rowId, entryId }
 }
 
-function applied(change: ChangeResult) {
-  if (change.application !== 'applied') throw Error(`Native switch: ${change.application}`)
-}
-
-type Item = ReturnType<typeof parseSimple | typeof parseLayout>
-type Target = Layout | Extract<Item, { control: 'switch' }>['options'][number]
-
-function matches(target: Target, row: Row, saved?: Saved) {
-  if (!target.enabled) return row.state !== 'active'
-  return row.state === 'active' && (!('mode' in target) || (saved?.state === 'explicit' && saved.value === target.mode))
+function singleRow(s: BundleStatus): { state: 'unselected' | 'disabled' | 'active'; rowId: string; entry?: PluginEntryId } {
+  if (s.rowState === 'multi-row') throw Error('Expected one installed single-row bundle')
+  if (s.rowState === 'ambiguous') throw Error('Ambiguous plugin row')
+  if (s.rowState === 'unverified' || s.rowState === 'absent' || !s.rowId) throw Error(`Unverified plugin state: ${s.problem ?? s.rowState}`)
+  if (s.rowState === 'unselected') return { state: 'unselected', rowId: s.rowId }
+  if (!s.entryId) throw Error('Missing plugin entry')
+  return { state: s.rowState, rowId: s.rowId, entry: s.entryId as PluginEntryId }
 }
 
 export function apply(ctx: Context): void {
@@ -54,297 +72,546 @@ export function apply(ctx: Context): void {
   }))
 }
 
-function nativeRow(owner: string, bundles: BundleInfo[], plugins: PluginInfo[]): { row: Row, rowId: string } {
-  const candidates = bundles.filter(b => b.name === owner && b.installed)
-  const [bundle] = candidates
-  if (candidates.length !== 1 || bundle.error || bundle.rows.length !== 1 || bundle.overrides.length
-    || bundle.rows[0].moduleName !== owner) throw Error('Expected one installed single-row bundle')
-  const { entryId, rowId } = bundle.rows[0]
-  if (bundles.some(b => b !== bundle && b.enabled && (b.overrides.includes(rowId)
-    || b.rows.some(r => r.rowId === rowId || r.moduleName === owner)))) throw Error('Ambiguous plugin row')
-  const rows = plugins.filter(p => p.moduleName === owner || p.patchId === rowId)
-  if (!bundle.enabled && !rows.length) return { row: { state: 'unselected' }, rowId }
-  const [current] = rows
-  if (!bundle.enabled || rows.length !== 1 || current.moduleName !== owner || current.entryId !== entryId
-    || current.patchId !== rowId) throw Error('Missing or ambiguous plugin row')
-  if (current.enabled ? current.fiberPhase !== 'active' : current.fiberPhase !== null) {
-    throw Error(`Unverified plugin state: ${current.fiberPhase}`)
-  }
-  return { row: { state: current.enabled ? 'active' : 'disabled', entry: current.entryId }, rowId }
-}
-
 export function atlasSettings(ctx: Context, root: (owner: string) => string) {
   const pm = ctx.pluginManager
-  const current = () => preference(ctx.get(`atlas:${setting}`))
   let active = true
   ctx.effect(() => () => { active = false })
 
-  function live(binding?: Preference) {
-    if (!active || (binding && current() !== binding)) throw Error('Setting binding changed; read again')
+  function live(bindings?: ReadonlyMap<string, PreferenceAccessor>, itemId?: string) {
+    if (!active) throw Error('Setting binding changed; read again')
+    if (bindings?.size && itemId) {
+      const svc = ctx.get(`atlas:${itemId}`)
+      for (const [id, expected] of bindings) if (preferenceAccessor(svc, id) !== expected) throw Error('Setting binding changed; read again')
+    }
   }
 
-  async function inventory(locale: string, knownBundles?: BundleInfo[]) {
+  async function loadInventory(locale: string, knownBundles?: BundleInfo[]) {
     live()
     const bundles = knownBundles ?? await pm.listBundles()
     const plugins = await pm.listPlugins()
     const installed = bundles.filter(b => b.installed && b.name !== name)
-    async function parse(owner: string) {
-      if (!installed.some(b => b.name === owner)) throw Error('Unknown installed bundle')
-      const raw = await readDeclaration(root(owner))
-      return owner === sidebar ? parseLayout(raw, locale) : parseSimple(raw, owner, locale)
+    const statusByOwner = new Map(installed.map(b => [b.name, inspectBundleStatus(b, bundles, plugins, locale)]))
+    const declCache = new Map<string, Promise<ParsedDeclaration>>()
+    const assetCache = new Map<string, Promise<boolean>>()
+
+    const declaration = (owner: string) => {
+      if (!statusByOwner.has(owner)) return Promise.reject(Error('Unknown installed bundle'))
+      let p = declCache.get(owner)
+      if (!p) { p = readDeclaration(root(owner)).then(raw => parseDeclaration(raw, owner, locale)); declCache.set(owner, p) }
+      return p
     }
-    // Share a single parse within one inventory read, never across previews or writes.
-    const declarations = new Map<string, Promise<Item>>()
-    function declaration(owner: string) {
-      const pending = declarations.get(owner) ?? parse(owner)
-      declarations.set(owner, pending)
-      return pending
+    const validAsset = (owner: string, rel: string) => {
+      const k = `${owner}\0${rel}`
+      let p = assetCache.get(k)
+      if (!p) { p = readBundleAsset(root(owner), rel).then(() => true, () => false); assetCache.set(k, p) }
+      return p
     }
-    async function read(owner: string) {
-      const item = await declaration(owner)
-      if (item.control === 'detail') throw Error('Unknown or read-only setting')
-      return { owner, item, ...nativeRow(owner, bundles, plugins) }
+    async function readProfilePrefs(item: ParsedSettingItem, status: BundleStatus) {
+      const saved: Record<string, SavedPreference> = {}, writable: Record<string, boolean> = {}
+      const bindings = new Map<string, PreferenceAccessor>()
+      const specs = item.preferences.filter(p => p.scope === 'profile')
+      if (!specs.length || status.rowState !== 'active') return { saved, writable, bindings }
+      const svc = ctx.get(`atlas:${item.id}`)
+      for (const spec of specs) {
+        const acc = preferenceAccessor(svc, spec.id)
+        if (acc) bindings.set(spec.id, acc)
+        saved[spec.id] = await readPreference(acc, spec)
+        writable[spec.id] = Boolean(acc?.write && saved[spec.id].state !== 'unavailable')
+      }
+      live(bindings, item.id)
+      return { saved, writable, bindings }
     }
-    return { installed, read, declaration, rowFor: (owner: string) => nativeRow(owner, bundles, plugins).row }
+    return { bundles, installed, statusByOwner, declaration, validAsset, readProfilePrefs }
   }
+  type Inv = Awaited<ReturnType<typeof loadInventory>>
 
-  type Inventory = Awaited<ReturnType<typeof inventory>>
-
-  function deviceChoice(item: Item, state: Row['state']): DefaultViewItem | null {
-    return item.control === 'switch' && item.view ? { ...item.view, state } : null
-  }
-
-  async function viewResponse(locale: string): Promise<ViewResponse> {
-    live()
-    const bundles = await pm.listBundles()
-    if (!bundles.some(b => b.name === name && b.installed && b.enabled)) return { version: 1, managed: true }
-    const { read } = await inventory(locale, bundles)
-    try {
-      const { item, row } = await read(viewOwner)
-      return { version: 1, item: deviceChoice(item, row.state) }
-    } catch { return { version: 1, item: null } }
-  }
-
-  // Only the localized declaration crosses this route. Device storage stays in the client.
-  ctx.inject?.(['connection'], scope => {
-    scope.effect(() => scope.connection.fetch.register({
-      path: viewRoute, methods: ['GET'], requestBody: 'buffered',
-      async fetch(request) {
-        const headers = { 'Cache-Control': 'no-store' }
-        if (request.method !== 'GET') return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET' } })
-        const locale = new URL(request.url).searchParams.get('locale') || 'en'
-        try {
-          const reply = await viewResponse(locale)
-          live()
-          return Response.json(reply, { headers })
-        } catch { return new Response(null, { status: 503, headers }) }
-      },
-    }), 'Atlas default view')
-  })
-
-  async function list(locale = 'en') {
-    return describe(await inventory(locale), locale)
-  }
-
-  async function describe({ installed, declaration, rowFor }: Inventory, locale: string) {
-    const results = await Promise.all(installed.map(async ({ name: owner, meta, rows, enabled }) => {
+  async function collectInstalled(inv: Inv) {
+    const items: SnapshotItem[] = [], problems: { owner: string; title: string; reason: string }[] = []
+    const perBundle = await Promise.all(inv.installed.map(async b => {
+      const owner = b.name, status = inv.statusByOwner.get(owner)!
       try {
-        const item = await declaration(owner)
-        // A detail links to the whole bundle. Its rows need not share a single state.
-        const state = item.control === 'detail' && rows.length > 1
-          ? (enabled ? undefined : 'unselected') : rowFor(owner).state
-        const base = { owner, id: item.id, title: item.title, state, control: item.control }
-        if (item.control !== 'switch') return [base]
-        const toggle = { ...base, group: item.group, requires: item.requires }
-        const view = state && deviceChoice(item, state)
-        return view ? [toggle, view] : [toggle]
-      } catch (error) {
-        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return []
-        const label = meta?.title ?? owner
-        let title = owner
-        try { title = typeof label === 'string' ? label : text(label, locale) }
-        catch { /* Malformed metadata in one bundle must not hide its peers. */ }
-        return [{ owner, control: 'detail' as const, title, problem: 'unavailable' as const }]
+        const parsed = await inv.declaration(owner)
+        const resolved: SnapshotItem[] = []
+        for (const item of parsed.items) {
+          const okImg = item.image ? await inv.validAsset(owner, item.image) : false
+          const imageUrl = okImg && item.image ? `${ASSET_ROUTE}?owner=${encodeURIComponent(owner)}&path=${encodeURIComponent(item.image)}` : undefined
+          const { saved, writable } = await inv.readProfilePrefs(item, status)
+          const problem = item.control !== 'detail' && (item.scopes.enabled || item.scopes.profile)
+            && ['multi-row', 'ambiguous', 'unverified'].includes(status.rowState) ? (status.problem ?? status.rowState) : undefined
+          resolved.push({
+            ...item, description: item.description ?? status.metaDescription, group: item.group ?? fallbackGroupOf(owner),
+            ...(okImg ? { image: item.image, imageUrl } : { image: undefined }),
+            source: 'installed', profileSaved: saved, profileWritable: writable, ...(problem ? { problem } : {}),
+          })
+        }
+        return { resolved }
+      } catch (err) {
+        if (err instanceof Error && 'code' in err && err.code === 'ENOENT') return null
+        return { problem: { owner, title: status.metaTitle ?? owner, reason: err instanceof Error ? err.message : String(err) } }
       }
     }))
     live()
-    return results.flat()
+    const byId = new Map<string, SnapshotItem[]>()
+    for (const e of perBundle) {
+      if (!e) continue
+      if ('problem' in e && e.problem) { problems.push(e.problem); continue }
+      for (const item of e.resolved!) { (byId.get(item.id) ?? byId.set(item.id, []).get(item.id)!).push(item); items.push(item) }
+    }
+    for (const [id, bucket] of byId) if (bucket.length > 1) for (const i of bucket) i.problem = `duplicate-id:${id}`
+    return { items, problems }
   }
 
-  async function snapshot(id: string, { read, installed }: Inventory, withMode = true) {
-    const { owner, row, rowId, item } = await read(id.split('#')[0])
-    if (item.id !== id) throw Error('Unknown or read-only setting')
-    const requires = item.control === 'switch' ? item.requires : undefined
-    const group = item.control === 'switch' ? item.group : undefined
-    let ready = !requires
-    if (requires) {
+  let registryCache: { value: string | undefined; at: number } | undefined
+  let registryInFlight: Promise<string | undefined> | undefined
+  async function expectedRegistry(fresh = false): Promise<string | undefined> {
+    if (!fresh && registryCache && Date.now() - registryCache.at < 30_000) return registryCache.value
+    if (!fresh && registryInFlight) return registryInFlight
+    const task: Promise<string | undefined> = (async () => {
       try {
-        const hub = await read(requires.split('#')[0])
-        ready = hub.item.id === requires && hub.item.control === 'switch' && hub.row.state === 'active'
-      } catch { /* A missing dependency cannot prevent turning the collector off. */ }
-    }
-    const affected: string[] = []
-    if (id === surface && row.state === 'active') {
-      for (const bundle of installed.filter(b => b.enabled && b.name !== owner)) {
-        try {
-          const peer = await read(bundle.name)
-          if (peer.item.control === 'switch' && peer.item.requires === id && peer.row.state === 'active') affected.push(peer.item.id)
-        } catch { /* Only report verified consumers. */ }
-      }
-    }
-    const running = item.control === 'choice' && withMode && row.state === 'active'
-    const binding = running ? current() : undefined
-    const saved = running ? await readMode(binding) : undefined
-    live(binding)
-    return { owner, row, rowId, item, binding, saved, requires, group, ready, affected }
+        const r = await pm.registries?.()
+        const value = r ? (r.registry ?? r.resolved ?? r.fallbackRegistries?.[0] ?? undefined) : undefined
+        registryCache = { value, at: Date.now() }
+        return value
+      } catch { return undefined }
+    })().finally(() => { if (registryInFlight === task) registryInFlight = undefined })
+    registryInFlight = task
+    return task
   }
 
-  async function open(id: string, locale = 'en') {
-    return edit(await snapshot(id, await inventory(locale)), locale)
+  async function snapshot(locale = 'en', knownBundles?: BundleInfo[], freshRegistry = false): Promise<StandaloneSnapshot> {
+    const inv = await loadInventory(locale, knownBundles)
+    const { items: installedItems, problems } = await collectInstalled(inv)
+    const bundles: Record<string, BundleStatus> = Object.fromEntries(inv.statusByOwner)
+    const installInfo = bundledInstallInfo(locale), items = [...installedItems]
+    for (const owner of Object.keys(BUNDLED_PACKAGE_FALLBACKS)) {
+      if (inv.statusByOwner.has(owner)) continue
+      bundles[owner] = { owner, installed: false, enabled: false, rowState: 'absent', metaTitle: installInfo[owner]?.title ?? owner, metaDescription: installInfo[owner]?.description }
+      for (const item of bundledFallbackItems(owner, locale)) items.push({ ...item, source: 'preset-fallback', profileSaved: {}, profileWritable: {} })
+    }
+    const cols = new Map<string, CollectionSpec>(builtinCollections(locale).map(c => [c.id, c]))
+    for (const item of items) {
+      for (const id of item.joins) if (!cols.has(id)) cols.set(id, { id, owner: splitQualifiedId(id).owner, title: id })
+    }
+    const expected = await expectedRegistry(freshRegistry)
+    live()
+    return {
+      version: 1, locale, registries: expected ? { expected } : {}, bundles, installInfo,
+      groups: standardGroups(locale), collections: [...cols.values()].sort((a, b) => a.id.localeCompare(b.id)),
+      presets: bundledPresets(locale), items, problems,
+    }
   }
 
-  type Snapshot = Awaited<ReturnType<typeof snapshot>>
+  const isStandalone = (bundles: BundleInfo[]) => bundles.some(b => b.name === name && b.installed && b.enabled)
 
-  function edit(before: Snapshot, locale: string) {
-    const { owner, item, requires } = before
-    const { id, title, options } = item
-    const selected = options.find(o => (!o.enabled || before.ready) && matches(o, before.row, before.saved))?.id
+  async function snapshotResponse(locale = 'en'): Promise<SnapshotResponse> {
+    live()
+    const bundles = await pm.listBundles()
+    return isStandalone(bundles) ? snapshot(locale, bundles) : { version: 1, managed: true }
+  }
 
-    async function execute(target: Target) {
-      async function refresh() {
-        const next = await snapshot(id, await inventory(locale), target.enabled)
-        if (next.rowId !== before.rowId || next.requires !== requires || next.group !== before.group || next.item.control !== item.control
-          || (!target.enabled && next.affected.some(key => !before.affected.includes(key)))) throw Error('Setting changed; read again')
-        if (target.enabled && !next.ready) throw Error(`Requires ${requires}`)
-        live(next.binding)
-        return next
-      }
-      let now = await refresh()
-      if (matches(target, now.row, now.saved)) return now
-      if (now.row.state !== before.row.state || now.row.entry !== before.row.entry) throw Error('Plugin changed; read again')
-      if (!target.enabled) {
-        if (now.row.state !== 'active') return now
-        applied(await pm.setPluginEnabled(now.row.entry, false))
-        now = await refresh()
-        if (now.row.state !== 'disabled') throw Error('Stop unverified')
-        return now
-      }
-      if (now.row.state === 'unselected') {
-        applied(await pm.setBundleEnabled(owner, true))
-        now = await refresh()
-        if (now.row.state === 'unselected') throw Error('Bundle selection unverified')
-      }
-      if (now.row.state === 'disabled') {
-        applied(await pm.setPluginEnabled(now.row.entry, true))
-        now = await refresh()
-      }
-      if (now.row.state !== 'active') throw Error('Start unverified')
-      if (!('mode' in target)) return now
-      const { binding, saved } = now
-      if (!binding || !saved || saved.state === 'unavailable') throw Error('Mode unavailable')
-      if (matches(target, now.row, saved)) return now
-      if (before.saved && (before.binding !== binding || before.saved.state !== saved.state || before.saved.value !== saved.value)) {
+  // ---- Shared native toggle + profile preference execution ----
+
+  async function runNativeToggle(owner: string, row: ReturnType<typeof singleRow>, enable: boolean, reloadRow: () => Promise<ReturnType<typeof singleRow>>): Promise<ChangeResult['application'] | 'unverified'> {
+    if (!enable) {
+      if (row.state !== 'active') return 'applied'
+      const res = await pm.setPluginEnabled(row.entry!, false)
+      return res.application
+    }
+    let cur = row
+    if (cur.state === 'unselected') {
+      const res = await pm.setBundleEnabled(owner, true)
+      if (res.application !== 'applied') return res.application
+      cur = await reloadRow()
+      if (cur.state === 'unselected') return 'unverified'
+    }
+    if (cur.state === 'disabled') {
+      const res = await pm.setPluginEnabled(cur.entry!, true)
+      if (res.application !== 'applied') return res.application
+    }
+    return 'applied'
+  }
+
+  async function writeProfilePrefs(
+    item: ParsedSettingItem, target: Record<string, PreferenceValue>,
+    liveSaved: Record<string, SavedPreference>, liveBindings: ReadonlyMap<string, PreferenceAccessor>,
+    beforeSaved?: Record<string, SavedPreference | undefined>, beforeBindings?: ReadonlyMap<string, PreferenceAccessor>,
+  ) {
+    for (const spec of item.preferences) {
+      if (spec.scope !== 'profile' || !Object.hasOwn(target, spec.id)) continue
+      const desired = target[spec.id], cur = liveSaved[spec.id], binding = liveBindings.get(spec.id)
+      if (!binding || !cur || cur.state === 'unavailable') throw Error('Mode unavailable')
+      if (cur.state === 'explicit' && cur.value === desired) continue
+      if (beforeSaved && Object.hasOwn(beforeSaved, spec.id) && beforeSaved[spec.id]
+        && ((beforeBindings && beforeBindings.get(spec.id) !== binding) || !sameSaved(beforeSaved[spec.id], cur))) {
         throw Error('Mode changed; read again')
       }
       if (!binding.write) throw Error('Read-only mode')
-      live(binding)
-      try { await binding.write(target.mode) }
+      live(liveBindings, item.id)
+      try { await bounded(binding.write(desired)) }
       catch (cause) { throw Error('Mode write unverified; read again', { cause }) }
-      live(binding)
+      live(liveBindings, item.id)
+    }
+  }
+
+  // ---- In-process `atlasSettings` API (`list`, `open`, `openCollection`, `openInbox`) ----
+
+  async function list(locale = 'en') {
+    const inv = await loadInventory(locale)
+    const { items, problems } = await collectInstalled(inv)
+    return [
+      ...items.map(item => {
+        const s = inv.statusByOwner.get(item.owner)!
+        const state = item.control === 'detail' && s.rowState === 'multi-row' ? (s.enabled ? undefined : 'unselected') : s.rowState
+        if (item.problem) return { owner: item.owner, control: 'detail' as const, title: s.metaTitle ?? item.owner, problem: 'unavailable' as const }
+        const base = {
+          owner: item.owner, id: item.id, title: item.title, state, control: item.control,
+          ...(item.description ? { description: item.description } : {}),
+          ...(item.keywords.length ? { keywords: item.keywords } : {}),
+          ...(item.group ? { section: item.group } : {}), ...(item.imageUrl ? { imageUrl: item.imageUrl } : {}),
+        }
+        if (item.control === 'detail') return base
+        if (item.control === 'switch') return { ...base, group: item.joins[0], joins: item.joins, requires: item.options.find(o => o.id === 'on')?.requires[0]?.item }
+        const scope = item.scopes.device && !item.scopes.enabled && !item.scopes.profile ? 'device' : item.scopes.profile && !item.scopes.device ? 'profile' : 'mixed'
+        return { ...base, scope, options: item.options.map(({ id, label }) => ({ id, label })), preferences: item.preferences }
+      }),
+      ...problems.map(p => ({ owner: p.owner, control: 'detail' as const, title: p.title, problem: 'unavailable' as const })),
+    ]
+  }
+
+  async function readItemSnap(id: string, inv: Inv, readPrefs = true) {
+    const { owner } = splitQualifiedId(id)
+    const status = inv.statusByOwner.get(owner)
+    if (!status) throw Error('Unknown installed bundle')
+    const item = (await inv.declaration(owner)).items.find(i => i.id === id)
+    if (!item || item.control === 'detail' || item.scopes.device) throw Error('Unknown or read-only setting')
+    const row = singleRow(status)
+    const onOpt = item.options.find(o => o.id === 'on')
+
+    async function checkReqs(opt: SettingOption): Promise<boolean> {
+      for (const r of opt.requires) {
+        try {
+          const { owner: depOwner } = splitQualifiedId(r.item)
+          const depStatus = inv.statusByOwner.get(depOwner)
+          if (!depStatus || depStatus.rowState !== 'active') return false
+          const depItem = (await inv.declaration(depOwner)).items.find(i => i.id === r.item)
+          const depOpt = depItem?.options.find(o => o.id === r.option)
+          if (!depItem || !depOpt || !targetMatches(depOpt.target, true, (await inv.readProfilePrefs(depItem, depStatus)).saved, true)) return false
+        } catch { return false }
+      }
+      return true
+    }
+
+    const ready = onOpt ? await checkReqs(onOpt) : true
+    const affected: string[] = []
+    if (row.state === 'active') {
+      const actOpt = item.options.find(o => o.target.enabled === true)
+      if (actOpt) {
+        for (const peer of inv.installed) {
+          if (!peer.enabled || peer.name === owner || inv.statusByOwner.get(peer.name)?.rowState !== 'active') continue
+          try {
+            for (const pi of (await inv.declaration(peer.name)).items) {
+              if (pi.options.find(o => o.target.enabled === true)?.requires.some(r => r.item === id && r.option === actOpt.id)) affected.push(pi.id)
+            }
+          } catch { /* Only report verified consumers. */ }
+        }
+      }
+    }
+    const { saved: savedPrefs, bindings } = readPrefs && row.state === 'active'
+      ? await inv.readProfilePrefs(item, status)
+      : { saved: {} as Record<string, SavedPreference>, bindings: new Map<string, PreferenceAccessor>() }
+    const profSpecs = item.preferences.filter(p => p.scope === 'profile')
+    return {
+      owner, row, item, bindings, savedPrefs, ready, affected: affected.sort(), checkReqs,
+      requires: onOpt?.requires[0]?.item,
+      saved: profSpecs.length === 1 && row.state === 'active' ? savedPrefs[profSpecs[0].id] : undefined,
+    }
+  }
+  type ItemSnap = Awaited<ReturnType<typeof readItemSnap>>
+
+  function editItem(before: ItemSnap, locale: string) {
+    const { owner, item } = before, { id, title, options } = item
+    const selected = options.find(o => (o.target.enabled !== true || before.ready) && targetMatches(o.target, before.row.state === 'active', before.savedPrefs, true))?.id
+
+    async function execute(opt: SettingOption) {
+      const refresh = async () => {
+        const next = await readItemSnap(id, await loadInventory(locale), opt.target.enabled !== false)
+        const sameReqs = JSON.stringify(options.find(o => o.id === opt.id)?.requires ?? []) === JSON.stringify(next.item.options.find(o => o.id === opt.id)?.requires ?? [])
+        if (next.row.rowId !== before.row.rowId || next.item.control !== item.control || next.item.joins.join(',') !== item.joins.join(',')
+          || !sameReqs || (opt.target.enabled === false && next.affected.some(k => !before.affected.includes(k)))) throw Error('Setting changed; read again')
+        if (opt.requires.length && !(await next.checkReqs(opt))) throw Error(`Requires ${opt.requires[0].item}`)
+        live(next.bindings, id)
+        return next
+      }
+      let now = await refresh()
+      if (targetMatches(opt.target, now.row.state === 'active', now.savedPrefs, true)) return now
+      if (now.row.state !== before.row.state || now.row.entry !== before.row.entry) throw Error('Plugin changed; read again')
+      if (typeof opt.target.enabled === 'boolean') {
+        const app = await runNativeToggle(owner, now.row, opt.target.enabled, async () => (await refresh()).row)
+        if (app === 'unverified') throw Error('Bundle selection unverified')
+        if (app !== 'applied') throw Error(`Native switch: ${app}`)
+        now = await refresh()
+        if (opt.target.enabled ? now.row.state !== 'active' : now.row.state !== 'disabled') {
+          throw Error(opt.target.enabled ? 'Start unverified' : 'Stop unverified')
+        }
+      }
+      if (!now.item.preferences.some(p => p.scope === 'profile' && Object.hasOwn(opt.target, p.id))) return now
+      await writeProfilePrefs(now.item, opt.target, now.savedPrefs, now.bindings, before.savedPrefs, before.bindings)
       const after = await refresh()
-      if (after.binding !== binding || !matches(target, after.row, after.saved)) throw Error('Mode write unverified')
+      for (const [k, b] of now.bindings) if (after.bindings.get(k) !== b) throw Error('Setting binding changed; read again')
+      if (!targetMatches(opt.target, after.row.state === 'active', after.savedPrefs, true)) throw Error('Mode write unverified')
       return after
     }
 
-    let choice: Target | undefined
-    let consumed = false
+    let choice: SettingOption | undefined, consumed = false
     return {
       id, title, selected, options: options.map(({ id, label }) => ({ id, label })),
-      requires, ready: before.ready, affected: [...before.affected],
-      state: before.row.state, saved: before.saved && { ...before.saved },
+      requires: before.requires, ready: before.ready, affected: [...before.affected],
+      state: before.row.state, saved: before.saved && { ...before.saved }, savedPrefs: { ...before.savedPrefs },
       get draft() { return choice?.id },
-      select(id: string) {
+      select(optionId: string) {
         if (consumed) throw Error('Read and select an option first')
-        choice = options.find(o => o.id === id)
+        choice = options.find(o => o.id === optionId)
         if (!choice) throw Error('Unknown option')
       },
       async apply() {
         if (consumed || !choice) throw Error('Read and select an option first')
         consumed = true
-        const { row, saved, binding } = await execute(choice)
-        live(binding)
+        const after = await execute(choice)
+        live(after.bindings, id)
         choice = undefined
-        return saved ? { state: row.state, saved } : { state: row.state }
+        return after.saved ? { state: after.row.state, saved: after.saved } : { state: after.row.state }
       },
     }
   }
 
-  async function openInbox(locale = 'en') {
-    const current = await inventory(locale)
-    const rows = await describe(current, locale)
-    const ids = rows.flatMap(r => 'id' in r && 'group' in r && r.group === inbox ? [r.id] : []).sort()
+  async function open(id: string, locale = 'en') { return editItem(await readItemSnap(id, await loadInventory(locale)), locale) }
+
+  async function openCollection(colId: string, locale = 'en') {
+    const inv = await loadInventory(locale)
+    const ids = (await collectInstalled(inv)).items.filter(i => i.control === 'switch' && !i.problem && i.joins.includes(colId)).map(i => i.id).sort()
     if (!ids.length) throw Error('No installed inbox members')
-    const members = await Promise.all(ids.map(id => snapshot(id, current)))
-    const hub = rows.some(r => 'id' in r && r.id === surface && r.control === 'switch')
-      ? await snapshot(surface, current) : undefined
+    const members = await Promise.all(ids.map(id => readItemSnap(id, inv)))
+    const reqIds = [...new Set(members.flatMap(m => m.item.options.find(o => o.id === 'on')?.requires.map(r => r.item) ?? []))].sort()
+    const hubs: ItemSnap[] = []
+    for (const r of reqIds) try { hubs.push(await readItemSnap(r, inv)) } catch { /* Missing dep only blocks enabling. */ }
     live()
     const running = members.filter(m => m.row.state === 'active').length
-    const state = !running ? 'off' : running === members.length && hub?.row.state === 'active' ? 'on' : 'partial'
+    const state = !running ? 'off' : running === members.length && hubs.length === reqIds.length && hubs.every(h => h.row.state === 'active') ? 'on' : 'partial'
     type Choice = 'on' | 'off'
-    let draft: Choice | undefined
-    let consumed = false
+    let draft: Choice | undefined, consumed = false
     const completed: string[] = []
-    const scope = (choice: Choice) => choice === 'on' && hub ? [hub, ...members] : members
-    const satisfied = (m: Snapshot, choice: Choice) => (m.row.state === 'active') === (choice === 'on')
-
-    // Check every reviewed row before the first effect. Only the original IDs participate,
-    // even if another plugin has since joined the open group.
-    async function verify(targets: Snapshot[], choice: Choice, final: boolean) {
-      const { read } = await inventory(locale)
-      for (const before of targets) {
-        const { row, rowId, item } = await read(before.owner)
-        if (item.control !== 'switch' || item.id !== before.item.id || rowId !== before.rowId
-          || item.group !== before.group || item.requires !== before.requires) throw Error('Inbox changed; read again')
-        if ((row.state === 'active') === (choice === 'on')) continue
-        if (final) throw Error(`Inbox result unverified: ${item.id}`)
-        if (row.state !== before.row.state || row.entry !== before.row.entry) throw Error('Plugin changed; read again')
+    const scope = (c: Choice) => c === 'on' ? [...hubs, ...members] : members
+    const done = (m: ItemSnap, c: Choice) => (m.row.state === 'active') === (c === 'on')
+    async function verify(targets: ItemSnap[], c: Choice, final: boolean) {
+      const nextInv = await loadInventory(locale)
+      for (const b of targets) {
+        const n = await readItemSnap(b.item.id, nextInv, false)
+        if (n.item.control !== 'switch' || n.row.rowId !== b.row.rowId || n.item.joins.join(',') !== b.item.joins.join(',') || n.requires !== b.requires) throw Error('Inbox changed; read again')
+        if ((n.row.state === 'active') === (c === 'on')) continue
+        if (final) throw Error(`Inbox result unverified: ${n.item.id}`)
+        if (n.row.state !== b.row.state || n.row.entry !== b.row.entry) throw Error('Plugin changed; read again')
       }
       live()
     }
-
     return {
-      id: inbox, state, running, requires: surface, hub: hub?.row.state,
+      id: colId, state, running, requires: reqIds[0], hub: hubs.find(h => h.item.id === reqIds[0])?.row.state,
       members: members.map(({ item, row }) => ({ id: item.id, title: item.title, state: row.state })),
-      get draft() { return draft },
-      get completed() { return [...completed] },
-      select(choice: Choice) {
+      get draft() { return draft }, get completed() { return [...completed] },
+      select(c: Choice) {
         if (consumed) throw Error('Read and select an option first')
         draft = undefined
-        if (choice !== 'on' && choice !== 'off') throw Error('Unknown option')
-        draft = choice
-        return scope(choice).filter(m => !satisfied(m, choice)).map(({ item, row }) => ({
-          id: item.id, title: item.title, from: row.state, to: choice, requiredBy: item.id === surface ? [...ids] : [],
+        if (c !== 'on' && c !== 'off') throw Error('Unknown option')
+        draft = c
+        return scope(c).filter(m => !done(m, c)).map(({ item, row }) => ({
+          id: item.id, title: item.title, from: row.state, to: c,
+          requiredBy: reqIds.includes(item.id) ? members.filter(m => m.item.options.find(o => o.id === 'on')?.requires.some(r => r.item === item.id)).map(m => m.item.id) : [],
         }))
       },
       async apply() {
         if (consumed || !draft) throw Error('Read and select an option first')
         consumed = true
-        const choice = draft
-        if (choice === 'on' && !hub) throw Error(`Requires ${surface}`)
-        const targets = scope(choice)
-        await verify(targets, choice, false)
-        for (const target of targets) {
-          if (satisfied(target, choice)) continue
-          const view = edit(target, locale)
-          view.select(choice)
-          await view.apply()
-          completed.push(target.item.id)
+        const c = draft
+        if (c === 'on' && hubs.length !== reqIds.length) throw Error(`Requires ${reqIds[0]}`)
+        const targets = scope(c)
+        await verify(targets, c, false)
+        for (const t of targets) {
+          if (done(t, c)) continue
+          const v = editItem(t, locale); v.select(c); await v.apply(); completed.push(t.item.id)
         }
-        await verify(targets, choice, true)
+        await verify(targets, c, true)
         draft = undefined
-        return { state: choice }
+        return { state: c }
       },
     }
   }
-  return { list, open, openInbox }
+
+  // ---- Batch standalone apply engine (`POST /api/dsh-atlas-profile`) ----
+
+  async function applyBatch(raw: unknown): Promise<ApplyResponse> {
+    let cmd: ApplyCommand
+    try { cmd = parseApplyCommand(raw) }
+    catch (err) { return { version: 1, status: 'failed', outcomes: [], error: err instanceof Error ? err.message : 'invalid' } }
+    const bundles = await pm.listBundles()
+    if (!isStandalone(bundles)) return { version: 1, status: 'conflict', outcomes: [], error: 'managed' }
+
+    const before = await snapshot(cmd.locale, bundles, cmd.expectedInstalls.length > 0)
+    const byId = new Map(before.items.map(i => [i.id, i]))
+    const expectedInstalls = new Map(cmd.expectedInstalls.map(e => [e.owner, e]))
+    const abort = (status: ApplyResponse['status'], itemId: string, owner: string, reason: string): ApplyResponse => ({
+      version: 1, status, outcomes: [{ itemId, owner, status: status === 'conflict' ? 'conflict' : 'stale', reason }], snapshot: before,
+    })
+
+    if (cmd.strictRegistry && cmd.expectedInstalls.length > 0) {
+      return {
+        version: 1, status: 'strict-registry-blocked', snapshot: before, error: 'strict-registry',
+        outcomes: cmd.operations.map(o => ({ itemId: o.itemId, owner: o.owner, status: 'not-run', reason: 'strict-registry' })),
+      }
+    }
+
+    const neededInstalls = new Set<string>()
+    for (const op of cmd.operations) {
+      const item = byId.get(op.itemId), b = before.bundles[op.owner]
+      if (!item || !b || item.problem || !item.options.some(o => o.id === op.optionId)) return abort('stale', op.itemId, op.owner, 'missing')
+      if (b.installed && targetMatches(op.target, b.rowState === 'active', item.profileSaved, true)) continue
+      if (b.rowState !== op.expectedRowState || (op.expectedRowId && b.rowId !== op.expectedRowId)) return abort('stale', op.itemId, op.owner, 'row-changed')
+      if (!b.installed) {
+        if (op.target.enabled === true) {
+          const exp = expectedInstalls.get(op.owner), info = before.installInfo[op.owner]
+          if (!exp || !info || exp.version !== info.version || exp.registry !== before.registries.expected) return abort('conflict', op.itemId, op.owner, 'install-changed')
+          neededInstalls.add(op.owner)
+        }
+      } else {
+        if (['multi-row', 'ambiguous', 'unverified'].includes(b.rowState)) return abort('conflict', op.itemId, op.owner, b.rowState)
+        if (b.rowState === 'active') {
+          for (const [k, v] of Object.entries(op.target)) {
+            if (k === 'enabled') continue
+            const cur = item.profileSaved[k]
+            if (!(cur?.state === 'explicit' && cur.value === v) && !sameSaved(op.expectedProfilePrefs[k], cur)) return abort('stale', op.itemId, op.owner, `preference-changed:${k}`)
+          }
+          if (op.target.enabled === false) {
+            for (const peer of before.items) {
+              if (peer.id === op.itemId || peer.source !== 'installed' || before.bundles[peer.owner]?.rowState !== 'active') continue
+              if (cmd.operations.some(o => o.itemId === peer.id && o.target.enabled === false)) continue
+              if (peer.options.find(o => o.target.enabled === true)?.requires.some(r => r.item === op.itemId) && !op.expectedAffected.includes(peer.id)) {
+                return abort('stale', op.itemId, op.owner, `affected-expanded:${peer.id}`)
+              }
+            }
+          }
+        }
+      }
+    }
+    if (neededInstalls.size !== expectedInstalls.size || [...neededInstalls].some(o => !expectedInstalls.has(o))) {
+      return { version: 1, status: 'conflict', snapshot: before, outcomes: cmd.operations.map(o => ({ itemId: o.itemId, owner: o.owner, status: 'conflict', reason: 'install-scope-changed' })) }
+    }
+
+    const outcomes: ItemApplyOutcome[] = [], installed = new Set<string>(), failed = new Set<string>()
+    let restart = false, unverified = false
+
+    for (const op of cmd.operations) {
+      if (restart || op.requires.some(r => failed.has(r.item))) {
+        outcomes.push({ itemId: op.itemId, owner: op.owner, status: 'not-run', reason: restart ? 'restart-required' : 'dependency-failed' })
+        failed.add(op.itemId); continue
+      }
+      try {
+        if (neededInstalls.has(op.owner) && !installed.has(op.owner)) {
+          const exp = expectedInstalls.get(op.owner)!
+          const res = await pm.installBundle(`${exp.owner}@${exp.version}`, {
+            enabled: false, saveExact: true, expected: { name: exp.owner, version: exp.version }, ...(exp.registry ? { registry: exp.registry } : {}),
+          })
+          if (res.application !== 'applied') {
+            if (res.application === 'restart-required') restart = true
+            outcomes.push({ itemId: op.itemId, owner: op.owner, status: res.application === 'restart-required' ? 'restart-required' : 'failed', reason: res.restartReason ?? res.error?.code ?? res.application })
+            failed.add(op.itemId); continue
+          }
+          installed.add(op.owner)
+          const freshOpt = (await (await loadInventory(cmd.locale)).declaration(op.owner).catch(() => undefined))?.items.find(i => i.id === op.itemId)?.options.find(o => o.id === op.optionId)
+          const knownReqs = new Set(op.requires.map(r => `${r.item}/${r.option}`))
+          const extraReq = freshOpt?.requires.some(r => !knownReqs.has(`${r.item}/${r.option}`))
+          if (!freshOpt || extraReq || !Object.entries(op.target).every(([k, v]) => freshOpt.target[k] === v)) {
+            outcomes.push({ itemId: op.itemId, owner: op.owner, status: 'installed-only', reason: extraReq ? 'extra-requires' : 'declaration-changed' })
+            failed.add(op.itemId); continue
+          }
+        }
+        const snap = await readItemSnap(op.itemId, await loadInventory(cmd.locale), op.target.enabled !== false)
+        if (targetMatches(op.target, snap.row.state === 'active', snap.savedPrefs, true)) { outcomes.push({ itemId: op.itemId, owner: op.owner, status: 'skipped' }); continue }
+        if (typeof op.target.enabled === 'boolean') {
+          const app = await runNativeToggle(op.owner, snap.row, op.target.enabled, async () => (await readItemSnap(op.itemId, await loadInventory(cmd.locale), false)).row)
+          if (app !== 'applied') {
+            if (app === 'restart-required') restart = true
+            if (app === 'unverified') unverified = true
+            outcomes.push({ itemId: op.itemId, owner: op.owner, status: app === 'restart-required' ? 'restart-required' : app === 'unverified' ? 'unverified' : 'failed' })
+            failed.add(op.itemId); continue
+          }
+        }
+        if (snap.item.preferences.some(p => p.scope === 'profile' && Object.hasOwn(op.target, p.id))) {
+          const liveSnap = await readItemSnap(op.itemId, await loadInventory(cmd.locale), true)
+          if (liveSnap.row.state !== 'active') throw Error('unverified:inactive')
+          await writeProfilePrefs(liveSnap.item, op.target, liveSnap.savedPrefs, liveSnap.bindings, op.expectedRowState === 'active' ? op.expectedProfilePrefs : undefined)
+        }
+        const verified = await readItemSnap(op.itemId, await loadInventory(cmd.locale), op.target.enabled !== false)
+        if (!targetMatches(op.target, verified.row.state === 'active', verified.savedPrefs, true)) throw Error('unverified:readback')
+        outcomes.push({ itemId: op.itemId, owner: op.owner, status: 'applied' })
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'failed'
+        const isUnv = /unverified|binding changed|timed out|unavailable/i.test(msg)
+        if (isUnv) unverified = true
+        outcomes.push({ itemId: op.itemId, owner: op.owner, status: /changed/.test(msg) ? 'stale' : isUnv ? 'unverified' : 'failed', reason: msg })
+        failed.add(op.itemId)
+      }
+    }
+
+    const after = await snapshot(cmd.locale).catch(() => undefined)
+    const status: ApplyResponse['status'] = outcomes.every(o => o.status === 'applied' || o.status === 'skipped') ? 'applied'
+      : restart ? 'restart-required' : unverified ? 'unverified' : outcomes.some(o => o.status === 'applied') ? 'partial' : 'failed'
+    return { version: 1, status, outcomes, ...(after ? { snapshot: after } : {}) }
+  }
+
+  // ---- HTTP routes ----
+
+  ctx.inject?.(['connection'], scope => {
+    const noStore = { 'Cache-Control': 'no-store' }
+    scope.effect(() => scope.connection.fetch.register({
+      path: PROFILE_ROUTE, methods: ['GET', 'POST'], requestBody: 'buffered',
+      async fetch(req) {
+        if (req.method === 'GET') {
+          try { const reply = await snapshotResponse(new URL(req.url).searchParams.get('locale') || 'en'); live(); return Response.json(reply, { headers: noStore }) }
+          catch { return new Response(null, { status: 503, headers: noStore }) }
+        }
+        if (req.method === 'POST') {
+          if (req.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
+            return Response.json({ version: 1, status: 'failed', outcomes: [], error: 'invalid-content-type' }, { status: 415, headers: noStore })
+          }
+          try {
+            const body = await req.text()
+            if (Buffer.byteLength(body) > MAX_POST_BYTES) return Response.json({ version: 1, status: 'failed', outcomes: [], error: 'payload-too-large' }, { status: 413, headers: noStore })
+            const result = await applyBatch(JSON.parse(body))
+            live()
+            return Response.json(result, { status: result.status === 'stale' || result.status === 'conflict' ? 409 : 200, headers: noStore })
+          } catch { return Response.json({ version: 1, status: 'failed', outcomes: [], error: 'invalid' }, { status: 400, headers: noStore }) }
+        }
+        return new Response(null, { status: 405, headers: { ...noStore, Allow: 'GET, POST' } })
+      },
+    }), 'Atlas standalone profile API')
+
+    scope.effect(() => scope.connection.fetch.register({
+      path: ASSET_ROUTE, methods: ['GET'], requestBody: 'buffered',
+      async fetch(req) {
+        if (req.method !== 'GET') return new Response(null, { status: 405, headers: { ...noStore, Allow: 'GET' } })
+        const url = new URL(req.url), owner = url.searchParams.get('owner'), rel = url.searchParams.get('path')
+        if (!isPackageName(owner) || !isSafeRelativeAssetPath(rel)) return new Response(null, { status: 400, headers: noStore })
+        try {
+          const inv = await loadInventory('en')
+          if (!inv.statusByOwner.has(owner) || !(await inv.declaration(owner)).items.some(i => i.image === rel)) return new Response(null, { status: 404, headers: noStore })
+          const asset = await readBundleAsset(root(owner), rel)
+          live()
+          return new Response(new Uint8Array(asset.bytes), {
+            status: 200,
+            headers: { ...noStore, 'Content-Type': asset.contentType, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" },
+          })
+        } catch { return new Response(null, { status: 404, headers: noStore }) }
+      },
+    }), 'Atlas bundle asset route')
+  })
+
+  return { list, open, openCollection, openInbox: (locale = 'en') => openCollection(ACTIVITY_HUB_INBOX, locale), snapshot, apply: applyBatch }
 }

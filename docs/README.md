@@ -8,78 +8,48 @@
 
 ## 独立插件的 Host 接入
 
-开发中的 [Host 入口](../src/host/index.ts)提供进程内服务 `atlasSettings`。
-独立安装时，[设置页](../src/client/device-section.tsx)已接入会话列表的设备偏好，其余独立设置仍在进程内验证。
-`list(locale)` 从 DSH 已安装清单发现包内的 `atlas/settings.json`，无需启用插件。
-[读取器](../src/lib/declaration.ts)只接受与本包同名的 `version: 1` 声明。
-没有声明的包留在原生插件管理器。无效声明、冲突或无法核实的行只保留详情提示。
-显式声明 `detail` 的插件按包名定位原生详情，`open` 拒绝编辑。
-多行包也可以提供一项详情。选包后，各行可能处于不同状态，Profile 不合成开关或统一运行状态。
+独立安装时，[Host 入口](../src/host/index.ts)提供进程内服务 `atlasSettings`（`list`、
+`open`、`openCollection`、`openInbox`、`snapshot`、
+`apply`）及独立设置页路由 `GET/POST /api/dsh-atlas-profile` 与 `GET /api/dsh-atlas-profile/asset`。
+随总管理卡加载时，`GET /api/dsh-atlas-profile` 返回 `{ version: 1, managed: true }`，设置页继续走下文的旧场景流程。
+
+- **通用声明解析**（[contract.ts](../src/lib/contract.ts) 与 [declaration.ts](../src/lib/declaration.ts)）：
+  无需启用插件，直接按有界只读方式从 DSH 已安装清单读取各包内的 `atlas/settings.json`（`version: 1`）。
+  支持 `switch`、`choice`（任意已声明的 `profile` / `device` 作用域枚举或布尔偏好，
+  校验选项 `target` 两两可区分）与 `detail`（单行或多行包均适用），支持可选 `description`、
+  `keywords`、`group`、`image`（SVG 禁脚本与外链，PNG/WebP 校验魔数与大小，
+  并由独立资产路由附带 `sandbox` CSP 下发）、`joins`、`requires` 与 `conflicts`。
+  没有声明的包留在原生插件管理器；同包内单个偏好或条目损坏只隔离受影响项，重复设置 ID 冲突会标记并禁止写入。
+- **随包默认预设与共享草稿**（[presets.ts](../src/lib/presets.ts) 与 [planner.ts](../src/lib/planner.ts)）：
+  随 Profile 提供十个标准分组、侧栏待办开放组合元数据与默认固定预设（`focus`、
+  `background`、`projects`、`sidebar-inbox`）及离线回退资料。
+  全新配置档只装 Profile 即可离线浏览、搜索、试选并核对缺失包与预计安装源；已安装包始终以本机声明为准。
+  共享草稿按操作顺序合并显式目标，改选同一控件会撤下上次附带的隐含依赖；`requires` 递归展开去重并检测环、
+  悬空与冲突，`conflicts` 做顺序无关检测；启用时按拓扑序先依赖后消费方，停用时反向执行。
+- **两阶段应用与设备偏好**（[client-preferences.ts](../src/lib/client-preferences.ts) 与
+  [standalone-store.ts](../src/lib/standalone-store.ts)）：点击应用时，
+  缺包先弹原生确认框列出用途、包名、版本与预计来源（默认聚焦取消）；
+  确认后 Host 先核对全量基线并执行精确版本安装（安装后立即重读真实 `atlas/settings.json`，
+  出现额外依赖或声明变化则停在 `installed-only` 等待复核）、原生启停与 `profile` 偏好写入回读。
+  随后客户端动态通过 `ctx.inject(['atlas:<itemId>'])` 驱动任意已发现的 `device` 作用域偏好提供者，
+  执行写前比较（识别同值撤销与重挂 `bindingEpoch` 失效）、10 秒超时保护与写后显式回读；
+  未确认结果锁定重试，须取消并重新核对。
+- **独立设置页**（[standalone.tsx](../src/client/standalone.tsx)）：统一渲染搜索框、固定预设卡片、
+  开放组合三态开关、分组内 `switch` / `choice` / `detail`、包内静态图、万物兼容提示与建议，以及吸底变更栏与逐项还原。
 
 ```ts
 const view = await atlasSettings.open('@miorin/dsh-session-draft#enabled', 'zh-CN')
 view.select('on')
 await view.apply()
-```
 
-每次 `open` 只编辑一个设置。`select` 替换该项草稿。
-`apply` 重读声明和原生状态，只执行差异，读回成功后清空草稿。
-若失败，可取回 `draft`，重新打开核对后再选择。
-普通开关的 `on` 和 `off` 只控制当前单行插件。开启时按需选包并开行，关闭时仅停行。
-`state` 表示 Host 行状态，无法据此判断客户端显示效果或设备偏好。
-
-侧栏待办及浮鲸传信的开启选项引用侧栏中控台。`requires` 给出前置项，`ready` 表示它是否已开启。
-中控台未运行时可关闭成员，尝试开启会保留草稿，需先单独开启中控台。
-三项待办另有相同的 `group`，浮鲸不计入。中控台的 `affected` 列出关停会影响的已知运行项。
-应用时范围扩大则先重新核对。
-
-### 侧栏待办组合
-
-`openInbox(locale)` 从已安装的有效开关中取出加入待办组合的成员。
-返回的 `members` 固定本次范围，`running` 只统计运行中的成员，`state` 为 `off`、`partial` 或 `on`。
-成员全开还需中控台运行才算 `on`。
-这是开放组合，成员随安装变化，固定预设的缺包检查另行处理。
-
-```ts
-const inbox = await atlasSettings.openInbox('zh-CN')
+const inbox = await atlasSettings.openCollection('@miorin/dsh-activity-hub#inbox', 'zh-CN')
 const changes = inbox.select('on')
-// 展示 changes，等待用户确认后再执行。
 await inbox.apply()
 ```
 
-`select` 只预览差异。补齐时先列一次中控台，`requiredBy` 列出依赖它的成员。
-`hub` 为 `undefined` 时无法核实中控台，只能全关。
-改选 `off` 会撤下中控台目标，保留浮鲸和其他范围外功能。
-应用前复核整组，按顺序复用单项启停，最后读回本次范围。
-后来加入的成员只在重新打开组合时出现。
-中断时已完成的操作保留，`completed` 列出逐项确认过的目标，`draft` 保留选择。
-重新打开并核对剩余差异后才能再次应用。
-
-### 独立接入的第一个场景
-
-`open('@miorin/dsh-aggressive-sidebar#wide-layout', locale)` 使用[右栏布局解析器](../src/lib/right-panel.ts)。
-停用时可读取三项标签。启用后通过 `atlas:@miorin/dsh-aggressive-sidebar#wide-layout` 的 `mode` 读写配置档偏好。
-选择原有布局时只停用插件行。写入放大模式后，只有明确保存的值与目标相同才确认成功。
-这一过程不调用管理卡或读取浏览器设置表单。
-
-### 会话列表默认视图
-
-会话列表的声明可同时提供原生开关和 `@miorin/dsh-session-list-toggle#default-view`。
-`list` 分别列出两项。默认视图声明无效时保留合法开关，Host 的 `open` 拒绝编辑设备偏好。
-`GET /api/dsh-atlas-default-view?locale=zh-CN` 只返回本机安装状态与本地化选项，不能读写浏览器偏好。
-随总管理卡加载时返回 `managed` 标记，设置页继续使用下文的场景流程。
-
-[设备编辑器](../src/lib/device-editor.ts)在客户端订阅 `atlas:@miorin/dsh-session-list-toggle#default-view` 的 `view`。
-仅在插件运行且偏好可读写时开放选择，应用前复核声明、服务、保存来源和值。
-已明确保存的相同选择跳过写入。写后读回显式目标才确认成功。
-列表插件负责立即切换本页，临时视图不参与保存判断。
-更改来源也会触发重读，即使默认显示未变。
-写前比较无法保证跨窗口原子性。
-
-设置项停用后显示静态选项，重挂重新读取，旧草稿需取消后重选。
-请求超时或写后无法确认时，先核对设备值，再允许新选择。
-旧响应不会清空现有草稿或触发重放。
-参见[设备编辑器测试](../test/device-editor.test.mts)。
+参见[契约测试](../test/contract.test.mts)、[草稿规划测试](../test/planner.test.mts)、
+[开关与开放组合测试](../test/switches.test.mts)、[右栏与通用配置偏好测试](../test/right-panel.test.mts)、
+[独立路由测试](../test/default-view.test.mts)与[设备偏好测试](../test/device-editor.test.mts)。
 
 ## 实现概览
 

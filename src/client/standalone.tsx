@@ -1,0 +1,312 @@
+import { useId, useLayoutEffect, useRef, useState } from 'react'
+import {
+  Button, Checkbox, IconCheckCircleOutlineRegular, IconChevronUpOutlineRegular,
+  IconCloseOutlineRegular, IconRightUpOutlineRegular, Modal, StateDot, Switch,
+} from '@deepseek-ai/dsh-client-ui-primitives'
+import { findMatchingOption } from '../lib/contract.js'
+import {
+  searchPlan,
+  type ApplyResponse, type CollectionEvaluation, type EvaluatedPlan,
+  type ItemEvaluation, type PlannedInstall,
+} from '../lib/planner.js'
+import type { createStandaloneStore, StandaloneStoreState } from '../lib/standalone-store.js'
+import { CompositeSummary } from './composite-switch.js'
+import type { Translate } from './messages.js'
+import { Suggestions } from './suggestions.js'
+import type { UniverseActions } from './universe.js'
+
+type Store = ReturnType<typeof createStandaloneStore>
+
+function feedbackText(t: Translate, status: ApplyResponse['status'], count: number): string {
+  switch (status) {
+    case 'applied': return t('applied', { count })
+    case 'restart-required': return t('noticeRestart')
+    case 'stale': return t('deviceStale')
+    case 'conflict': return t('noticeChanged')
+    case 'unverified': return t('deviceUnverified')
+    case 'strict-registry-blocked': return t('strictRegistryBlocked')
+    case 'partial': return [count && t('applied', { count }), t('failed')].filter(Boolean).join(' · ')
+    default: return t('failed')
+  }
+}
+
+function InstallModal({ t, installs, onApply }: { t: Translate; installs: readonly PlannedInstall[]; onApply: () => void }) {
+  const [open, setOpen] = useState(false)
+  const cancel = () => setOpen(false)
+  return <>
+    <Button variant="primary" data-action="apply" data-atlas-apply="" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t('reviewInstall')}</Button>
+    {open && <Modal open onClose={cancel} title={t('installConfirmTitle')} closeLabel={t('cancel')}
+      description={t('standaloneInstallDesc')} className="ap-install-dialog" contentClassName="ap-install-content"
+      footer={<div className="ap-actions">
+        <Button variant="outline" data-action="cancel-install" data-atlas-install-cancel="" data-modal-autofocus="" onClick={cancel}>{t('cancel')}</Button>
+        <Button variant="primary" data-action="confirm" data-atlas-confirm="" onClick={() => { setOpen(false); onApply() }}>{t('installConfirmButton')}</Button>
+      </div>}>
+      <ul>{installs.map(pkg => <li key={pkg.owner}>
+        <strong>{pkg.title}</strong>
+        <span className="ap-install-meta"><code>{`${pkg.owner}@${pkg.version}`}</code></span>
+        {pkg.description && <span className="ap-install-meta">{pkg.description}</span>}
+        {pkg.registry && <span className="ap-install-meta">{t('expectedSource', { source: pkg.registry })}</span>}
+        {pkg.reasons.length > 0 && <span className="ap-install-meta">{t('requiredByItems', { names: pkg.reasons.join(' · ') })}</span>}
+      </li>)}</ul>
+    </Modal>}
+  </>
+}
+
+function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesById, presetsById }: {
+  store: Store; state: StandaloneStoreState; plan: EvaluatedPlan; t: Translate
+  canToggle: boolean; canInstall: boolean; titlesById: ReadonlyMap<string, string>; presetsById: ReadonlyMap<string, string>
+}) {
+  const listId = useId(), listRef = useRef<HTMLUListElement>(null), toggleRef = useRef<HTMLButtonElement>(null)
+  const focusRow = useRef<number | undefined>(undefined)
+  const [expanded, setExpanded] = useState(false)
+  const { busy, notice, dismissedNotice, error, applyingPhase } = state
+  const count = plan.changes.length
+  const review = Boolean(plan.conflicts.length || plan.changes.some(c => c.stale || c.blocked))
+  useLayoutEffect(() => { if (review) setExpanded(true) }, [review])
+  useLayoutEffect(() => {
+    const i = focusRow.current; focusRow.current = undefined
+    if (expanded && i !== undefined && count > 0) listRef.current?.children[Math.min(i, count - 1)]?.querySelector('button')?.focus({ preventScroll: i === 0 })
+  }, [expanded, count])
+
+  const blockedReason = error === 'unverified' ? t('deviceUnverified') : error === 'stale' ? t('deviceStale')
+    : (plan.hasHostChanges && !canToggle) || (plan.installs.length > 0 && !canInstall) ? t('noticeReadOnly')
+      : plan.conflicts.length ? t('conflict') : undefined
+  const canApply = !busy && !blockedReason && plan.canApply
+  const installing = plan.installs.length > 0
+  const showFeedback = Boolean(notice && !dismissedNotice)
+  const isErr = Boolean(notice && notice.status !== 'applied')
+  if (!busy && !showFeedback && !count && !error) return null
+
+  return <div className="ap-bar" data-atlas-bar="">
+    {busy ? <p className="ap-message" role="status"><StateDot state="ongoing" />{t(applyingPhase === 'installing' ? 'progressInstalling' : 'progressApplying')}<progress /></p> : <>
+      {showFeedback && notice && <div className="ap-row ap-feedback" data-error={isErr ? notice.status : undefined}>
+        <div role={isErr ? 'alert' : 'status'} className={`ap-message${isErr ? ' ap-error' : ''}`}>
+          {isErr ? <StateDot state="error" appearance="step" size={16} /> : <IconCheckCircleOutlineRegular className="ap-success" size={18} />}
+          <span>{feedbackText(t, notice.status, notice.count)}</span>
+        </div>
+        <div className="ap-actions">
+          <Button variant="ghost" className="ap-icon" data-atlas-dismiss="" data-action="dismiss" aria-label={t('dismiss')} title={t('dismiss')} onClick={() => store.dismissNotice()}>
+            <IconCloseOutlineRegular size={16} />
+          </Button>
+        </div>
+      </div>}
+      {(count > 0 || error) && <div data-atlas-changes="" onKeyDown={e => {
+        if (expanded && e.key === 'Escape' && e.currentTarget.contains(e.target as Node)) { e.preventDefault(); setExpanded(false); toggleRef.current?.focus({ preventScroll: true }) }
+      }}>
+        {count > 0 && <ul className="ap-changes" hidden={!expanded} id={listId} ref={listRef} aria-label={t('changes', { count })}>
+          {plan.changes.map((ch, idx) => {
+            const valId = `${listId}-${idx}`
+            const action = ch.enableChange === 'install-and-enable' ? t('install') : ch.enableChange === 'enable' ? t('enable') : ch.enableChange === 'disable' ? t('disable') : undefined
+            const reqNames = ch.requiredBy.map(id => titlesById.get(id) ?? id).join(' · ')
+            const depNames = ch.affectedDependents.map(id => titlesById.get(id) ?? id).join(' · ')
+            const presetNames = ch.affectedPresets.map(id => presetsById.get(id) ?? id).join(' · ')
+            return <li key={ch.itemId} data-change={ch.itemId} data-atlas-change={ch.itemId}>
+              <span>{ch.title}</span>
+              <span id={valId}>
+                {!ch.stale && ch.currentOptionLabel && <>{ch.currentOptionLabel} → </>}<strong>{ch.optionLabel}</strong>
+                {ch.stale ? <small className="ap-warning" data-stale="">{t('outdated')}</small> : <>
+                  {action && <small>{action}</small>}
+                  {reqNames && <small>{t('requiredByItems', { names: reqNames })}</small>}
+                  {depNames && <small className="ap-warning">{t('affectsItems', { names: depNames })}</small>}
+                  {presetNames && <small>{presetNames}</small>}
+                </>}
+              </span>
+              {ch.explicit && <Button variant="ghost" size="sm" data-atlas-reset={ch.itemId} className="ap-icon" title={t('reset')}
+                aria-label={`${t('reset')} · ${ch.title}`} aria-describedby={valId} onClick={e => { if (e.detail === 0) focusRow.current = idx; store.revertItem(ch.itemId) }}>
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M5 3 2 6l3 3M2 6h8a3.5 3.5 0 0 1 0 7H7" />
+                </svg>
+              </Button>}
+            </li>
+          })}
+        </ul>}
+        <div className="ap-row ap-controls">
+          {count > 0 && <Button variant="ghost" ref={toggleRef} data-action="preview" data-atlas-details="" aria-expanded={expanded} aria-controls={listId} aria-description={blockedReason}
+            onClick={e => { if (!expanded && e.detail === 0) focusRow.current = 0; setExpanded(!expanded) }}>
+            {installing ? t(expanded ? 'hideCount' : 'showCount', { count }) : t(expanded ? 'hideChanges' : 'showChanges')}
+            <IconChevronUpOutlineRegular className="ap-chevron" size={14} />
+          </Button>}
+          <div className="ap-actions" aria-live="polite">
+            <Button variant="outline" data-action="cancel" data-atlas-cancel="" title={t('discard')} onClick={() => void store.cancel()}>{t('cancel')}</Button>
+            {count > 0 && (installing && canApply
+              ? <InstallModal key={JSON.stringify(plan.installs)} t={t} installs={plan.installs} onApply={() => void store.apply()} />
+              : <Button variant="primary" data-action="apply" data-atlas-apply="" title={blockedReason} disabled={!canApply} onClick={() => void store.apply()}>
+                {installing ? t('reviewInstall') : t('applyCount', { count })}
+              </Button>)}
+          </div>
+        </div>
+      </div>}
+      {blockedReason && !showFeedback && <p className="ap-message ap-error" role="alert"><StateDot state="warning" /><span>{blockedReason}</span></p>}
+    </>}
+  </div>
+}
+
+export function StandaloneProfile({ store, state, t, canToggle, canInstall, open, close, universe }: {
+  store: Store; state: StandaloneStoreState; t: Translate; canToggle: boolean; canInstall: boolean
+  open?: (owner?: string) => void; close: () => void; universe?: UniverseActions
+}) {
+  const id = useId(), [query, setQuery] = useState(''), inputRef = useRef<HTMLInputElement>(null)
+  const { mode, snapshot, plan, busy, refreshing } = state
+  const locked = busy || Boolean(refreshing)
+
+  if (mode === 'loading') return <><p className="ap-message" role="status"><StateDot state="ongoing" />{t('loading')}</p><Suggestions tools={universe} t={t} busy={busy} close={close} /></>
+  if (mode === 'failed' || !snapshot || !plan) {
+    return <>
+      <p className="ap-message" role="status"><StateDot state="warning" />{t('deviceLoadFailed')}</p>
+      <div className="ap-actions"><Button variant="outline" size="sm" data-action="retry" onClick={() => void store.refresh()}>{t('retry')}</Button></div>
+      <Suggestions tools={universe} t={t} busy={busy} close={close} />
+    </>
+  }
+
+  const matched = searchPlan(snapshot, query)
+  const titlesById = new Map(snapshot.items.map(i => [i.id, i.title]))
+  const presetsById = new Map(snapshot.presets.map(p => [p.id, p.title]))
+  const visiblePresets = plan.presets.filter(p => matched.presetIds.has(p.preset.id))
+  const visibleCollections = plan.collections.filter(c => c.members.length > 0 && matched.collectionIds.has(c.collection.id))
+  const inCollection = new Set(visibleCollections.flatMap(c => c.members.map(m => m.id)))
+
+  const detailBtn = (owner: string, title: string, installed: boolean) => installed && open ? (
+    <Button variant="ghost" size="sm" className="ap-icon" data-atlas-profile-detail={owner} title={`${t('detailOnly')} · ${title}`} aria-label={`${t('detailOnly')} · ${title}`} onClick={() => open(owner)}>
+      <IconRightUpOutlineRegular size={16} />
+    </Button>
+  ) : null
+
+  const incompatBanner = (owner: string) => universe?.incompatible.has(owner) ? (
+    <div className="ap-row" data-atlas-incompatible={owner}>
+      <span className="ap-message" role="status"><StateDot state="warning" />{t('incompatiblePlugin')}</span>
+      <Button variant="ghost" size="sm" data-action="universe" disabled={busy} onClick={() => { if (universe.maintain(owner)) close() }}>
+        {t('viewUniverse')}<IconRightUpOutlineRegular size={14} />
+      </Button>
+    </div>
+  ) : null
+
+  function renderItem(ev: ItemEvaluation) {
+    const { item, bundle, previewOption, savedPrefs, writablePrefs, explicitDraft, pending, stale, blocked } = ev
+    if (item.control === 'detail') {
+      return <div key={item.id} className="ap-row ap-link" data-atlas-item={item.id} data-state={bundle.rowState}>
+        <span className="ap-copy">
+          {item.imageUrl && <img className="ap-item-image" src={item.imageUrl} alt="" />}
+          <span>{item.title}{item.description && <small>{item.description}</small>}{item.problem && <small className="ap-warning">{item.problem}</small>}{incompatBanner(item.owner)}</span>
+        </span>
+        {detailBtn(item.owner, item.title, bundle.installed)}
+      </div>
+    }
+    if (item.control === 'switch') {
+      const reqNames = item.options.find(o => o.id === 'on')?.requires.map(r => titlesById.get(r.item) ?? r.item).join(' · ')
+      const status = [!bundle.installed && t('absent'), bundle.installed && bundle.rowState !== 'active' && t('stopped'), pending && t('pending')].filter(Boolean).join(' · ')
+      return <div key={item.id} className="ap-feature" data-atlas-item={item.id} data-state={bundle.rowState}>
+        <div className="ap-toggle">
+          <div className="ap-row-tools">{detailBtn(item.owner, item.title, bundle.installed)}</div>
+          <label>
+            <span className="ap-copy">
+              {item.imageUrl && <img className="ap-item-image" src={item.imageUrl} alt="" />}
+              <span>
+                {item.title}{item.description && <small>{item.description}</small>}
+                {status && <small className={pending ? 'ap-pending' : undefined}>{status}</small>}
+                {reqNames && <small>{t('requiresItems', { names: reqNames })}</small>}
+                {(stale || blocked) && <small className="ap-warning">{stale ? t('outdated') : blocked}</small>}
+              </span>
+            </span>
+            <Switch label={item.title} checked={previewOption?.id === 'on'} disabled={locked || !canToggle || Boolean(item.problem) || state.error === 'unverified'}
+              onChange={on => store.selectItem(item.id, on ? 'on' : 'off')} />
+          </label>
+        </div>
+        {incompatBanner(item.owner)}
+      </div>
+    }
+    const pureDev = item.scopes.device && !item.scopes.enabled && !item.scopes.profile
+    const primary = item.preferences[0], saved = primary ? savedPrefs[primary.id] : undefined
+    const displayOpt = findMatchingOption(item, bundle.rowState === 'active', savedPrefs, false)
+    const pressed = explicitDraft?.optionId ?? ev.impliedOption?.id ?? displayOpt?.id
+    const itemErr = state.devicePrefs[item.id]?.error ?? (stale ? 'stale' : undefined)
+    const devWritable = item.preferences.filter(p => p.scope === 'device').every(p => writablePrefs[p.id] && savedPrefs[p.id]?.state !== 'unavailable')
+    const disabled = locked || Boolean(item.problem) || state.error === 'unverified' || Boolean(itemErr) || (pureDev ? bundle.rowState !== 'active' || !devWritable : !canToggle)
+    const savedLabel = primary && saved && saved.state !== 'unavailable' ? [saved.state === 'explicit' ? t('deviceSaved') : t('deviceDefault'), displayOpt?.label].filter(Boolean).join(' · ') : undefined
+    const statusMsg = pureDev ? (bundle.rowState !== 'active' ? t('preferenceRunHint') : saved?.state === 'unavailable' ? t('preferenceUnavailable') : savedLabel) : (!bundle.installed ? t('absent') : savedLabel)
+    return <div key={item.id} className="ap-feature" data-atlas-item={item.id} data-state={bundle.rowState}>
+      <div className="ap-wide" data-atlas-device={item.scopes.device ? item.id : undefined} data-saved={saved?.state ?? (item.scopes.device ? 'unavailable' : undefined)}
+        data-value={saved && 'value' in saved ? String(saved.value) : undefined} data-draft={explicitDraft?.optionId} data-error={itemErr}>
+        <div className="ap-row ap-pref">
+          <span className="ap-copy">{item.imageUrl && <img className="ap-item-image" src={item.imageUrl} alt="" />}<span>{item.title}{pending && <small className="ap-pending">{t('pending')}</small>}</span></span>
+          <div className="ap-segments" role="group" aria-label={item.title}>
+            {item.options.map(o => <button key={o.id} type="button" data-option={o.id} data-view-option={item.scopes.device ? o.id : undefined}
+              aria-pressed={pressed === o.id} disabled={disabled} onClick={() => store.selectItem(item.id, o.id)}>{o.label}</button>)}
+          </div>
+        </div>
+        {incompatBanner(item.owner)}
+        {pureDev && !universe?.incompatible.has(item.owner) && <small>{item.description ?? t('deviceHint')}</small>}
+        {!pureDev && item.description && <small>{item.description}</small>}
+        <div className="ap-row ap-device-status"><p role="status">{statusMsg}</p>{detailBtn(item.owner, item.title, bundle.installed)}</div>
+        {itemErr && <p role="alert" className="ap-warning">{t(itemErr === 'unverified' ? 'deviceUnverified' : 'deviceStale')}</p>}
+      </div>
+    </div>
+  }
+
+  function renderCollection(c: CollectionEvaluation) {
+    const descId = `${id}-col-${c.collection.id}`
+    const st = c.previewState === 'on' ? 'all' : c.previewState === 'partial' ? 'some' : 'none'
+    const sub = c.previewState === 'on' ? t('allOn') : c.previewState === 'off' ? t('allOff') : c.members.filter(m => plan!.items[m.id]?.previewOption?.id === 'on').map(m => m.title).join(' · ') || t('partial')
+    return <details key={c.collection.id} className="ap-composite" data-collection={c.collection.id} open={Boolean(query) || c.pending}>
+      <CompositeSummary state={st} label={c.collection.title} describedBy={descId} onChange={all => store.toggleCollection(c.collection.id, all)}>
+        <IconChevronUpOutlineRegular className="ap-chevron" size={14} />
+        <span>{c.collection.title}<small id={descId} className={c.pending ? 'ap-pending' : undefined}>{sub}</small></span>
+      </CompositeSummary>
+      {c.members.map(m => renderItem(plan!.items[m.id]))}
+    </details>
+  }
+
+  const knownGroups = new Set(snapshot.groups.map(g => g.id))
+  const sections = snapshot.groups.flatMap(g => {
+    const cols = visibleCollections.filter(c => c.collection.group === g.id)
+    const items = snapshot.items.filter(i => i.group === g.id && matched.itemIds.has(i.id) && !inCollection.has(i.id)).map(i => plan.items[i.id])
+    return cols.length || items.length ? [{ id: g.id, title: g.title, cols, items, hasInstalled: cols.length > 0 || items.some(e => e.item.source === 'installed') }] : []
+  })
+  const ungroupedCols = visibleCollections.filter(c => !c.collection.group || !knownGroups.has(c.collection.group))
+  const ungroupedItems = snapshot.items.filter(i => (!i.group || !knownGroups.has(i.group)) && matched.itemIds.has(i.id) && !inCollection.has(i.id)).map(i => plan.items[i.id])
+  const visibleProblems = snapshot.problems.filter(p => !query.trim() || `${p.title} ${p.owner}`.toLowerCase().includes(query.trim().toLowerCase()))
+  if (ungroupedCols.length || ungroupedItems.length || visibleProblems.length) {
+    sections.push({ id: 'other', title: t('otherGroup'), cols: ungroupedCols, items: ungroupedItems, hasInstalled: true })
+  }
+  const installedSectionCount = sections.filter(s => s.hasInstalled).length
+
+  return <>
+    <div className="ap-search">
+      <input ref={inputRef} type="search" data-atlas-search="" value={query} onChange={e => setQuery(e.currentTarget.value)} placeholder={t('searchSettings')} aria-label={t('searchSettings')} />
+      {query && <button type="button" aria-label={t('clearSearch')} onClick={() => { setQuery(''); inputRef.current?.focus() }}>×</button>}
+    </div>
+    {!visiblePresets.length && !sections.length && <p className="ap-message">{t('noMatches')}</p>}
+    {visiblePresets.length > 0 && <section className="ap-section ap-scenes" data-atlas-presets="">
+      <h3>{t('workspaceHeading')}</h3>
+      <div className="ap-scene-list">
+        {visiblePresets.map(({ preset, previewState, missingMembers, pending }) => {
+          const meta = [missingMembers.length > 0 && t('missingMembers', { count: missingMembers.length }), previewState === 'partial' && t('partial'), pending && t('pending')].filter(Boolean).join(' · ')
+          return <div key={preset.id} className="ap-scene" data-preset={preset.id} data-state={previewState}>
+            <Checkbox label={preset.title} checked={previewState === 'on'} indeterminate={previewState === 'partial'}
+              disabled={locked || !canToggle || state.error === 'unverified'} onChange={() => store.togglePreset(preset.id, previewState !== 'on')} />
+            <small>{preset.description}</small>
+            {meta && <small className={pending ? 'ap-pending' : undefined}>{meta}</small>}
+          </div>
+        })}
+      </div>
+    </section>}
+    {sections.length > 0 && <section className="ap-more" data-atlas-groups="">
+      <h3 className="ap-heading">{t('adjust')}</h3>
+      <div className="ap-section">
+        {sections.map(sec => {
+          const pendingCount = sec.items.filter(e => e.pending).length + sec.cols.reduce((n, c) => n + c.members.filter(m => plan.items[m.id]?.pending).length, 0)
+          const openByDefault = Boolean(query) || pendingCount > 0 || (sec.hasInstalled && installedSectionCount <= 3)
+          return <details key={sec.id} className="ap-group ap-item" data-group={sec.id} open={openByDefault}>
+            <summary><IconChevronUpOutlineRegular className="ap-chevron" size={14} /><span>{sec.title}</span>{pendingCount > 0 && <small className="ap-pending">{t('pending')} · {pendingCount}</small>}</summary>
+            {sec.cols.map(renderCollection)}
+            {sec.items.map(renderItem)}
+            {sec.id === 'other' && visibleProblems.map(p => <div key={p.owner} className="ap-row ap-link" data-atlas-problem={p.owner}>
+              <span>{p.title}<small className="ap-warning">{p.reason}</small></span>{detailBtn(p.owner, p.title, true)}
+            </div>)}
+          </details>
+        })}
+      </div>
+    </section>}
+    <Suggestions tools={universe} t={t} busy={busy} close={close} />
+    <StandaloneBar store={store} state={state} plan={plan} t={t} canToggle={canToggle} canInstall={canInstall} titlesById={titlesById} presetsById={presetsById} />
+  </>
+}

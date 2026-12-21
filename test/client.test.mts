@@ -4,7 +4,15 @@ import * as React from 'react'
 import * as jsx from 'react/jsx-runtime'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { SCENE_PACKAGES, type Command, type Change, type Item } from '../lib/scenes.js'
-import { viewOwner, viewSetting, viewRoute } from '../lib/default-view.js'
+import { parseDeclaration } from '../lib/contract.js'
+import { PROFILE_ROUTE, type StandaloneSnapshot } from '../lib/planner.js'
+import {
+  BUNDLED_PACKAGE_FALLBACKS, builtinCollections, bundledFallbackItems, bundledInstallInfo,
+  bundledPresets, fallbackGroupOf, standardGroups,
+} from '../lib/presets.js'
+
+const viewOwner = '@miorin/dsh-session-list-toggle'
+const viewSetting = `${viewOwner}#default-view`
 
 const globals = globalThis as Record<string, any>
 globals.IS_REACT_ACT_ENVIRONMENT = true
@@ -39,7 +47,7 @@ function host(t: TestContext, waitForApply?: Promise<void>) {
   const writes: Extract<Command, { action: 'apply' }>[] = []
   const get = (leaf: string) => items.find(item => item.leaf === leaf)!
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    if (url.startsWith('/api/dsh-atlas-default-view?')) return Response.json({ version: 1, managed: true })
+    if (url.startsWith(`${PROFILE_ROUTE}?`)) return Response.json({ version: 1, managed: true })
     assert.equal(url, '/api/dsh-atlas-requests')
     if (options.offline) throw new Error('Offline')
     if (!init.body) return Response.json({ protocol: options.protocol, items })
@@ -101,7 +109,7 @@ async function mount(t: TestContext, denied: string[] = []) {
   plugin.apply({
     inject(keys: string[], install: (scope: { get(name: string): unknown }) => () => void) {
       assert.equal(keys.length, 1)
-      assert.ok([`atlas:${viewSetting}`, 'atlasUniverse'].includes(keys[0]))
+      assert.ok(keys[0].startsWith('atlas:') || keys[0] === 'atlasUniverse')
       injections.set(keys[0], install)
     },
     effect: (mount: () => () => void) => cleanup.push(mount()),
@@ -166,13 +174,41 @@ async function mount(t: TestContext, denied: string[] = []) {
   return { open, close, attach, unmount, find, action, click, checkbox, select, text, description, toggle, composite, members, values, search }
 }
 
+function makeStandaloneSnapshot(empty = false): StandaloneSnapshot {
+  if (empty) {
+    return {
+      version: 1, locale: 'zh', registries: {},
+      bundles: {}, installInfo: {}, groups: [], collections: [], presets: [], items: [], problems: [],
+    }
+  }
+  const viewDecl = parseDeclaration({
+    version: 1, owner: viewOwner,
+    preferences: [{ id: 'view', scope: 'device', values: ['all', 'collapsed', 'attention'] }],
+    items: [{
+      id: 'default-view', control: 'choice', title: { en: 'Default view', zh: '默认视图' },
+      options: ['all', 'collapsed', 'attention'].map(id => ({ id, label: { en: id, zh: id }, target: { view: id } })),
+    }],
+  }, viewOwner, 'zh')
+  return {
+    version: 1, locale: 'zh', registries: { expected: 'https://registry.npmjs.org/' },
+    bundles: {
+      [viewOwner]: { owner: viewOwner, installed: true, enabled: true, rowState: 'active', rowId: 'row-list', entryId: 'entry-list' },
+    },
+    installInfo: {},
+    groups: standardGroups('zh'),
+    collections: [],
+    presets: [],
+    items: [{ ...viewDecl.items[0], group: '@miorin/dsh-atlas-profile#find', source: 'installed', profileSaved: {}, profileWritable: {} }],
+    problems: [],
+  }
+}
+
 function deviceHost(t: TestContext, empty = false) {
   const requests: string[] = []
-  const item = { id: viewSetting, owner: viewOwner, title: '默认视图', control: 'choice', scope: 'device', state: 'active',
-    options: ['all', 'collapsed', 'attention'].map(id => ({ id, label: id })) }
+  const snap = makeStandaloneSnapshot(empty)
   t.mock.method(globalThis, 'fetch', async (url: string) => {
     requests.push(url)
-    return Response.json({ version: 1, item: empty ? null : item })
+    return Response.json(snap)
   })
   const write = t.mock.fn()
   const provider = { version: 1, view: { read: () => ({ state: 'explicit', value: 'all' }), write } }
@@ -190,7 +226,7 @@ function deviceHost(t: TestContext, empty = false) {
   })
   t.after(() => {
     assert.ok(requests.length > 0)
-    assert.deepEqual([...new Set(requests)], [`${viewRoute}?locale=zh`])
+    assert.deepEqual([...new Set(requests)], [`${PROFILE_ROUTE}?locale=zh`])
     assert.equal(write.mock.callCount(), 0)
   })
   return { provider, service, data, publish, listeners, requests }
@@ -224,7 +260,7 @@ test('standalone suggestions rotate locally, stay stable on notifications and ke
   assert.equal(new Set([...initial, ...batch, ...next]).size, 7)
   assert.equal(new Set([...batch, ...next]).size, 6)
   assert.equal(h.service.refresh.mock.callCount(), 1)
-  assert.equal(ui.find('atlas-device', '').props['data-draft'], 'collapsed')
+  assert.equal(ui.find('atlas-device', viewSetting).props['data-draft'], 'collapsed')
   const row = ui.find('suggestion', next[0])
   assert.equal(row.props['aria-label'], `查看 ${ideas.find(item => item.name === next[0])!.text}`)
   await act(async () => { row.props.onClick() })
@@ -236,11 +272,11 @@ test('standalone suggestions rotate locally, stay stable on notifications and ke
   assert.equal(h.listeners.size, 0)
   await ui.open()
   assert.deepEqual(ui.values('suggestion'), next)
-  assert.equal(ui.find('atlas-device', '').props['data-draft'], 'collapsed')
+  assert.equal(ui.find('atlas-device', viewSetting).props['data-draft'], 'collapsed')
   await act(async () => { detach() })
   assert.equal(h.listeners.size, 0)
   assert.doesNotMatch(ui.text(), /还有这些改良可以试试|在万物中查看/)
-  assert.equal(ui.find('atlas-device', '').props['data-draft'], 'collapsed')
+  assert.equal(ui.find('atlas-device', viewSetting).props['data-draft'], 'collapsed')
 })
 
 test('reopening settings retains the current batch by name and fills gaps without reshuffling other rows', async t => {
@@ -332,8 +368,8 @@ test('standalone view only warns for its own confirmed incompatibility, navigate
     assert.doesNotMatch(ui.text(), /万物/)
   }
   await h.publish({ members: [incompatibleView] })
-  assert.match(ui.text(), /会话列表视图与当前 DSH 不兼容/)
-  assert.equal(ui.find('atlas-device', '').findAllByProps({ 'data-action': 'universe' }).length, 1)
+  assert.match(ui.text(), /与当前 DSH 不兼容/)
+  assert.equal(ui.find('atlas-device', viewSetting).findAllByProps({ 'data-action': 'universe' }).length, 1)
   await ui.click('universe')
   assert.deepEqual(h.service.open.mock.calls.map(c => c.arguments), [[viewOwner]])
   assert.equal(ui.close.mock.callCount(), 1)
@@ -344,13 +380,13 @@ test('standalone view only warns for its own confirmed incompatibility, navigate
   assert.equal(h.listeners.size, 1)
   assert.equal(h.service.refresh.mock.callCount(), 2)
   assert.doesNotMatch(ui.text(), /万物/)
-  assert.equal(ui.find('atlas-device', '').props['data-draft'], 'collapsed')
+  assert.equal(ui.find('atlas-device', viewSetting).props['data-draft'], 'collapsed')
   await h.publish({ members: [incompatibleView] })
   const reads = h.requests.length
   await h.publish({ members: [{ name: viewOwner, compatibility: 'compatible' }] })
   assert.equal(h.requests.length, reads + 1)
   assert.doesNotMatch(ui.text(), /万物/)
-  assert.equal(ui.find('atlas-device', '').props['data-draft'], 'collapsed')
+  assert.equal(ui.find('atlas-device', viewSetting).props['data-draft'], 'collapsed')
 })
 
 test('Universe disposal, stale snapshots, refresh failures and reattachment leave no stale warnings or duplicate listeners', async t => {
@@ -1102,4 +1138,106 @@ test('read and installation permissions remain independent', async t => {
   assert.ok(b.find('error', 'read-only'))
   assert.equal(b.action('apply').props.disabled, true)
   assert.equal(h.writes.length, 0)
+})
+
+test('standalone profile previews offline presets, confirms installs with cancel focus, and merges shared drafts', async t => {
+  const posts: unknown[] = []
+  const installInfo = bundledInstallInfo('zh')
+  const buildFullSnap = (activeOwners: string[]): StandaloneSnapshot => {
+    const bundles: StandaloneSnapshot['bundles'] = {}
+    const items: StandaloneSnapshot['items'] = []
+    for (const owner of Object.keys(BUNDLED_PACKAGE_FALLBACKS)) {
+      const active = activeOwners.includes(owner)
+      bundles[owner] = {
+        owner, installed: active, enabled: active, rowState: active ? 'active' : 'absent',
+        ...(active ? { rowId: `row-${owner}`, entryId: `entry-${owner}` } : {}),
+        metaTitle: installInfo[owner].title, metaDescription: installInfo[owner].description,
+      }
+      for (const item of bundledFallbackItems(owner, 'zh')) {
+        items.push({
+          ...item,
+          group: item.group ?? fallbackGroupOf(owner),
+          ...(owner === '@miorin/dsh-aggressive-sidebar' && active ? { imageUrl: '/api/dsh-atlas-profile/asset?owner=x&path=atlas/a.svg' } : {}),
+          source: active ? 'installed' : 'preset-fallback',
+          profileSaved: {},
+          profileWritable: {},
+        })
+      }
+    }
+    return {
+      version: 1, locale: 'zh', registries: { expected: 'https://registry.npmjs.org/' },
+      bundles, installInfo, groups: standardGroups('zh'), collections: builtinCollections('zh'),
+      presets: bundledPresets('zh'), items, problems: [],
+    }
+  }
+
+  let currentSnap = buildFullSnap([])
+  t.mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
+    if (!init?.method || init.method === 'GET') {
+      assert.equal(url, `${PROFILE_ROUTE}?locale=zh`)
+      return Response.json(currentSnap)
+    }
+    assert.equal(url, PROFILE_ROUTE)
+    const cmd = JSON.parse(String(init.body))
+    posts.push(cmd)
+    return Response.json({
+      version: 1, status: 'applied',
+      outcomes: cmd.operations.map((op: { itemId: string; owner: string }) => ({ itemId: op.itemId, owner: op.owner, status: 'applied' })),
+      snapshot: currentSnap,
+    })
+  })
+
+  // 1. Fresh offline profile: presets show missing counts, search filters, install modal defaults focus to cancel.
+  const ui = await mount(t)
+  assert.match(ui.text(), /缺少 3 项/)
+  await ui.search('旧标题')
+  assert.ok(ui.find('preset', 'focus'))
+  await ui.search('')
+
+  const focusBox = ui.find('preset', 'focus').findByType('checkbox-stub' as any).props
+  await act(async () => focusBox.onChange())
+  await ui.click('apply') // Opens install review modal
+  assert.match(ui.text(), /@miorin\/dsh-workspace-switcher@/)
+  assert.match(ui.text(), /https:\/\/registry\.npmjs\.org\//)
+  assert.equal(ui.action('cancel-install').props['data-modal-autofocus'], '')
+  await ui.click('cancel-install')
+  assert.equal(posts.length, 0)
+  await ui.click('cancel')
+  assert.equal(posts.length, 0)
+
+  // 2. Shared draft: all 5 active -> turn off focus -> complete background -> counts disappears from pending changes!
+  await ui.unmount()
+  currentSnap = buildFullSnap([
+    '@miorin/dsh-workspace-switcher',
+    '@miorin/dsh-session-title-history',
+    '@miorin/dsh-collapsed-sidebar-status',
+    '@miorin/dsh-background-jobs-sidebar',
+    '@miorin/dsh-activity-hub',
+    '@miorin/dsh-aggressive-sidebar',
+  ])
+  await ui.open()
+  assert.match(ui.text(), /\/api\/dsh-atlas-profile\/asset/)
+  assert.equal(ui.find('preset', 'focus').props['data-state'], 'on')
+  assert.equal(ui.find('preset', 'background').props['data-state'], 'on')
+
+  await act(async () => ui.find('preset', 'focus').findByType('checkbox-stub' as any).props.onChange())
+  assert.equal(ui.find('preset', 'background').props['data-state'], 'partial')
+  await act(async () => ui.find('preset', 'background').findByType('checkbox-stub' as any).props.onChange())
+  assert.equal(ui.find('preset', 'background').props['data-state'], 'on')
+  assert.equal(ui.find('preset', 'focus').props['data-state'], 'partial')
+
+  await ui.click('preview')
+  const pendingIds = ui.values('atlas-change').sort()
+  assert.deepEqual(pendingIds, [
+    '@miorin/dsh-session-title-history#enabled',
+    '@miorin/dsh-workspace-switcher#enabled',
+  ])
+
+  // Single-item revert removes workspace-switcher, leaving only session-title-history, then apply posts 1 op!
+  await act(async () => ui.find('atlas-reset', '@miorin/dsh-workspace-switcher#enabled').props.onClick({ detail: 1 }))
+  assert.deepEqual(ui.values('atlas-change'), ['@miorin/dsh-session-title-history#enabled'])
+  await ui.click('apply')
+  assert.equal(posts.length, 1)
+  assert.equal((posts[0] as any).operations.length, 1)
+  assert.equal((posts[0] as any).operations[0].itemId, '@miorin/dsh-session-title-history#enabled')
 })

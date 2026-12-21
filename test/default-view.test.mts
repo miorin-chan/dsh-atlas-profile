@@ -4,145 +4,203 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test, { type TestContext } from 'node:test'
 import { atlasSettings, name } from '../index.js'
-import { parseSimple } from '../lib/declaration.js'
-import { parseViewResponse, viewOwner, viewRoute, viewSetting } from '../lib/default-view.js'
+import { ASSET_ROUTE, PROFILE_ROUTE, buildApplyCommand, evaluatePlan, selectItemDraft, togglePresetDraft } from '../lib/planner.js'
 
+const viewOwner = '@miorin/dsh-session-list-toggle'
+const viewSetting = `${viewOwner}#default-view`
 const title = { en: 'Default view', zh: '默认视图' }
-const toggle = { id: 'enabled', title: { en: 'Session list' }, control: 'switch', options: [
-  { id: 'on', label: { en: 'On' }, target: { enabled: true } },
-  { id: 'off', label: { en: 'Off' }, target: { enabled: false } },
-] }
+const toggle = {
+  id: 'enabled', title: { en: 'Session list', zh: '会话列表视图' }, control: 'switch',
+  options: [
+    { id: 'on', label: { en: 'On', zh: '开启' }, target: { enabled: true } },
+    { id: 'off', label: { en: 'Off', zh: '关闭' }, target: { enabled: false } },
+  ],
+}
 const values = ['all', 'collapsed', 'attention']
 const preference = { id: 'view', scope: 'device', values }
 const options = values.map((id, index) => ({ id, label: { en: id, zh: ['全部', '收起', '需关注'][index] }, target: { view: id } }))
-const choice = { id: 'default-view', control: 'choice', title, options }
+const choice = { id: 'default-view', control: 'choice', title, options, image: 'atlas/view.svg' }
 const doc = { version: 1, owner: viewOwner, preferences: [preference], items: [toggle, choice] }
-const expected = { id: viewSetting, owner: viewOwner, title: '默认视图', scope: 'device', control: 'choice',
-  options: options.map(o => ({ id: o.id, label: o.label.zh })) }
-
-test('only a compatible device declaration yields a view and the native switch is independent', () => {
-  const parse = raw => parseSimple(raw, viewOwner, 'zh-CN')
-  assert.deepEqual(parse({ ...doc, items: [choice, toggle] }).view, expected)
-  assert.throws(() => parse({ ...doc, version: 2 }), /version/)
-  assert.throws(() => parse({ ...doc, owner: 'other' }), /owner/)
-  assert.throws(() => parse({ ...doc, items: [toggle, toggle] }), /one item/)
-  assert.throws(() => parse({ ...doc, items: [{ ...toggle, id: 'default-view' }] }), /one item/)
-  for (const bad of [
-    { owner: viewOwner, version: 1, items: [toggle] },
-    { ...doc, preferences: [{ ...preference, scope: 'profile' }] },
-    { ...doc, preferences: [{ ...preference, values: ['all', 'all', 'other'] }] },
-    { ...doc, preferences: [preference, preference] },
-    { ...doc, items: [toggle, { ...choice, id: 'other' }] },
-    { ...doc, items: [toggle, { ...choice, options: [options[1], ...options.slice(1)] }] },
-    ...[{ view: 'collapsed' }, { view: 'all', enabled: true }, { key: 'view', value: 'all' }].map(target => ({
-      ...doc, items: [toggle, { ...choice, options: [{ ...options[0], target }, ...options.slice(1)] }],
-    })),
-  ]) {
-    const parsed = parse(bad)
-    assert.equal(parsed.control, 'switch')
-    assert.equal(parsed.id, `${viewOwner}#enabled`)
-    assert.equal(parsed.view, undefined)
-  }
-})
-
-test('the client parses a detached declaration and rejects mixed responses, saved values and write targets', () => {
-  const item = { ...expected, state: 'active' }
-  const response = { version: 1, item }
-  const copy = structuredClone(response)
-  const parsed = parseViewResponse(copy)
-  copy.item.options[0].label = 'changed'
-  assert.deepEqual(parsed, response)
-  for (const valid of [{ version: 1, managed: true }, { version: 1, item: null }]) assert.deepEqual(parseViewResponse(valid), valid)
-  for (const bad of [null, {}, { version: 1, managed: false }, { ...response, managed: true }, { ...response, version: 2 },
-    ...[{ id: `${viewOwner}#enabled` }, { owner: 'other' }, { title: ' ' }, { state: 'unknown' }, { scope: 'profile' },
-      { control: 'switch' }, { saved: 'all' }, { options: [] }, { options }].map(changes => ({ ...response, item: { ...item, ...changes } })),
-    ...[{ id: 'other' }, { id: 'collapsed' }, { label: '' }, { target: { enabled: true } }].map(change => ({
-      ...response, item: { ...item, options: [{ ...item.options[0], ...change }, ...item.options.slice(1)] },
-    })),
-  ]) assert.throws(() => parseViewResponse(bad), /Invalid|Unsupported|distinct/)
-})
 
 function fixture(t: TestContext) {
-  const base = realpathSync(tmpdir()), root = mkdtempSync(join(base, 'atlas-view-'))
+  const base = realpathSync(tmpdir()), root = mkdtempSync(join(base, 'atlas-api-'))
   t.after(() => {
     assert.equal(realpathSync(root), root)
     assert.equal(dirname(root), base)
-    assert.match(root, /\/atlas-view-\w+$/)
+    assert.match(root, /\/atlas-api-\w+$/)
     rmSync(root, { recursive: true })
   })
-  mkdirSync(join(root, 'atlas'))
-  const save = value => writeFileSync(join(root, 'atlas/settings.json'), JSON.stringify(value))
-  save(doc)
-  const row = { moduleName: viewOwner, rowId: 'session-list', entryId: 'entry' }
-  const plugin = { ...row, patchId: row.rowId, enabled: false, fiberPhase: null }
-  const bundle = { name: viewOwner, installed: true, enabled: false, overrides: [], rows: [row] }
-  const profile = { name, installed: true, enabled: true, overrides: [], rows: [] }
-  const writes = []
+  const pkgRoot = (owner: string) => join(root, owner)
+  function writePkg(owner: string, declaration: object, svg?: string) {
+    mkdirSync(join(pkgRoot(owner), 'atlas'), { recursive: true })
+    writeFileSync(join(pkgRoot(owner), 'atlas/settings.json'), JSON.stringify(declaration))
+    if (svg) writeFileSync(join(pkgRoot(owner), 'atlas/view.svg'), svg)
+  }
+  const goodSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'
+  writePkg(viewOwner, doc, goodSvg)
+
+  const profileBundle = { name, installed: true, enabled: true, overrides: [], rows: [] as any[] }
+  const bundles: any[] = [
+    profileBundle,
+    {
+      name: viewOwner, installed: true, enabled: false, running: false, overrides: [],
+      rows: [{ moduleName: viewOwner, rowId: 'session-list', entryId: 'entry-list' }],
+    },
+  ]
+  const writes: any[] = []
+  const installs: any[] = []
+  let registryReads = 0
   const pm = {
-    listBundles: async () => [profile, bundle],
-    listPlugins: async () => bundle.enabled ? [plugin] : [],
-    async setPluginEnabled(entry, enabled) {
-      writes.push([entry, enabled])
-      Object.assign(plugin, { enabled, fiberPhase: enabled ? 'active' : null })
+    listBundles: async () => bundles,
+    listPlugins: async () => bundles.filter(b => b.enabled && b.rows.length).map(b => ({
+      ...b.rows[0], patchId: b.rows[0].rowId, enabled: Boolean(b.running), fiberPhase: b.running ? 'active' : null,
+    })),
+    registries: async () => { registryReads++; return { registry: 'https://registry.npmjs.org/', fallbackRegistries: [], resolved: null } },
+    async setBundleEnabled(owner: string, enabled: boolean) {
+      writes.push(['bundle', owner, enabled])
+      bundles.find(b => b.name === owner).enabled = enabled
       return { application: 'applied' }
     },
+    async setPluginEnabled(entry: string, enabled: boolean) {
+      writes.push(['plugin', entry, enabled])
+      bundles.find(b => b.rows[0]?.entryId === entry).running = enabled
+      return { application: 'applied' }
+    },
+    async installBundle(spec: string, opts: { expected?: { name: string; version: string } }) {
+      installs.push([spec, opts])
+      const owner = opts.expected!.name
+      const row = { moduleName: owner, rowId: `row-${owner}`, entryId: `entry-${owner}` }
+      bundles.push({ name: owner, installed: true, enabled: false, running: false, overrides: [], rows: [row] })
+      return { application: 'applied', bundle: owner, version: opts.expected!.version }
+    },
   }
-  let route, dispose, unregister
+  const routes = new Map<string, any>()
+  let dispose: (() => void) | undefined
+  const unregisters: (() => void)[] = []
   const catalog = atlasSettings({
     pluginManager: pm,
-    effect(start) { dispose = start() },
-    get() { assert.fail('the host must never inspect device storage') },
-    inject(keys, install) {
+    effect(start: () => () => void) { dispose = start() },
+    get() { return undefined },
+    inject(keys: string[], install: (scope: any) => void) {
       assert.deepEqual(keys, ['connection'])
-      install({ effect(start) { unregister = start() }, connection: { fetch: {
-        register(value) { route = value; return () => { route = undefined } },
-      } } })
+      install({
+        effect(start: () => () => void) { unregisters.push(start()) },
+        connection: { fetch: { register(value: any) { routes.set(value.path, value); return () => { routes.delete(value.path) } } } },
+      })
     },
-  }, owner => { assert.equal(owner, viewOwner); return root })
-  const request = (method = 'GET') => route.fetch(new Request(`http://localhost${viewRoute}?locale=zh-CN`, { method }))
-  return { catalog, pm, save, get route() { return route }, request, bundle, profile, writes, dispose, unregister }
+  } as any, pkgRoot)
+
+  const getProfile = (locale = 'zh-CN', method = 'GET') =>
+    routes.get(PROFILE_ROUTE).fetch(new Request(`http://localhost${PROFILE_ROUTE}?locale=${locale}`, { method }))
+  const postProfile = (body: unknown, contentType = 'application/json') =>
+    routes.get(PROFILE_ROUTE).fetch(new Request(`http://localhost${PROFILE_ROUTE}`, {
+      method: 'POST',
+      headers: { 'Content-Type': contentType },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    }))
+  const getAsset = (owner: string, relPath: string) =>
+    routes.get(ASSET_ROUTE).fetch(new Request(`http://localhost${ASSET_ROUTE}?owner=${encodeURIComponent(owner)}&path=${encodeURIComponent(relPath)}`))
+
+  return { catalog, pm, bundles, profileBundle, writes, installs, registryReads: () => registryReads, routes, writePkg, getProfile, postProfile, getAsset, dispose: () => dispose?.(), unregisters }
 }
 
-test('discovery lists a device choice independent from native activation, including before first start', async t => {
-  const { catalog, bundle, request, save, writes } = fixture(t)
-  const [row, view] = await catalog.list('zh-CN')
-  assert.equal(row.id, `${viewOwner}#enabled`)
-  assert.deepEqual(view, { ...expected, state: 'unselected' })
-  assert.deepEqual(await (await request()).json(), { version: 1, item: view })
-  await assert.rejects(catalog.open(viewSetting), /read-only/)
-  bundle.enabled = true
-  assert.deepEqual(await (await request()).json(), { version: 1, item: { ...expected, state: 'disabled' } })
-  assert.deepEqual(writes, [])
-  const sw = await catalog.open(row.id)
-  sw.select('on')
-  await sw.apply()
-  assert.deepEqual(await (await request()).json(), { version: 1, item: { ...expected, state: 'active' } })
-  save({ ...doc, preferences: [] })
-  assert.deepEqual(await (await request()).json(), { version: 1, item: null })
-  assert.deepEqual((await catalog.list()).map(i => i.id), [row.id])
-  const stop = await catalog.open(row.id)
-  stop.select('off')
-  await stop.apply()
-  assert.deepEqual(writes, [['entry', true], ['entry', false]])
+test('standalone GET publishes localized items, device choices, bundled fallbacks and safe assets, while managed mode defers', async t => {
+  const f = fixture(t)
+  assert.ok(f.routes.has(PROFILE_ROUTE))
+  assert.ok(f.routes.has(ASSET_ROUTE))
+
+  const res = await f.getProfile('zh-CN')
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.get('cache-control'), 'no-store')
+  const snap = await res.json()
+  assert.equal(snap.version, 1)
+  assert.equal(snap.registries.expected, 'https://registry.npmjs.org/')
+  assert.equal((await f.getProfile('zh-CN')).status, 200)
+  assert.equal(f.registryReads(), 1)
+  const view = snap.items.find((i: any) => i.id === viewSetting)
+  assert.equal(view.title, '默认视图')
+  assert.equal(view.scopes.device, true)
+  assert.equal(view.imageUrl, `${ASSET_ROUTE}?owner=${encodeURIComponent(viewOwner)}&path=${encodeURIComponent('atlas/view.svg')}`)
+  await assert.rejects(f.catalog.open(viewSetting), /read-only/)
+
+  // Valid declared asset serves with strict sandbox CSP; undeclared/unsafe paths return 400/404.
+  const asset = await f.getAsset(viewOwner, 'atlas/view.svg')
+  assert.equal(asset.status, 200)
+  assert.equal(asset.headers.get('content-type'), 'image/svg+xml; charset=utf-8')
+  assert.match(asset.headers.get('content-security-policy')!, /sandbox/)
+  assert.equal(asset.headers.get('x-content-type-options'), 'nosniff')
+  assert.equal((await f.getAsset(viewOwner, 'atlas/other.svg')).status, 404)
+  assert.equal((await f.getAsset(viewOwner, '../escape.svg')).status, 400)
+
+  // Managed mode returns { version: 1, managed: true } and refuses POST apply.
+  f.profileBundle.enabled = false
+  assert.deepEqual(await (await f.getProfile()).json(), { version: 1, managed: true })
+  const managedPost = await f.postProfile({
+    version: 1, action: 'apply', locale: 'zh-CN', expectedInstalls: [],
+    operations: [{
+      itemId: `${viewOwner}#enabled`, owner: viewOwner, optionId: 'on', target: { enabled: true },
+      requires: [], expectedRowState: 'unselected', expectedProfilePrefs: {}, expectedAffected: [],
+    }],
+  })
+  assert.equal(managedPost.status, 409)
+  assert.equal((await f.getProfile('zh-CN', 'DELETE')).status, 405)
+  assert.equal((await f.postProfile('{}', 'text/plain')).status, 415)
+  assert.deepEqual(f.writes, [])
+  f.dispose()
+  assert.equal((await f.getProfile()).status, 503)
+  f.unregisters.forEach(fn => fn())
+  assert.equal(f.routes.size, 0)
 })
 
-test('the exact GET endpoint only publishes metadata for an independent profile and releases on disposal', async t => {
+test('standalone POST apply validates baselines, respects strictRegistry, installs missing bundles and checks post-install declarations', async t => {
   const f = fixture(t)
-  assert.equal(f.route.path, '/api/dsh-atlas-default-view')
-  assert.deepEqual(f.route.methods, ['GET'])
-  assert.equal((await f.request('POST')).status, 405)
-  f.profile.enabled = false
-  const managed = await f.request()
-  assert.equal(managed.headers.get('cache-control'), 'no-store')
-  assert.deepEqual(await managed.json(), { version: 1, managed: true })
-  f.profile.enabled = true
-  f.bundle.installed = false
-  assert.deepEqual(await (await f.request()).json(), { version: 1, item: null })
-  f.pm.listBundles = async () => { throw Error('inventory unavailable') }
-  assert.equal((await f.request()).status, 503)
-  f.dispose()
-  assert.equal((await f.request()).status, 503)
-  f.unregister()
-  assert.equal(f.route, undefined)
-  assert.deepEqual(f.writes, [])
+  const snap = await (await f.getProfile('zh-CN')).json()
+
+  // Toggle focus preset (all 3 members missing).
+  const draft = togglePresetDraft(snap, {}, {}, 'focus', true)
+  const plan = evaluatePlan(snap, {}, draft)
+  const cmd = buildApplyCommand(snap, plan)
+
+  // Strict registry pauses before any installBundle call and re-reads live registry!
+  const beforeStrictReads = f.registryReads()
+  const blocked = await (await f.postProfile({ ...cmd, strictRegistry: true })).json()
+  assert.equal(blocked.status, 'strict-registry-blocked')
+  assert.equal(f.registryReads(), beforeStrictReads + 1)
+  assert.equal(f.installs.length, 0)
+
+  // Prepare real declarations that installed bundles will have on disk:
+  // workspace-switcher & collapsed-sidebar-status match; session-title-history introduces an unexpected extra dependency!
+  const swDoc = (owner: string, extraReq = false) => ({
+    version: 1, owner,
+    items: [{
+      id: 'enabled', control: 'switch', title: { en: owner },
+      options: [
+        { id: 'on', label: { en: 'On' }, target: { enabled: true }, ...(extraReq ? { requires: [{ item: '@extra/dep#x', option: 'on' }] } : {}) },
+        { id: 'off', label: { en: 'Off' }, target: { enabled: false } },
+      ],
+    }],
+  })
+  f.writePkg('@miorin/dsh-workspace-switcher', swDoc('@miorin/dsh-workspace-switcher'))
+  f.writePkg('@miorin/dsh-collapsed-sidebar-status', swDoc('@miorin/dsh-collapsed-sidebar-status'))
+  f.writePkg('@miorin/dsh-session-title-history', swDoc('@miorin/dsh-session-title-history', true))
+
+  const res = await f.postProfile(cmd)
+  assert.equal(res.status, 200)
+  const applied = await res.json()
+  assert.equal(applied.status, 'partial')
+  assert.equal(f.installs.length, 3)
+  const historyOutcome = applied.outcomes.find((o: any) => o.owner === '@miorin/dsh-session-title-history')
+  assert.equal(historyOutcome.status, 'installed-only')
+  assert.equal(historyOutcome.reason, 'extra-requires')
+  // The other two were installed AND enabled!
+  assert.equal(applied.snapshot.bundles['@miorin/dsh-workspace-switcher'].rowState, 'active')
+  assert.equal(applied.snapshot.bundles['@miorin/dsh-collapsed-sidebar-status'].rowState, 'active')
+  assert.equal(applied.snapshot.bundles['@miorin/dsh-session-title-history'].rowState, 'unselected')
+
+  // Stale baseline rejects with 409 before mutating anything.
+  const staleCmd = buildApplyCommand(snap, evaluatePlan(snap, {}, selectItemDraft(snap, {}, {}, `${viewOwner}#enabled`, 'on')))
+  f.bundles[1].enabled = true // externally changed from unselected to disabled
+  const staleRes = await f.postProfile(staleCmd)
+  assert.equal(staleRes.status, 409)
+  assert.equal((await staleRes.json()).status, 'stale')
 })

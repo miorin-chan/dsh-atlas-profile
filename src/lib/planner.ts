@@ -1,0 +1,503 @@
+/** Pure shared-draft planner, dependency/conflict resolver, search, and wire validators. */
+import {
+  CONTRACT_VERSION, checkAllowedKeys, findMatchingOption, isLocalId, isPackageName, isPlainObject,
+  isQualifiedId, sameSaved, targetMatches,
+  type CollectionSpec, type GroupSpec, type OptionRef, type ParsedSettingItem, type PreferenceScope,
+  type PreferenceValue, type SavedPreference, type SettingOption,
+} from './contract.js'
+import type { PackageInstallInfo, PresetSpec } from './presets.js'
+
+export const PROFILE_ROUTE = '/api/dsh-atlas-profile'
+export const ASSET_ROUTE = '/api/dsh-atlas-profile/asset'
+
+export type RowState = 'absent' | 'unselected' | 'disabled' | 'active' | 'multi-row' | 'ambiguous' | 'unverified'
+export type GroupToggleState = 'on' | 'partial' | 'off'
+
+export interface BundleStatus {
+  owner: string; installed: boolean; enabled: boolean; rowState: RowState
+  rowId?: string; entryId?: string; version?: string; source?: string
+  metaTitle?: string; metaDescription?: string; problem?: string
+}
+export interface SnapshotItem extends ParsedSettingItem {
+  source: 'installed' | 'preset-fallback'
+  profileSaved: Record<string, SavedPreference>; profileWritable: Record<string, boolean>
+  imageUrl?: string; problem?: string
+}
+export interface StandaloneSnapshot {
+  version: 1; managed?: never; locale: string
+  registries: { expected?: string; strictUnavailable?: boolean }
+  bundles: Record<string, BundleStatus>; installInfo: Record<string, PackageInstallInfo>
+  groups: GroupSpec[]; collections: CollectionSpec[]; presets: PresetSpec[]
+  items: SnapshotItem[]; problems: { owner: string; title: string; reason: string }[]
+}
+export type SnapshotResponse = StandaloneSnapshot | { version: 1; managed: true }
+
+export interface ClientItemPreferences {
+  bindingEpoch?: number; saved: Record<string, SavedPreference>
+  writable: Record<string, boolean>; error?: 'stale' | 'unverified'
+}
+export type ClientPreferencesMap = Record<string, ClientItemPreferences | undefined>
+
+export interface DraftEntry {
+  itemId: string; optionId: string; order: number; source: string
+  baselineRowState: RowState; baselineRowId?: string; baselineBindingEpoch?: number
+  baselineProfilePrefs: Record<string, SavedPreference | undefined>
+  baselineDevicePrefs: Record<string, SavedPreference | undefined>
+  baselineRequires: OptionRef[]
+}
+export type DraftState = Record<string, DraftEntry>
+
+export type PlanConflict =
+  | { kind: 'cycle'; path: string[] }
+  | { kind: 'dangling'; itemId: string; optionId: string; ref: OptionRef }
+  | { kind: 'requires-explicit-conflict'; itemId: string; wanted: string; explicit: string; requiredBy: string[] }
+  | { kind: 'requires-conflict'; itemId: string; options: [string, string]; paths: [string[], string[]] }
+  | { kind: 'mutual-conflict'; itemId: string; optionId: string; against: OptionRef }
+  | { kind: 'key-conflict'; owner: string; key: string; items: [string, string] }
+  | { kind: 'missing-install-info'; owner: string; itemId: string }
+  | { kind: 'stale'; itemId: string; reason: string }
+  | { kind: 'unavailable'; itemId: string; reason: string }
+
+export interface PlannedPreferenceChange { prefId: string; scope: PreferenceScope; before?: SavedPreference; after: PreferenceValue }
+export interface PlannedInstall { owner: string; version: string; registry?: string; dsh?: string; title: string; description: string; reasons: string[] }
+export interface PlannedChange {
+  itemId: string; owner: string; title: string; optionId: string; optionLabel: string
+  currentOptionId?: string; currentOptionLabel?: string; explicit: boolean
+  enableChange?: 'install-and-enable' | 'enable' | 'disable'
+  profilePrefs: PlannedPreferenceChange[]; devicePrefs: PlannedPreferenceChange[]
+  requiredBy: string[]; affectedPresets: string[]; affectedDependents: string[]
+  baselineRowState: RowState; baselineRowId?: string
+  baselineProfilePrefs: Record<string, SavedPreference | undefined>
+  baselineDevicePrefs: Record<string, SavedPreference | undefined>
+  requires: OptionRef[]; stale: boolean; blocked?: string
+}
+export interface PresetEvaluation {
+  preset: PresetSpec; actualState: GroupToggleState; previewState: GroupToggleState
+  missingMembers: string[]; pending: boolean
+}
+export interface CollectionEvaluation {
+  collection: CollectionSpec; members: SnapshotItem[]
+  actualState: GroupToggleState; previewState: GroupToggleState; pending: boolean
+}
+export interface ItemEvaluation {
+  item: SnapshotItem; bundle: BundleStatus; actualOption?: SettingOption; previewOption?: SettingOption
+  savedPrefs: Record<string, SavedPreference>; writablePrefs: Record<string, boolean>
+  explicitDraft?: DraftEntry; impliedOption?: SettingOption; impliedBy: string[]
+  pending: boolean; stale: boolean; blocked?: string
+}
+export interface EvaluatedPlan {
+  items: Record<string, ItemEvaluation>; presets: PresetEvaluation[]; collections: CollectionEvaluation[]
+  changes: PlannedChange[]; installs: PlannedInstall[]; conflicts: PlanConflict[]
+  hasHostChanges: boolean; hasDeviceChanges: boolean; canApply: boolean
+}
+export interface ApplyOperation {
+  itemId: string; owner: string; optionId: string; target: Record<string, PreferenceValue>
+  requires: OptionRef[]; expectedRowState: RowState; expectedRowId?: string
+  expectedProfilePrefs: Record<string, SavedPreference | undefined>; expectedAffected: string[]
+}
+export interface ApplyCommand {
+  version: 1; action: 'apply'; locale: string; strictRegistry?: boolean
+  expectedInstalls: { owner: string; version: string; registry?: string }[]
+  operations: ApplyOperation[]
+}
+export type ItemOutcomeStatus = 'applied' | 'skipped' | 'installed-only' | 'restart-required' | 'stale' | 'conflict' | 'failed' | 'unverified' | 'not-run'
+export interface ItemApplyOutcome { itemId: string; owner: string; status: ItemOutcomeStatus; reason?: string }
+export interface ApplyResponse {
+  version: 1; status: 'applied' | 'partial' | 'stale' | 'conflict' | 'restart-required' | 'failed' | 'unverified' | 'strict-registry-blocked'
+  outcomes: ItemApplyOutcome[]; snapshot?: StandaloneSnapshot; error?: string
+}
+
+interface ItemCtx {
+  item: SnapshotItem; bundle: BundleStatus
+  saved: Record<string, SavedPreference>; writable: Record<string, boolean>
+  actual?: SettingOption; effective?: SettingOption
+}
+
+const absentBundle = (owner: string): BundleStatus => ({ owner, installed: false, enabled: false, rowState: 'absent' })
+
+function buildContextMap(snapshot: StandaloneSnapshot, clientPrefs: ClientPreferencesMap): Map<string, ItemCtx> {
+  const map = new Map<string, ItemCtx>()
+  for (const item of snapshot.items) {
+    const bundle = snapshot.bundles[item.owner] ?? absentBundle(item.owner)
+    const active = bundle.rowState === 'active', client = clientPrefs[item.id]
+    const saved: Record<string, SavedPreference> = {}, writable: Record<string, boolean> = {}
+    for (const p of item.preferences) {
+      const s = p.scope === 'profile' ? item.profileSaved[p.id] : active ? client?.saved[p.id] : undefined
+      saved[p.id] = s ?? { state: 'unavailable', reason: active ? p.id : 'inactive' }
+      writable[p.id] = active && Boolean(p.scope === 'profile' ? item.profileWritable[p.id] : client?.writable[p.id])
+    }
+    const actual = item.control !== 'detail' && !item.problem ? findMatchingOption(item, active, saved, true) : undefined
+    map.set(item.id, { item, bundle, saved, writable, actual, effective: actual })
+  }
+  return map
+}
+
+function requiresMet(opt: SettingOption, ctx: ReadonlyMap<string, ItemCtx>, mode: 'actual' | 'effective', seen = new Set<string>()): boolean {
+  for (const r of opt.requires) {
+    const key = `${r.item}/${r.option}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    const dep = ctx.get(r.item), depOpt = dep?.item.options.find(o => o.id === r.option)
+    if (!dep || !depOpt) return false
+    if (mode === 'actual') {
+      if (!dep.bundle.installed || !targetMatches(depOpt.target, dep.bundle.rowState === 'active', dep.saved, true)) return false
+    } else if (dep.effective?.id !== r.option) return false
+    if (!requiresMet(depOpt, ctx, mode, seen)) return false
+  }
+  return true
+}
+
+export function selectItemDraft(
+  snapshot: StandaloneSnapshot, clientPrefs: ClientPreferencesMap, draft: DraftState,
+  itemId: string, optionId: string, source = 'item',
+): DraftState {
+  const ctx = buildContextMap(snapshot, clientPrefs), c = ctx.get(itemId)
+  const opt = c && c.item.control !== 'detail' && !c.item.problem ? c.item.options.find(o => o.id === optionId) : undefined
+  if (!c || !opt) return draft
+  const next: DraftState = { ...draft }
+  if (targetMatches(opt.target, c.bundle.rowState === 'active', c.saved, true) && requiresMet(opt, ctx, 'actual')) {
+    delete next[itemId]
+    return next
+  }
+  const order = Object.values(draft).reduce((m, e) => Math.max(m, e.order), 0) + 1
+  const baselineProfilePrefs: Record<string, SavedPreference | undefined> = {}
+  const baselineDevicePrefs: Record<string, SavedPreference | undefined> = {}
+  for (const p of c.item.preferences) (p.scope === 'profile' ? baselineProfilePrefs : baselineDevicePrefs)[p.id] = { ...c.saved[p.id] }
+  const epoch = clientPrefs[itemId]?.bindingEpoch
+  next[itemId] = {
+    itemId, optionId, order, source,
+    baselineRowState: c.bundle.rowState, ...(c.bundle.rowId ? { baselineRowId: c.bundle.rowId } : {}),
+    ...(epoch !== undefined ? { baselineBindingEpoch: epoch } : {}),
+    baselineProfilePrefs, baselineDevicePrefs, baselineRequires: opt.requires.map(r => ({ ...r })),
+  }
+  return next
+}
+
+export function revertItemDraft(draft: DraftState, itemId: string): DraftState {
+  if (!Object.hasOwn(draft, itemId)) return draft
+  const next = { ...draft }; delete next[itemId]; return next
+}
+
+export function togglePresetDraft(snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap, draft: DraftState, presetId: string, enable: boolean): DraftState {
+  const preset = snapshot.presets.find(p => p.id === presetId)
+  return preset ? preset.members.reduce((d, id) => selectItemDraft(snapshot, prefs, d, id, enable ? 'on' : 'off', `preset:${presetId}`), draft) : draft
+}
+
+export function toggleCollectionDraft(snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap, draft: DraftState, colId: string, enable: boolean): DraftState {
+  return snapshot.items
+    .filter(i => i.source === 'installed' && i.control === 'switch' && !i.problem && i.joins.includes(colId))
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .reduce((d, m) => selectItemDraft(snapshot, prefs, d, m.id, enable ? 'on' : 'off', `collection:${colId}`), draft)
+}
+
+function staleReasonOf(entry: DraftEntry, c: ItemCtx, opt: SettingOption, clientPrefs: ClientPreferencesMap): string | undefined {
+  if (c.item.problem) return c.item.problem
+  if (c.bundle.rowState !== entry.baselineRowState) return 'row-state-changed'
+  if (entry.baselineRowId && c.bundle.rowId !== entry.baselineRowId) return 'row-id-changed'
+  if (entry.baselineBindingEpoch !== undefined && c.item.scopes.device && clientPrefs[c.item.id]?.bindingEpoch !== entry.baselineBindingEpoch) return 'provider-remounted'
+  const sig = (refs: OptionRef[]) => refs.map(r => `${r.item}/${r.option}`).sort().join(',')
+  if (sig(entry.baselineRequires) !== sig(opt.requires)) return 'requires-changed'
+  for (const p of c.item.preferences) {
+    if (!Object.hasOwn(opt.target, p.id)) continue
+    const now = c.saved[p.id], before = (p.scope === 'profile' ? entry.baselineProfilePrefs : entry.baselineDevicePrefs)[p.id]
+    if (now?.state === 'explicit' && now.value === opt.target[p.id]) continue
+    if (c.bundle.rowState === 'active' && !sameSaved(before, now)) return `preference-changed:${p.id}`
+  }
+}
+
+export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPreferencesMap, draft: DraftState): EvaluatedPlan {
+  const ctx = buildContextMap(snapshot, clientPrefs)
+  const conflicts: PlanConflict[] = []
+  const explicit = new Map<string, { entry: DraftEntry; opt: SettingOption; stale?: string }>()
+  for (const entry of Object.values(draft).sort((a, b) => a.order - b.order)) {
+    const c = ctx.get(entry.itemId), opt = c?.item.options.find(o => o.id === entry.optionId)
+    if (!c || !opt) { conflicts.push({ kind: 'stale', itemId: entry.itemId, reason: 'option-missing' }); continue }
+    const stale = staleReasonOf(entry, c, opt, clientPrefs)
+    if (stale) conflicts.push({ kind: 'stale', itemId: entry.itemId, reason: stale })
+    explicit.set(entry.itemId, { entry, opt, stale })
+    c.effective = opt
+  }
+
+  const implied = new Map<string, { opt: SettingOption; paths: string[][]; requiredBy: Set<string> }>()
+  const edgeDeps = new Map<string, Set<string>>()
+  function expand(fromId: string, fromOpt: SettingOption, parents: string[], caller: string) {
+    for (const ref of fromOpt.requires) {
+      const step = `${ref.item}/${ref.option}`, path = [...parents, step]
+      if (parents.includes(step)) { conflicts.push({ kind: 'cycle', path }); continue }
+      const dep = ctx.get(ref.item), depOpt = dep?.item.options.find(o => o.id === ref.option)
+      if (!dep || !depOpt || dep.item.problem) { conflicts.push({ kind: 'dangling', itemId: fromId, optionId: fromOpt.id, ref }); continue }
+      (edgeDeps.get(fromId) ?? edgeDeps.set(fromId, new Set()).get(fromId)!).add(ref.item)
+      const exp = explicit.get(ref.item)
+      if (exp) {
+        if (exp.opt.id !== depOpt.id) conflicts.push({ kind: 'requires-explicit-conflict', itemId: ref.item, wanted: depOpt.id, explicit: exp.opt.id, requiredBy: [caller] })
+        continue
+      }
+      const prev = implied.get(ref.item)
+      if (prev) {
+        if (prev.opt.id !== depOpt.id) conflicts.push({ kind: 'requires-conflict', itemId: ref.item, options: [prev.opt.id, depOpt.id], paths: [prev.paths[0], path] })
+        else { prev.paths.push(path); prev.requiredBy.add(caller) }
+        continue
+      }
+      implied.set(ref.item, { opt: depOpt, paths: [path], requiredBy: new Set([caller]) })
+      dep.effective = depOpt
+      expand(ref.item, depOpt, path, caller)
+    }
+  }
+  for (const [id, { opt }] of explicit) expand(id, opt, [`${id}/${opt.id}`], id)
+
+  // Order-independent mutual conflicts & same-package key conflicts.
+  const reported = new Set<string>(), ownerKeys = new Map<string, Map<string, { itemId: string; value: PreferenceValue }>>()
+  for (const [id, c] of ctx) {
+    if (c.effective) {
+      for (const ref of c.effective.conflicts) {
+        if (ctx.get(ref.item)?.effective?.id === ref.option) {
+          const pair = [`${id}/${c.effective.id}`, `${ref.item}/${ref.option}`].sort().join('::')
+          if (!reported.has(pair)) { reported.add(pair); conflicts.push({ kind: 'mutual-conflict', itemId: id, optionId: c.effective.id, against: ref }) }
+        }
+      }
+    }
+    const chosen = explicit.get(id)?.opt ?? implied.get(id)?.opt
+    if (chosen) {
+      const m = ownerKeys.get(c.item.owner) ?? ownerKeys.set(c.item.owner, new Map()).get(c.item.owner)!
+      for (const [k, v] of Object.entries(chosen.target)) {
+        const prev = m.get(k)
+        if (prev && prev.value !== v) conflicts.push({ kind: 'key-conflict', owner: c.item.owner, key: k, items: [prev.itemId, id] })
+        else if (!prev) m.set(k, { itemId: id, value: v })
+      }
+    }
+  }
+
+  const effectiveActive = (id: string) => {
+    const c = ctx.get(id)
+    if (!c) return false
+    const chosen = explicit.get(id)?.opt ?? implied.get(id)?.opt
+    return chosen && Object.hasOwn(chosen.target, 'enabled') ? chosen.target.enabled === true : c.bundle.rowState === 'active'
+  }
+  const groupState = (ids: string[], missing: string[]): { actual: GroupToggleState; preview: GroupToggleState } => {
+    let act = 0, pre = 0
+    for (const id of ids) {
+      const c = ctx.get(id), on = c?.item.options.find(o => o.id === 'on')
+      if (c && on && c.bundle.installed && c.bundle.rowState === 'active' && requiresMet(on, ctx, 'actual')) act++
+      if (c && on && effectiveActive(id) && requiresMet(on, ctx, 'effective')) pre++
+    }
+    const n = ids.length
+    return {
+      actual: !act ? 'off' : n > 0 && act === n && !missing.length ? 'on' : 'partial',
+      preview: !pre ? 'off' : n > 0 && pre === n ? 'on' : 'partial',
+    }
+  }
+
+  const presets: PresetEvaluation[] = snapshot.presets.map(preset => {
+    const missingMembers = preset.members.filter(id => !(ctx.get(id)?.bundle.installed))
+    const { actual, preview } = groupState(preset.members, missingMembers)
+    return { preset, actualState: actual, previewState: preview, missingMembers, pending: preset.members.some(id => explicit.has(id) || implied.has(id)) }
+  })
+  const collections: CollectionEvaluation[] = snapshot.collections.map(collection => {
+    const members = snapshot.items.filter(i => i.source === 'installed' && i.control === 'switch' && !i.problem && i.joins.includes(collection.id)).sort((a, b) => a.id.localeCompare(b.id))
+    const ids = members.map(m => m.id)
+    const { actual, preview } = groupState(ids, [])
+    return { collection, members, actualState: actual, previewState: preview, pending: ids.some(id => explicit.has(id) || implied.has(id)) }
+  })
+
+  const rawChanges = new Map<string, PlannedChange>(), installsMap = new Map<string, PlannedInstall>()
+  for (const id of new Set([...explicit.keys(), ...implied.keys()])) {
+    const exp = explicit.get(id), imp = implied.get(id), c = ctx.get(id)!, opt = (exp?.opt ?? imp!.opt)
+    const wantsOn = opt.target.enabled === true, wantsOff = opt.target.enabled === false
+    const enableChange = wantsOn && c.bundle.rowState !== 'active' ? (c.bundle.installed ? 'enable' : 'install-and-enable')
+      : wantsOff && c.bundle.rowState === 'active' ? 'disable' : undefined
+    const profilePrefs: PlannedPreferenceChange[] = [], devicePrefs: PlannedPreferenceChange[] = []
+    let blocked = ['multi-row', 'ambiguous', 'unverified'].includes(c.bundle.rowState) ? `bundle-${c.bundle.rowState}` : undefined
+    for (const p of c.item.preferences) {
+      if (!Object.hasOwn(opt.target, p.id)) continue
+      const cur = c.saved[p.id], after = opt.target[p.id]
+      if (cur?.state === 'explicit' && cur.value === after) continue
+      const ch: PlannedPreferenceChange = { prefId: p.id, scope: p.scope, before: cur, after }
+      if (p.scope === 'profile') {
+        profilePrefs.push(ch)
+        if (c.bundle.rowState === 'active' && (!c.writable[p.id] || cur?.state === 'unavailable')) blocked ??= `preference-unavailable:${p.id}`
+      } else {
+        devicePrefs.push(ch)
+        if (clientPrefs[id]?.error) blocked ??= `device-${clientPrefs[id]!.error}`
+        if (!wantsOn && c.bundle.rowState !== 'active') blocked ??= 'inactive'
+        else if (c.bundle.rowState === 'active' && (!c.writable[p.id] || cur?.state === 'unavailable')) blocked ??= `preference-unavailable:${p.id}`
+      }
+    }
+    if (!enableChange && !profilePrefs.length && !devicePrefs.length) continue
+    if (enableChange === 'install-and-enable') {
+      const info = snapshot.installInfo[c.item.owner]
+      if (!info?.version) { blocked ??= 'missing-install-info'; conflicts.push({ kind: 'missing-install-info', owner: c.item.owner, itemId: id }) }
+      else {
+        const reason = imp ? [...imp.requiredBy].join(', ') : c.item.title
+        const prev = installsMap.get(c.item.owner)
+        if (prev) { if (!prev.reasons.includes(reason)) prev.reasons.push(reason) }
+        else installsMap.set(c.item.owner, { owner: c.item.owner, version: info.version, registry: snapshot.registries.expected, dsh: info.dsh, title: info.title, description: info.description, reasons: [reason] })
+      }
+    }
+    if (blocked) conflicts.push({ kind: 'unavailable', itemId: id, reason: blocked })
+    const affectedPresets = presets.filter(p => p.preset.members.includes(id) && p.actualState !== p.previewState).map(p => p.preset.id)
+    const affectedDependents = c.actual && c.actual.id !== opt.id
+      ? [...ctx.values()].filter(p => p.item.id !== id && p.effective && (p.bundle.rowState === 'active' || explicit.has(p.item.id) || implied.has(p.item.id))
+        && p.effective.requires.some(r => r.item === id && r.option === c.actual!.id)).map(p => p.item.id).sort()
+      : []
+    const prefsOf = (scope: PreferenceScope) => Object.fromEntries(c.item.preferences.filter(p => p.scope === scope).map(p => [p.id, c.saved[p.id]]))
+    rawChanges.set(id, {
+      itemId: id, owner: c.item.owner, title: c.item.title, optionId: opt.id, optionLabel: opt.label,
+      currentOptionId: c.actual?.id, currentOptionLabel: c.actual?.label, explicit: Boolean(exp),
+      enableChange, profilePrefs, devicePrefs, requiredBy: imp ? [...imp.requiredBy].sort() : [],
+      affectedPresets, affectedDependents,
+      baselineRowState: exp?.entry.baselineRowState ?? c.bundle.rowState,
+      baselineRowId: exp?.entry.baselineRowId ?? c.bundle.rowId,
+      baselineProfilePrefs: exp?.entry.baselineProfilePrefs ?? prefsOf('profile'),
+      baselineDevicePrefs: exp?.entry.baselineDevicePrefs ?? prefsOf('device'),
+      requires: opt.requires, stale: Boolean(exp?.stale), blocked,
+    })
+  }
+
+  const changes: PlannedChange[] = [], done = new Set<string>(), stack = new Set<string>()
+  const ids = [...rawChanges.keys()].sort((a, b) => (explicit.get(a)?.entry.order ?? 1e9) - (explicit.get(b)?.entry.order ?? 1e9) || a.localeCompare(b))
+  function emit(id: string) {
+    if (done.has(id) || stack.has(id)) return
+    stack.add(id)
+    const ch = rawChanges.get(id)!
+    if (ch.enableChange !== 'disable') {
+      for (const dep of edgeDeps.get(id) ?? []) if (rawChanges.has(dep)) emit(dep)
+    } else {
+      for (const peer of ids) {
+        if (peer !== id && rawChanges.get(peer)?.enableChange === 'disable'
+          && (edgeDeps.get(peer)?.has(id) || ctx.get(peer)?.actual?.requires.some(r => r.item === id))) emit(peer)
+      }
+    }
+    stack.delete(id); done.add(id); changes.push(ch)
+  }
+  ids.forEach(emit)
+
+  const items: Record<string, ItemEvaluation> = {}
+  for (const [id, c] of ctx) {
+    const exp = explicit.get(id), imp = implied.get(id), ch = rawChanges.get(id)
+    items[id] = {
+      item: c.item, bundle: c.bundle, actualOption: c.actual, previewOption: c.effective,
+      savedPrefs: c.saved, writablePrefs: c.writable, explicitDraft: exp?.entry, impliedOption: imp?.opt,
+      impliedBy: imp ? [...imp.requiredBy].sort() : [], pending: Boolean(ch), stale: Boolean(exp?.stale), blocked: ch?.blocked ?? c.item.problem,
+    }
+  }
+  const installs = [...installsMap.values()]
+  return {
+    items, presets, collections, changes, installs, conflicts,
+    hasHostChanges: changes.some(c => Boolean(c.enableChange) || c.profilePrefs.length > 0),
+    hasDeviceChanges: changes.some(c => c.devicePrefs.length > 0),
+    canApply: changes.length > 0 && conflicts.length === 0 && changes.every(c => !c.stale && !c.blocked),
+  }
+}
+
+const norm = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[\s_-]/gu, '')
+
+export function searchPlan(snapshot: StandaloneSnapshot, query: string) {
+  const q = norm(query)
+  if (!q) return { presetIds: new Set(snapshot.presets.map(p => p.id)), collectionIds: new Set(snapshot.collections.map(c => c.id)), itemIds: new Set(snapshot.items.map(i => i.id)) }
+  const groups = new Map(snapshot.groups.map(g => [g.id, g.title])), titles = new Map(snapshot.items.map(i => [i.id, i.title]))
+  const itemIds = new Set(snapshot.items.filter(i => {
+    const b = snapshot.bundles[i.owner]
+    return norm([i.title, i.description, i.owner, i.id, b?.metaTitle, b?.metaDescription, i.group && groups.get(i.group), ...i.keywords, ...i.options.map(o => o.label)].filter(Boolean).join(' ')).includes(q)
+  }).map(i => i.id))
+  const presetIds = new Set(snapshot.presets.filter(p => p.members.some(id => itemIds.has(id)) || norm([p.title, p.description, p.id, ...p.members.map(id => titles.get(id) ?? id)].join(' ')).includes(q)).map(p => p.id))
+  const collectionIds = new Set(snapshot.collections.filter(c => snapshot.items.some(i => i.joins.includes(c.id) && itemIds.has(i.id)) || norm([c.title, c.description, c.id].filter(Boolean).join(' ')).includes(q)).map(c => c.id))
+  return { presetIds, collectionIds, itemIds }
+}
+
+export function buildApplyCommand(snapshot: StandaloneSnapshot, plan: EvaluatedPlan, strictRegistry = false): ApplyCommand {
+  const items = new Map(snapshot.items.map(i => [i.id, i]))
+  return {
+    version: 1, action: 'apply', locale: snapshot.locale, ...(strictRegistry ? { strictRegistry: true } : {}),
+    expectedInstalls: plan.installs.map(i => ({ owner: i.owner, version: i.version, ...(i.registry ? { registry: i.registry } : {}) })),
+    operations: plan.changes.filter(c => Boolean(c.enableChange) || c.profilePrefs.length > 0).map(ch => {
+      const item = items.get(ch.itemId)!, opt = item.options.find(o => o.id === ch.optionId)!
+      const target: Record<string, PreferenceValue> = {}
+      if (Object.hasOwn(opt.target, 'enabled')) target.enabled = opt.target.enabled
+      for (const p of item.preferences) if (p.scope === 'profile' && Object.hasOwn(opt.target, p.id)) target[p.id] = opt.target[p.id]
+      return {
+        itemId: ch.itemId, owner: ch.owner, optionId: ch.optionId, target, requires: ch.requires,
+        expectedRowState: ch.baselineRowState, ...(ch.baselineRowId ? { expectedRowId: ch.baselineRowId } : {}),
+        expectedProfilePrefs: ch.baselineProfilePrefs, expectedAffected: ch.affectedDependents,
+      }
+    }),
+  }
+}
+
+const VALID_ROWS = new Set<RowState>(['absent', 'unselected', 'disabled', 'active', 'multi-row', 'ambiguous', 'unverified'])
+
+function validSaved(raw: unknown): SavedPreference {
+  if (!isPlainObject(raw)) throw Error('Invalid saved preference')
+  if (raw.state === 'unavailable' && typeof raw.reason === 'string') return { state: 'unavailable', reason: raw.reason }
+  if (raw.state === 'inherited') {
+    if (raw.value === undefined) return { state: 'inherited' }
+    if (typeof raw.value === 'string' || typeof raw.value === 'boolean') return { state: 'inherited', value: raw.value }
+  }
+  if (raw.state === 'explicit' && (typeof raw.value === 'string' || typeof raw.value === 'boolean')) return { state: 'explicit', value: raw.value }
+  throw Error('Invalid saved preference')
+}
+
+export function parseSnapshotResponse(input: unknown): SnapshotResponse {
+  if (!isPlainObject(input) || input.version !== CONTRACT_VERSION) throw Error('Unsupported profile snapshot version')
+  if ('managed' in input) {
+    if (checkAllowedKeys(input, 'managed', ['version', 'managed']).managed !== true) throw Error('Invalid managed response')
+    return { version: 1, managed: true }
+  }
+  checkAllowedKeys(input, 'snapshot', ['version', 'locale', 'registries', 'bundles', 'installInfo', 'groups', 'collections', 'presets', 'items', 'problems'])
+  if (typeof input.locale !== 'string' || !input.locale.trim() || !isPlainObject(input.registries) || !isPlainObject(input.bundles) || !isPlainObject(input.installInfo)
+    || !Array.isArray(input.groups) || !Array.isArray(input.collections) || !Array.isArray(input.presets) || !Array.isArray(input.items) || !Array.isArray(input.problems)) {
+    throw Error('Invalid snapshot payload')
+  }
+  for (const [owner, b] of Object.entries(input.bundles)) {
+    if (!isPackageName(owner) || !isPlainObject(b) || b.owner !== owner || !VALID_ROWS.has(b.rowState as RowState)) throw Error(`Invalid bundle status: ${owner}`)
+  }
+  return structuredClone(input) as unknown as StandaloneSnapshot
+}
+
+export function parseApplyCommand(input: unknown): ApplyCommand {
+  const cmd = checkAllowedKeys(input, 'apply command', ['version', 'action', 'locale', 'expectedInstalls', 'operations'], ['strictRegistry'])
+  if (cmd.version !== CONTRACT_VERSION || cmd.action !== 'apply' || typeof cmd.locale !== 'string' || !cmd.locale.trim()
+    || (cmd.strictRegistry !== undefined && typeof cmd.strictRegistry !== 'boolean')
+    || !Array.isArray(cmd.expectedInstalls) || !Array.isArray(cmd.operations) || !cmd.operations.length) throw Error('Invalid apply command')
+  const expectedInstalls = cmd.expectedInstalls.map((raw, i) => {
+    const e = checkAllowedKeys(raw, `expectedInstalls[${i}]`, ['owner', 'version'], ['registry'])
+    if (!isPackageName(e.owner) || typeof e.version !== 'string' || !e.version.trim() || (e.registry !== undefined && typeof e.registry !== 'string')) throw Error(`Invalid install[${i}]`)
+    return { owner: e.owner, version: e.version, ...(e.registry ? { registry: e.registry } : {}) }
+  })
+  const operations: ApplyOperation[] = cmd.operations.map((raw, i) => {
+    const op = checkAllowedKeys(raw, `operations[${i}]`, ['itemId', 'owner', 'optionId', 'target', 'requires', 'expectedRowState', 'expectedProfilePrefs', 'expectedAffected'], ['expectedRowId'])
+    if (!isQualifiedId(op.itemId) || !isPackageName(op.owner) || !op.itemId.startsWith(`${op.owner}#`) || !isLocalId(op.optionId)
+      || !VALID_ROWS.has(op.expectedRowState as RowState) || (op.expectedRowId !== undefined && typeof op.expectedRowId !== 'string')
+      || !isPlainObject(op.target) || !Object.keys(op.target).length || !Array.isArray(op.requires) || !Array.isArray(op.expectedAffected)
+      || !isPlainObject(op.expectedProfilePrefs)) throw Error(`Invalid operation[${i}]`)
+    const target: Record<string, PreferenceValue> = {}
+    for (const [k, v] of Object.entries(op.target)) {
+      if (typeof v !== 'string' && typeof v !== 'boolean') throw Error(`Invalid target[${i}]`)
+      target[k] = v
+    }
+    const requires = op.requires.map(r => {
+      const ref = checkAllowedKeys(r, 'ref', ['item', 'option'])
+      if (!isQualifiedId(ref.item) || !isLocalId(ref.option)) throw Error('Invalid ref')
+      return { item: ref.item, option: ref.option }
+    })
+    if (!op.expectedAffected.every(isQualifiedId)) throw Error('Invalid expectedAffected')
+    const expectedProfilePrefs: Record<string, SavedPreference | undefined> = {}
+    for (const [k, v] of Object.entries(op.expectedProfilePrefs)) if (v !== undefined) expectedProfilePrefs[k] = validSaved(v)
+    return {
+      itemId: op.itemId, owner: op.owner, optionId: op.optionId, target, requires,
+      expectedRowState: op.expectedRowState as RowState, ...(op.expectedRowId !== undefined ? { expectedRowId: op.expectedRowId } : {}),
+      expectedProfilePrefs, expectedAffected: [...(op.expectedAffected as string[])],
+    }
+  })
+  return { version: 1, action: 'apply', locale: cmd.locale, ...(cmd.strictRegistry ? { strictRegistry: true } : {}), expectedInstalls, operations }
+}
+
+export function parseApplyResponse(input: unknown): ApplyResponse {
+  const res = checkAllowedKeys(input, 'apply response', ['version', 'status', 'outcomes'], ['snapshot', 'error'])
+  if (res.version !== CONTRACT_VERSION || typeof res.status !== 'string' || !Array.isArray(res.outcomes)) throw Error('Invalid apply response')
+  const snapshot = res.snapshot !== undefined ? parseSnapshotResponse(res.snapshot) : undefined
+  if (snapshot && 'managed' in snapshot) throw Error('Unexpected managed snapshot')
+  return {
+    version: 1, status: res.status as ApplyResponse['status'], outcomes: structuredClone(res.outcomes) as ItemApplyOutcome[],
+    ...(snapshot ? { snapshot } : {}), ...(typeof res.error === 'string' ? { error: res.error } : {}),
+  }
+}

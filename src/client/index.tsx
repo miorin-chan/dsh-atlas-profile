@@ -12,15 +12,14 @@ import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots
 import { useEffect, useId, useSyncExternalStore } from 'react'
 import { approved, request, stale, type Change, type Failure, type Items, type Result } from '../lib/scenes.js'
 import { applyPreferences, loadPreferences, stalePreference, type PrefChange, type Preferences } from '../lib/preferences.js'
+import { createStandaloneStore } from '../lib/standalone-store.js'
 import { memberSettingsChildren, mountMemberSettings, type MemberSettingsRuntime } from './member-settings.js'
 import { PendingChanges } from './changes.js'
 import { LABELS } from './labels.js'
 import type { ProfileLabelKey, Translate } from './messages.js'
 import { Questions } from './questions.js'
+import { StandaloneProfile } from './standalone.js'
 import { CSS } from './styles.js'
-import { deviceEditor } from '../lib/device-editor.js'
-import { viewSetting } from '../lib/default-view.js'
-import { DeviceSection } from './device-section.js'
 import { Suggestions } from './suggestions.js'
 import { createSuggestionQueue, useUniverse } from './universe.js'
 
@@ -79,10 +78,8 @@ function AtlasSectionIcon({ size }: SettingsSectionIconOwnerProps) {
 
 export function apply(ctx: ClientContext): void {
   const t: Translate = ctx.locale.bind(NS)
-  const device = deviceEditor()
+  const standalone = createStandaloneStore((serviceKey, install) => ctx.inject([serviceKey], install))
   const suggestionQueue = createSuggestionQueue()
-  const key = `atlas:${viewSetting}`
-  ctx.inject([key], scope => device.attach(scope.get(key), () => scope.get(key)))
   const listeners = new Set<() => void>()
   let state: State = { draft: [], prefs: {}, prefDraft: [] }
   let generation = 0
@@ -192,15 +189,19 @@ export function apply(ctx: ClientContext): void {
     const { items, busy, draft, undo, notice, issue, plan, dismissed, restoring, prefs, prefDraft, prefUndo, universe } = useSyncExternalStore(subscribe, () => state)
     const pending = draft.length + prefDraft.length > 0
     const language = useSyncExternalStore(subscribeLocale, currentLocale)
-    const view = useSyncExternalStore(device.subscribe, device.snapshot)
-    const ready = view.mode === 'device' || (view.mode === 'managed' && !!items)
-    const tools = useUniverse(canRead && ready ? universe : undefined, ctx.locale.getSnapshot().active, suggestionQueue,
-      view.mode === 'device' ? device.refresh : undefined)
+    const standaloneState = useSyncExternalStore(standalone.subscribe, standalone.snapshot)
+    const ready = standaloneState.mode === 'standalone' || (standaloneState.mode === 'managed' && !!items)
+    const tools = useUniverse(
+      canRead && ready ? universe : undefined,
+      ctx.locale.getSnapshot().active,
+      suggestionQueue,
+      standaloneState.mode === 'standalone' ? standalone.refresh : undefined,
+    )
     useEffect(() => {
-      if (canRead) void device.refresh(ctx.locale.getSnapshot().active)
+      if (canRead) void standalone.refresh(ctx.locale.getSnapshot().active)
     }, [canRead, language])
     useEffect(() => {
-      if (!canRead || view.mode !== 'managed') return
+      if (!canRead || standaloneState.mode !== 'managed') return
       let mounted = true
       async function observe() {
         await refresh()
@@ -208,7 +209,7 @@ export function apply(ctx: ClientContext): void {
       }
       void observe()
       return () => { mounted = false; ++generation; clearTimeout(timer) }
-    }, [canRead, view.mode])
+    }, [canRead, standaloneState.mode])
     const nav = ctx.get?.('pluginNavigation')
     const open = nav?.openBundle && nav.openList ? (name?: string) => {
       close()
@@ -217,15 +218,16 @@ export function apply(ctx: ClientContext): void {
     } : undefined
     const heading = <div className="ap-row ap-title">
       <h2 id={headingId}>{t('title')}</h2>
-      {open && <Button variant="ghost" size="sm" className="ap-manage" disabled={busy} data-atlas-profile-escape=""
+      {open && <Button variant="ghost" size="sm" className="ap-manage" disabled={busy || standaloneState.busy} data-atlas-profile-escape=""
         onClick={() => open(items ? '@miorin/dsh-atlas-atlas' : undefined)}>
         {t(items ? 'manage' : 'pluginList')}<IconRightUpOutlineRegular size={14} />
       </Button>}
     </div>
-    if (canRead && view.mode !== 'managed') {
-      return <section data-atlas-profile="" aria-labelledby={headingId}>{heading}
-        <DeviceSection editor={device} view={view} t={t} open={open} close={close} maintain={tools?.maintain} />
-        <Suggestions tools={tools} t={t} busy={view.busy} close={close} />
+    if (canRead && standaloneState.mode !== 'managed') {
+      return <section data-atlas-profile="" data-standalone="" aria-labelledby={headingId} aria-busy={Boolean(standaloneState.busy)}>
+        {heading}
+        <StandaloneProfile store={standalone} state={standaloneState} t={t}
+          canToggle={toggle} canInstall={install} open={open} close={close} universe={tools} />
       </section>
     }
     if (!canRead || !items) {
@@ -293,7 +295,7 @@ export function apply(ctx: ClientContext): void {
     const disposeIcon = ctx.slots.inject(ICON_SLOT, () => ctx.slots.register({ name: ICON_SLOT, ...section }, AtlasSectionIcon))
     return () => {
       disposed = true
-      device.dispose()
+      standalone.dispose()
       ++generation
       clearTimeout(timer)
       disposeIcon()

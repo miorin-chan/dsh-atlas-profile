@@ -99,6 +99,11 @@ export const CSS = `
 [data-atlas-profile] .ap-wide { padding-block: 8px; }
 [data-atlas-profile] .ap-device-status { margin-top: 10px; padding-top: 8px; border-top: var(--ap-divider); }
 [data-atlas-profile] .ap-wide .ap-pref { font-size: 14px; padding: 0; margin: 0; }
+[data-atlas-profile] .ap-item-image {
+  display: block; width: 88px; max-height: 64px; object-fit: contain; flex: none; box-sizing: border-box;
+  background: var(--dsw-alias-bg-base); border: var(--ap-divider); border-radius: var(--dsw-radius-xs, 6px);
+}
+[data-atlas-profile] .ap-install-meta { display: block; margin-top: 2px; font-size: 12px; color: var(--ap-secondary); }
 [data-atlas-profile] .ap-segments { display: flex; flex-wrap: wrap; background: var(--dsw-alias-bg-module-platform); padding: 3px; gap: 2px; border-radius: var(--dsw-radius-sm,8px); }
 [data-atlas-profile] .ap-segments button { border: 0; border-radius: var(--dsw-radius-xs,6px); padding: 4px 9px; flex: 1 0 auto; max-width: 100%;
   font: inherit; font-size: 13px; line-height: 20px; background: transparent; color: var(--ap-secondary); cursor: pointer; }
