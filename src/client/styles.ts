@@ -66,15 +66,28 @@ export const CSS = `
 [data-atlas-profile] .ap-search input::-webkit-search-cancel-button { display: none; }
 [data-atlas-profile] .ap-search button, [data-atlas-profile] .ap-disclose { color: var(--ap-secondary); font: inherit; background: none; border: 0; cursor: pointer; }
 [data-atlas-profile] .ap-search button { font-size: 18px; width: 28px; height: 28px; }
-[data-atlas-profile] .ap-tri { position: relative; margin-inline-start: auto; width: 52px; height: 20px; padding: 0; border: 0;
-  border-radius: 99px; flex: none; background: var(--dsw-alias-border-l3); cursor: pointer; touch-action: pan-y; user-select: none; }
-[data-atlas-profile] .ap-tri::before { content: ''; position: absolute; inset: 0 auto 0 0; border-radius: inherit;
-  width: calc(20px + 32px * var(--ap-pos)); background: var(--dsw-alias-brand-primary); opacity: min(1, var(--ap-pos) * 6); }
-[data-atlas-profile] .ap-tri span { position: absolute; top: 2px; left: calc(2px + 32px * var(--ap-pos));
-  border-radius: 50%; width: 16px; height: 16px; background: var(--dsw-alias-switch-thumb); }
-[data-atlas-profile] .ap-tri:not([data-state=none]) span { background: var(--dsw-alias-label-primary-foreground); }
-[data-atlas-profile] .ap-tri[data-state=some] span::after { content: ''; position: absolute; inset: 7px 5px; background: var(--dsw-alias-brand-primary); }
-[data-atlas-profile] .ap-tri:focus-visible { outline: 2px solid var(--ap-accent); outline-offset: 2px; }
+[data-atlas-profile] .ap-composite-switch { display: flex; flex: none; margin-inline-start: auto; }
+/* Atlas Dev CollectionSwitch, mixed only. Match Switch.module.css in dsh-client-ui-primitives 0.3.0-rc.4. */
+[data-atlas-profile] .ap-tri {
+  box-sizing: border-box; position: relative; display: block; width: 52px; height: 20px; margin: 0; padding: 0; border: 0;
+  border-radius: 999px; corner-shape: round; background: var(--dsw-alias-border-l3); cursor: pointer;
+  touch-action: pan-y; user-select: none; -webkit-user-select: none;
+}
+[data-atlas-profile] .ap-tri::before {
+  content: ''; position: absolute; inset: 0 auto 0 0; border-radius: inherit; corner-shape: round; pointer-events: none;
+  width: calc(20px + 32px * var(--ap-pos)); background: var(--dsw-alias-brand-primary); opacity: clamp(0, var(--ap-pos) * 6, 1);
+}
+[data-atlas-profile] .ap-tri > span {
+  position: absolute; top: 2px; left: calc(2px + 32px * var(--ap-pos)); width: 16px; height: 16px;
+  border-radius: 50%; corner-shape: round; background: var(--dsw-alias-label-primary-foreground); pointer-events: none;
+}
+[data-atlas-profile] .ap-tri > span::after {
+  content: ''; position: absolute; inset: 7px 5px; border-radius: 1px; background: var(--dsw-alias-brand-primary);
+}
+[data-atlas-profile] .ap-tri[data-dragging] { cursor: grabbing; }
+[data-atlas-profile] .ap-tri:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--ap-accent)); outline-offset: 2px;
+}
 [data-atlas-profile] .ap-tri:disabled { opacity: .5; cursor: default; }
 @media (prefers-reduced-motion: no-preference) {
   [data-atlas-profile] .ap-tri:not([data-dragging]) span { transition: left .14s ease; }

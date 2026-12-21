@@ -1,24 +1,34 @@
 import { useRef, useState, type CSSProperties } from 'react'
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 
-// Same 16px steps, click halves and drag thresholds as Atlas Dev's collection switch.
-// Mixed is reported as a checkbox state. It cannot be selected as a third command.
-export function TriSwitch({ state, label, onChange }: {
-  state: 'all' | 'some' | 'none'; label: string; onChange: (all: boolean) => void
-}) {
+interface Props {
+  label: string
+  describedBy: string
+  onChange: (all: boolean) => void
+}
+
+export function CompositeSwitch({ state, ...props }: Props & { state: 'all' | 'some' | 'none' }) {
+  // Keep focus on this row when the button changes, without taking it from a child toggle.
+  const [focused, setFocused] = useState(false)
+  return <span className="ap-composite-switch" onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+    {state === 'some' ? <MixedSwitch {...props} autoFocus={focused} />
+      : <Switch {...props} checked={state === 'all'} autoFocus={focused} />}
+  </span>
+}
+
+// Atlas Dev's CollectionSwitch gestures, starting at the middle stop. Only checkboxes support mixed.
+const step = 16
+function MixedSwitch({ label, describedBy, onChange, autoFocus }: Props & { autoFocus: boolean }) {
   const start = useRef<{ id: number; x: number; moved: boolean }>(undefined)
   const suppressClick = useRef(0)
   const [position, setPosition] = useState<number>()
-  const base = state === 'all' ? 32 : state === 'some' ? 16 : 0
   function reset() {
     start.current = undefined
     setPosition(undefined)
   }
-  function commit(all: boolean) {
-    if (state !== (all ? 'all' : 'none')) onChange(all)
-  }
-  return <button type="button" className="ap-tri" role="checkbox" aria-label={label}
-    aria-checked={state === 'some' ? 'mixed' : state === 'all'} data-state={state}
-    style={{ '--ap-pos': (position ?? base) / 32 } as CSSProperties} data-dragging={position !== undefined || undefined}
+  return <button type="button" className="ap-tri" role="checkbox" aria-checked="mixed"
+    aria-label={label} aria-describedby={describedBy} autoFocus={autoFocus}
+    style={{ '--ap-pos': position ?? 0.5 } as CSSProperties} data-dragging={position !== undefined || undefined}
     onPointerDown={event => {
       if (event.button !== 0 || start.current) return
       suppressClick.current = 0
@@ -31,7 +41,7 @@ export function TriSwitch({ state, label, onChange }: {
       const delta = event.clientX - press.x
       if (!press.moved && Math.abs(delta) <= 3) return
       press.moved = true
-      setPosition(Math.max(0, Math.min(32, base + delta)))
+      setPosition(Math.max(0, Math.min(1, 0.5 + delta / (2 * step))))
     }}
     onPointerUp={event => {
       const press = start.current
@@ -40,16 +50,16 @@ export function TriSwitch({ state, label, onChange }: {
       if (!press.moved) return
       suppressClick.current = event.timeStamp + 300
       const delta = event.clientX - press.x
-      if (state !== 'some' || Math.abs(delta) >= 6) commit(base + delta >= 16)
+      if (Math.abs(delta) >= 6) onChange(delta > 0)
     }} onPointerCancel={reset} onLostPointerCapture={reset}
     onClick={event => {
       if (event.detail && event.timeStamp < suppressClick.current) return
-      if (!event.detail || state !== 'some') return commit(state !== 'all')
+      if (!event.detail) return onChange(true)
       const box = event.currentTarget.getBoundingClientRect()
-      commit(event.clientX >= box.left + box.width / 2)
+      onChange(event.clientX >= box.left + box.width / 2)
     }} onKeyDown={event => {
       if (!['Home', 'End', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return
       event.preventDefault()
-      commit(event.key === 'End' || event.key === 'ArrowRight')
+      onChange(event.key === 'End' || event.key === 'ArrowRight')
     }}><span aria-hidden="true" /></button>
 }

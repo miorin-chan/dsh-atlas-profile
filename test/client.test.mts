@@ -143,11 +143,12 @@ async function mount(t: TestContext, denied: string[] = []) {
   const description = (kind: 'change' | 'member', key: string) => find(kind, key).findAllByType('small')
     .map(node => node.children.join('')).join('\n')
   const toggle = (key: string, on: boolean) => act(async () => find('member', key).findByType('switch-stub' as any).props.onChange(on))
+  const composite = (key: string) => find('composite', key).findByProps({ className: 'ap-composite-switch' })
   const members = () => renderer.root.findAllByType('div').map(node => node.props['data-member']).filter(Boolean)
   const values = (key: string) => renderer.root.findAll(node => typeof node.type === 'string' && node.props[`data-${key}`] !== undefined)
     .map(node => node.props[`data-${key}`])
   const search = (value: string) => act(async () => find('atlas-search', '').props.onChange({ currentTarget: { value } }))
-  return { open, unmount, find, action, click, checkbox, select, text, description, toggle, members, values, search }
+  return { open, unmount, find, action, click, checkbox, select, text, description, toggle, composite, members, values, search }
 }
 
 test('ten groups give every member a single home, with searchable scenarios, plugin names and two links', async t => {
@@ -169,9 +170,71 @@ test('ten groups give every member a single home, with searchable scenarios, plu
   assert.equal(h.writes.length, 0)
 })
 
+test('only a partially selected composite replaces its native switch, including after a reset', async t => {
+  const h = host(t), ui = await mount(t)
+  for (const [key, member] of [['inbox', 'habits:approvals'], ['identity', 'projects:badge'], ['files', 'files:preview']] as const) {
+    const summary = () => ui.composite(key)
+    const native = () => {
+      assert.equal(summary().findAllByProps({ role: 'checkbox' }).length, 0)
+      return summary().findByType('switch-stub' as any).props
+    }
+    const { label, describedBy } = native()
+    assert.equal(native().checked, false)
+    await act(async () => native().onChange(true))
+    assert.equal(native().checked, true)
+    await ui.toggle(member, false)
+    assert.equal(summary().findAllByType('switch-stub' as any).length, 0)
+    const mixed = summary().findByProps({ role: 'checkbox' }).props
+    assert.equal(mixed['aria-checked'], 'mixed')
+    assert.equal(mixed['aria-label'], label)
+    assert.equal(mixed['aria-describedby'], describedBy)
+    assert.equal(mixed.autoFocus, false)
+    await act(async () => mixed.onClick({ detail: 0 }))
+    assert.equal(native().checked, true)
+    await act(async () => native().onChange(false))
+    assert.equal(native().checked, false)
+    await ui.toggle(member, true)
+    await act(async () => ui.find('atlas-reset', member).props.onClick({ detail: 1 }))
+    assert.equal(native().checked, false)
+    if (ui.values('change').length) await ui.click('cancel')
+  }
+  assert.equal(h.writes.length, 0)
+})
+
+test('a mixed switch follows the clicked half and ignores short drags and their trailing clicks', async t => {
+  const h = host(t), ui = await mount(t)
+  const summary = () => ui.composite('files')
+  const mixed = () => summary().findByProps({ role: 'checkbox' }).props
+  const checked = () => summary().findByType('switch-stub' as any).props.checked
+  const currentTarget = { getBoundingClientRect: () => ({ left: 100, width: 52 }) }
+  const click = (clientX: number) => act(async () => mixed().onClick({ currentTarget, clientX, detail: 1, timeStamp: 110 }))
+  const drag = (delta: number) => act(async () => {
+    mixed().onPointerDown({ currentTarget, pointerId: 1, clientX: 126, button: 0 })
+    mixed().onPointerMove({ pointerId: 1, clientX: 126 + delta })
+    mixed().onPointerUp({ pointerId: 1, clientX: 126 + delta, timeStamp: 100 })
+  })
+  await ui.toggle('files:preview', true)
+  await click(125)
+  assert.equal(checked(), false)
+  await ui.toggle('files:preview', true)
+  await click(126)
+  assert.equal(checked(), true)
+  await ui.toggle('files:preview', false)
+  await drag(-5)
+  await click(121)
+  assert.equal(mixed()['aria-checked'], 'mixed')
+  await drag(-6)
+  assert.equal(checked(), false)
+  await ui.toggle('files:preview', true)
+  await drag(6)
+  assert.equal(checked(), true)
+  assert.equal(h.writes.length, 0)
+})
+
 test('mixed inbox ignores supporting members, repairs a reset dependency and restores a partial mix', async t => {
   const h = host(t), ui = await mount(t)
   const tri = () => ui.find('composite', 'inbox').findByProps({ role: 'checkbox' }).props
+  const native = () => ui.composite('inbox').findByType('switch-stub' as any).props
   const key = (key: string) => act(async () => tri().onKeyDown({ key, preventDefault() {} }))
   await ui.toggle('habits:approvals', true)
   assert.equal(tri()['aria-checked'], 'mixed')
@@ -180,12 +243,12 @@ test('mixed inbox ignores supporting members, repairs a reset dependency and res
   await act(async () => ui.find('repair', 'activity').props.onClick())
   await ui.toggle('habits:whale', true)
   await key('Home')
-  assert.equal(tri()['aria-checked'], false)
+  assert.equal(native().checked, false)
   assert.deepEqual(ui.values('change').sort(), ['habits:activity', 'habits:whale'])
   await act(async () => ui.find('composite', 'inbox').findByProps({ 'data-mix': 'inbox' }).props.onClick())
   assert.equal(tri()['aria-checked'], 'mixed')
   await key('End')
-  assert.equal(tri()['aria-checked'], true)
+  assert.equal(native().checked, true)
   assert.deepEqual(ui.values('change').sort(), ['habits:activity', 'habits:approvals', 'habits:jobs', 'habits:questions', 'habits:whale'])
   assert.equal(h.writes.length, 0)
 })

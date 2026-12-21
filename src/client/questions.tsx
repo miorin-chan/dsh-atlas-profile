@@ -10,7 +10,7 @@ import { MemberSettings, type MemberSettingsRuntime } from './member-settings.js
 import type { ProfileLabelKey, Translate } from './messages.js'
 import { pluginTitles } from './plugin-titles.js'
 import { Preview } from './preview.js'
-import { TriSwitch } from './tri-switch.js'
+import { CompositeSwitch } from './composite-switch.js'
 
 function sourceTitle(t: Translate, scene: Source, leaf: Leaf) {
   return t(leaf === 'collapsed' ? 'startup' : scene)
@@ -228,13 +228,14 @@ export function Questions({ t, items, draft, preview, change, openBundle, render
     const issue = enabled.some(leaf => warning(t, items[leaf]) || !active(leaf) && !changed(leaf))
       || (key === 'inbox' && enabled.length > 0 && !active('activity') && !changed('activity'))
     const shared = choices.some(leaf => !enabled.includes(leaf) && active(leaf))
+    const description = `${id}-composite-${key}`
     return <details className="ap-composite" key={key} data-composite={key} open={!!query}>
       <summary><IconChevronUpOutlineRegular className="ap-chevron" size={14} />
-        <span>{t(key)}<small className={issue ? 'ap-warning' : undefined}>
+        <span>{t(key)}<small id={description} className={issue ? 'ap-warning' : undefined}>
           {issue ? t('noticeUnconfirmed') : state === 'some' ? enabled.map(leaf => t(labelKey(leaf))).join(' · ')
             : state === 'all' ? t('allOn') : shared ? t('shared') : t('allOff')}
         </small></span>
-        <TriSwitch state={state} label={t(key)} onChange={all => {
+        <CompositeSwitch state={state} label={t(key)} describedBy={description} onChange={all => {
           if (!all && state === 'some') setSaved(old => ({ ...old, [key]: enabled }))
           change(chooseSet(items, draft, key, all ? choices : []))
         }} />
