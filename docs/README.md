@@ -35,7 +35,10 @@
   执行写前比较（识别同值撤销与重挂 `bindingEpoch` 失效）、10 秒超时保护与写后显式回读；
   未确认结果锁定重试，须取消并重新核对。
 - **独立设置页**（[standalone.tsx](../src/client/standalone.tsx)）：统一渲染搜索框、固定预设卡片、
-  开放组合三态开关、分组内 `switch` / `choice` / `detail`、包内静态图、万物兼容提示与建议，以及吸底变更栏与逐项还原。
+  开放组合三态开关、分组内 `switch` / `choice` / `detail`、万物兼容提示与建议，以及吸底变更栏与逐项还原。
+  在「外观与布局」分组顶部复用 [LayoutPreview](../src/client/preview.tsx) 的内联 SVG 渲染启动时与打开右栏后的两幅跨插
+  件联动布局图，直接根据共享草稿与当前生效配置（含 `inherited` 默认偏好）实时更新，并随 DSH 主题 token 同步深浅配色。
+  首版叶子插件暂不附带包内静态图，待总管理卡退役后再决定是否结合站内深浅主题策略启用或裁撤 `image` 资产路由。
 
 ```ts
 const view = await atlasSettings.open('@miorin/dsh-session-draft#enabled', 'zh-CN')

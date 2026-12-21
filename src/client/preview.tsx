@@ -3,9 +3,12 @@ import type { Translate } from './messages.js'
 
 const accent = 'var(--ap-accent)'
 const surface = 'var(--dsw-alias-bg-base)'
-type Settings = { collapsed: boolean; quick: boolean; counts: boolean; jobs: boolean; files: boolean; badge: boolean; wide: boolean; full: boolean; hidden: boolean }
+export type LayoutPreviewSettings = {
+  collapsed: boolean; quick: boolean; counts: boolean; jobs: boolean; files: boolean
+  badge: boolean; wide: boolean; full: boolean; hidden: boolean
+}
 
-function Sidebar({ settings, width }: { settings: Settings; width: number }) {
+function Sidebar({ settings, width }: { settings: LayoutPreviewSettings; width: number }) {
   const rail = settings.collapsed
   return <g>
     <rect width={width} height="88" fill="currentColor" opacity=".07" />
@@ -44,7 +47,7 @@ function Chat({ x, width }: { x: number; width: number }) {
   </g>
 }
 
-function WindowPreview({ settings, open, t }: { settings: Settings; open: boolean; t: Translate }) {
+function WindowPreview({ settings, open, t }: { settings: LayoutPreviewSettings; open: boolean; t: Translate }) {
   const full = open && settings.wide && settings.full
   const left = full ? 0 : settings.collapsed ? 16 : 45
   const page = open ? settings.wide ? 200 - left : 74 : 0
@@ -75,12 +78,18 @@ function WindowPreview({ settings, open, t }: { settings: Settings; open: boolea
   </figure>
 }
 
-export function Preview({ items, changes, t, full, hidden }: { items: Items; changes: Change[]; t: Translate; full: boolean; hidden: boolean }) {
-  const active = (leaf: Leaf) => willRun(items[leaf], changes.some(change => change.leaf === leaf))
-  const settings = { full, hidden: hidden && active('views'), collapsed: active('collapsed'), quick: active('quick'), counts: active('counts'),
-    jobs: active('jobs') && active('activity'), badge: active('badge'), files: active('preview'), wide: active('aggressive') }
+export function LayoutPreview({ settings, t }: { settings: LayoutPreviewSettings; t: Translate }) {
   return <div className="ap-diagrams" role="group" aria-label={t('preview')}>
     <WindowPreview settings={settings} open={false} t={t} />
     <WindowPreview settings={settings} open t={t} />
   </div>
+}
+
+export function Preview({ items, changes, t, full, hidden }: { items: Items; changes: Change[]; t: Translate; full: boolean; hidden: boolean }) {
+  const active = (leaf: Leaf) => willRun(items[leaf], changes.some(change => change.leaf === leaf))
+  const settings: LayoutPreviewSettings = {
+    full, hidden: hidden && active('views'), collapsed: active('collapsed'), quick: active('quick'), counts: active('counts'),
+    jobs: active('jobs') && active('activity'), badge: active('badge'), files: active('preview'), wide: active('aggressive'),
+  }
+  return <LayoutPreview settings={settings} t={t} />
 }

@@ -1277,3 +1277,153 @@ test('standalone profile previews offline presets, confirms installs with cancel
   assert.equal((posts[0] as any).operations.length, 1)
   assert.equal((posts[0] as any).operations[0].itemId, '@miorin/dsh-session-title-history#enabled')
 })
+
+test('standalone layout preview reflects inherited defaults, cross-plugin drafts, search filters, and cancel restoration', async t => {
+  const posts: unknown[] = []
+  const installInfo = bundledInstallInfo('zh')
+  const makeSwitch = (owner: string, id: string, title: string, group: string, active: boolean) => ({
+    bundle: { owner, installed: true, enabled: active, rowState: active ? 'active' as const : 'disabled' as const, rowId: `row-${owner}`, entryId: `entry-${owner}`, metaTitle: title },
+    item: {
+      id: `${owner}#${id}`, localId: id, owner, control: 'switch' as const, title, keywords: [], group, joins: [],
+      options: [
+        { id: 'on', label: '开启', target: { enabled: true }, requires: [], conflicts: [] },
+        { id: 'off', label: '关闭', target: { enabled: false }, requires: [], conflicts: [] },
+      ],
+      preferences: [], scopes: { enabled: true, profile: false, device: false },
+      source: 'installed' as const, profileSaved: {}, profileWritable: {},
+    },
+  })
+  const makeSnap = (opts: {
+    wideActive?: boolean
+    wideMode?: { state: 'explicit' | 'inherited'; value: 'left-sidebar' | 'fullscreen' } | { state: 'unavailable'; reason: string }
+    subtleActive?: boolean
+    listActive?: boolean
+  } = {}): StandaloneSnapshot => {
+    const bundles: StandaloneSnapshot['bundles'] = {}
+    const items: StandaloneSnapshot['items'] = []
+    for (const owner of Object.keys(BUNDLED_PACKAGE_FALLBACKS)) {
+      const active = (owner === '@miorin/dsh-aggressive-sidebar' && Boolean(opts.wideActive))
+        || (owner === '@miorin/dsh-session-list-toggle' && Boolean(opts.listActive))
+      bundles[owner] = {
+        owner, installed: active, enabled: active, rowState: active ? 'active' : 'absent',
+        ...(active ? { rowId: `row-${owner}`, entryId: `entry-${owner}` } : {}),
+        metaTitle: installInfo[owner].title, metaDescription: installInfo[owner].description,
+      }
+      for (const item of bundledFallbackItems(owner, 'zh')) {
+        items.push({
+          ...item,
+          group: item.group ?? fallbackGroupOf(owner),
+          source: active ? 'installed' : 'preset-fallback',
+          profileSaved: owner === '@miorin/dsh-aggressive-sidebar' && opts.wideMode ? { mode: opts.wideMode } : {},
+          profileWritable: owner === '@miorin/dsh-aggressive-sidebar' && opts.wideActive ? { mode: true } : {},
+        })
+      }
+    }
+    if (opts.listActive) {
+      items.push({
+        id: '@miorin/dsh-session-list-toggle#hide-list', localId: 'hide-list', owner: '@miorin/dsh-session-list-toggle',
+        control: 'choice', title: '隐藏会话列表', keywords: ['常规列表'], group: '@miorin/dsh-atlas-profile#find', joins: [],
+        options: [
+          { id: 'off', label: '关闭', target: { hidden: false }, requires: [], conflicts: [] },
+          { id: 'on', label: '开启', target: { hidden: true }, requires: [], conflicts: [] },
+        ],
+        preferences: [{ id: 'hidden', scope: 'device', values: [false, true] }],
+        scopes: { enabled: false, profile: false, device: true },
+        source: 'installed', profileSaved: {}, profileWritable: {},
+      })
+    }
+    const subtle = makeSwitch('@miorin/dsh-subtle-sidebar', 'enabled', '启动时收起左栏', '@miorin/dsh-atlas-profile#layout', Boolean(opts.subtleActive))
+    const skin = makeSwitch('@miorin/dsh-claudelike-ui', 'enabled', 'Claude 风格 UI 皮肤', '@miorin/dsh-atlas-profile#layout', false)
+    bundles[subtle.bundle.owner] = subtle.bundle
+    bundles[skin.bundle.owner] = skin.bundle
+    items.push(subtle.item, skin.item)
+    return {
+      version: 1, locale: 'zh', registries: { expected: 'https://registry.npmjs.org/' },
+      bundles, installInfo, groups: standardGroups('zh'), collections: builtinCollections('zh'),
+      presets: bundledPresets('zh'), items, problems: [],
+    }
+  }
+
+  let currentSnap = makeSnap()
+  t.mock.method(globalThis, 'fetch', async (_url: string, init?: RequestInit) => {
+    if (!init?.method || init.method === 'GET') return Response.json(currentSnap)
+    posts.push(JSON.parse(String(init.body)))
+    return Response.json({ version: 1, status: 'applied', outcomes: [], snapshot: currentSnap })
+  })
+
+  const ui = await mount(t)
+  const preview = (kind: 'start' | 'open') => ui.find('atlas-preview', kind)
+  const wideBtn = (opt: string) => ui.find('atlas-item', '@miorin/dsh-aggressive-sidebar#wide-layout').findByProps({ 'data-option': opt })
+
+  // 1. Offline baseline -> wide-layout draft -> cancel restores diagram and switches together.
+  assert.deepEqual(ui.values('atlas-preview'), ['start', 'open'])
+  assert.equal(preview('start').props['data-mode'], 'browse')
+  assert.equal(preview('open').props['data-mode'], 'split')
+
+  await act(async () => wideBtn('full').props.onClick())
+  assert.equal(preview('open').props['data-mode'], 'full')
+  assert.match(preview('open').props['aria-label'], /全屏/)
+  assert.equal(preview('start').props['data-mode'], 'browse')
+
+  await act(async () => wideBtn('keep-left').props.onClick())
+  assert.equal(preview('open').props['data-mode'], 'wide')
+
+  await ui.click('cancel')
+  assert.equal(preview('open').props['data-mode'], 'split')
+  assert.equal(posts.length, 0)
+
+  // 2. Cross-plugin drafts: subtle-sidebar + presets (focus / background) update diagrams live and revert cleanly.
+  await act(async () => ui.find('atlas-item', '@miorin/dsh-subtle-sidebar#enabled').findByType('switch-stub' as any).props.onChange(true))
+  assert.equal(preview('start').props['data-mode'], 'compact')
+  await act(async () => ui.find('preset', 'focus').findByType('checkbox-stub' as any).props.onChange())
+  assert.match(preview('start').props['aria-label'], /快捷搜索/)
+  assert.match(preview('start').props['aria-label'], /收起时显示会话状态计数/)
+
+  await act(async () => ui.find('atlas-item', '@miorin/dsh-subtle-sidebar#enabled').findByType('switch-stub' as any).props.onChange(false))
+  await act(async () => ui.find('preset', 'background').findByType('checkbox-stub' as any).props.onChange())
+  assert.equal(preview('start').props['data-mode'], 'browse')
+  assert.match(preview('start').props['aria-label'], /汇总后台任务/)
+
+  await ui.click('cancel')
+  assert.equal(preview('start').props['data-mode'], 'browse')
+  assert.doesNotMatch(preview('start').props['aria-label'], /快捷搜索|汇总后台任务/)
+
+  // 3. Search filtering hides layout preview when neither wide-layout nor subtle-sidebar matches, and restores on matching query.
+  await ui.search('Claude')
+  assert.ok(ui.find('group', '@miorin/dsh-atlas-profile#layout'))
+  assert.deepEqual(ui.values('atlas-preview'), [])
+  await ui.search('右栏')
+  assert.deepEqual(ui.values('atlas-preview'), ['start', 'open'])
+  await ui.search('')
+
+  // 4. Inherited left-sidebar default & unavailable mode both render 'wide' (not 'split' or 'full'), and native draft + revert works.
+  await ui.unmount()
+  currentSnap = makeSnap({ wideActive: true, wideMode: { state: 'inherited', value: 'left-sidebar' }, listActive: true })
+  await ui.open()
+  assert.equal(preview('open').props['data-mode'], 'wide')
+  await act(async () => wideBtn('native').props.onClick())
+  assert.equal(preview('open').props['data-mode'], 'split')
+  await ui.click('preview')
+  await act(async () => ui.find('atlas-reset', '@miorin/dsh-aggressive-sidebar#wide-layout').props.onClick({ detail: 1 }))
+  assert.equal(preview('open').props['data-mode'], 'wide')
+
+  // Device hide-list preference hides regular list rows in the SVG only while list plugin is enabled.
+  const hideProvider = {
+    version: 1,
+    hidden: { read: () => ({ state: 'inherited', value: false }), write: () => {}, subscribe: () => () => {} },
+  }
+  await act(async () => { ui.attach('atlas:@miorin/dsh-session-list-toggle#hide-list', hideProvider) })
+  const hasSessionRows = () => preview('start').findAllByProps({ transform: 'translate(0 18)' }).length > 0
+  assert.equal(hasSessionRows(), true)
+  await act(async () => ui.find('atlas-device', '@miorin/dsh-session-list-toggle#hide-list').findByProps({ 'data-option': 'on' }).props.onClick())
+  assert.equal(hasSessionRows(), false)
+  await act(async () => ui.find('atlas-item', '@miorin/dsh-session-list-toggle#enabled').findByType('switch-stub' as any).props.onChange(false))
+  assert.equal(hasSessionRows(), true)
+  await ui.click('cancel')
+
+  await ui.unmount()
+  currentSnap = makeSnap({ wideActive: true, wideMode: { state: 'unavailable', reason: 'mode' } })
+  await ui.open()
+  assert.equal(preview('open').props['data-mode'], 'wide')
+  assert.equal(posts.length, 0)
+})
