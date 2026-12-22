@@ -55,6 +55,7 @@ export const ja: Messages = {
   pluginList: 'プラグイン一覧を開く',
   openUniverse: '万物を開く',
   openSettings: '設定で開く',
+  locate: '一覧で「{title}」を表示',
   changes: '未適用の変更（{count}）',
   showChanges: '変更を表示',
   hideChanges: '変更を隠す',

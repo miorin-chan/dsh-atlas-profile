@@ -220,7 +220,18 @@ export const CSS = `
 .ap-install-dialog li { padding: 6px 10px; background: var(--dsw-alias-bg-module-platform); border-radius: var(--dsw-radius-sm); }
 .ap-install-dialog li + li { margin-top: 4px; }
 .ap-install-dialog .ap-actions { flex-wrap: wrap; }
+/* Two-way locating. The cover takes the clicks of its row, except on the controls above it. */
+[data-atlas-profile] :has(> .ap-locate) { position: relative; isolation: isolate; }
+[data-atlas-profile] :has(> .ap-locate)::before {
+  content: ''; position: absolute; inset: 2px -8px; z-index: -1; border-radius: var(--dsw-radius-md, 12px); pointer-events: none;
+}
+[data-atlas-profile] .ap-scene:has(> .ap-locate)::before { inset: 0; }
+[data-atlas-profile] .ap-locate { position: absolute; inset: 2px -8px; z-index: 1; border: 0; border-radius: var(--dsw-radius-md, 12px); background: none; cursor: pointer; }
+[data-atlas-profile] .ap-scene > .ap-locate { inset: 0; }
+[data-atlas-profile] .ap-locate:focus-visible { outline-offset: -2px; }
+[data-atlas-profile] :has(> .ap-locate) :is(button:not(.ap-locate), label > :first-child:not(.ap-copy)) { position: relative; z-index: 2; }
 @media (hover: hover) {
+  [data-atlas-profile] :not(.ap-scene):has(> .ap-locate:hover)::before { background: var(--dsw-alias-interactive-bg-hover); }
   [data-atlas-profile] :is(.ap-group,.ap-composite) > summary:hover { color: var(--ap-accent); }
   [data-atlas-profile] .ap-scene:has(input:enabled:not(:checked,:indeterminate)):hover { background-color: var(--dsw-alias-interactive-bg-hover); }
   [data-atlas-profile] .ap-steps button:hover { background: var(--dsw-alias-interactive-bg-hover); }
@@ -281,8 +292,8 @@ export const CSS = `
     transition: block-size var(--ap-motion), opacity var(--ap-motion), content-visibility var(--ap-motion) allow-discrete;
   }
   [data-atlas-profile] details[open]::details-content { block-size: auto; opacity: 1; }
-  /* Search opens every group at once. Results should be there with the keystroke. */
-  [data-atlas-profile]:has(.ap-search input:not(:placeholder-shown)) details::details-content { transition: none; }
+  /* Search opens every group at once. Results should be there with the keystroke, and a jump needs the final height. */
+  [data-atlas-profile]:is([data-atlas-still], :has(.ap-search input:not(:placeholder-shown))) details::details-content { transition: none; }
 
   [data-atlas-profile] .ap-changes {
     transition: height var(--ap-motion), padding var(--ap-motion), opacity var(--ap-motion), display var(--ap-motion) allow-discrete;

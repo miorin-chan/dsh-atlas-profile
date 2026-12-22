@@ -9,7 +9,7 @@ const PANEL = '[data-shortcut-modal="settings"]'
  * DSH 0.3.0-rc.4 gives that element no name, so look for it from inside.
  * Anywhere else, the page shares its scroll box with other content and has nothing of its own to move.
  */
-function frame(page: Element | null): HTMLElement | undefined {
+export function frame(page: Element | null): HTMLElement | undefined {
   const bounds = page?.closest(`${PANEL}, aside`)
   for (let box = bounds && page?.parentElement; box && box !== bounds; box = box.parentElement) {
     if (/auto|scroll/.test(getComputedStyle(box).overflowY)) return box

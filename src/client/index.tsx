@@ -131,6 +131,7 @@ export function apply(ctx: ClientContext): void {
       {heading}
       <StandaloneProfile store={standalone} state={standaloneState} t={t}
         canToggle={canToggle} canInstall={canInstall} open={open} close={close} universe={tools}
+        page={page} service={universeSvc}
         guide={guide} startDraft={startDraft} />
     </section>
   }

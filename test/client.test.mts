@@ -944,6 +944,70 @@ test('the copy inside Universe leads to its own Settings page and leaves other s
   assert.equal(stay.mock.callCount() + openHome.mock.callCount() + ui.close.mock.callCount(), 0)
 })
 
+test('beside a linked list every entry leads there, and a package leads back to each of its entries in turn', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json(buildBundledSnap([viewOwner])))
+  const stay = () => {}, listeners = new Set<() => void>(), locate = t.mock.fn()
+  let linked = false, show: ((owner: string, turn: number) => unknown) | undefined
+  const universe = {
+    refresh: async () => {}, getSnapshot: () => undefined, open() {}, openHome() {}, embeds: (close: unknown) => close === stay,
+    subscribe(notify: () => void) { listeners.add(notify); return () => { listeners.delete(notify) } },
+    linked: () => linked, locate,
+    follow(next: typeof show) { show = next; return () => { show = undefined } },
+  }
+  const link = (on: boolean) => act(async () => { linked = on; for (const notify of [...listeners]) notify() })
+  const ask = async (owner: string, turn: number) => {
+    let place: unknown
+    await act(async () => { place = show!(owner, turn) })
+    return place as { title: string; index: number; total: number } | undefined
+  }
+
+  // Settings shows its own copy. It neither answers the list nor covers its rows.
+  const ui = await mount(t, [], undefined, new Map())
+  let detach: () => void
+  await act(async () => { detach = ui.attach('atlasUniverse', universe) })
+  await link(true)
+  assert.equal(show, undefined)
+  assert.deepEqual(ui.values('atlas-locate'), [])
+  await ui.unmount()
+  await link(false)
+  await ui.open(stay)
+  assert.ok(show)
+  assert.deepEqual(ui.values('atlas-locate'), [], 'rows keep their own clicks until the mode is on')
+
+  await link(true)
+  assert.deepEqual(ui.values('atlas-guide'), ['projects'])
+  const cover = ui.find('atlas-locate', 'projects')
+  assert.equal(cover.props['aria-label'], '在列表中定位「在多个项目间切换」')
+  await act(async () => cover.props.onClick())
+  assert.deepEqual(locate.mock.calls.at(-1)!.arguments, ['projects',
+    ['@miorin/dsh-workspace-title-badge', '@miorin/dsh-session-workspace-label', viewOwner]])
+  assert.equal(ui.find('preset', 'projects').props['data-state'], 'partial', 'the preset itself is left alone')
+
+  // The guide has only a few entries, and a search hides others. Neither may cover the answer.
+  const own = await ask(viewOwner, 0)
+  assert.deepEqual([own!.index, ui.values('atlas-guide')], [0, []])
+  await ui.search('zzz')
+  assert.ok(!ui.values('atlas-item').length)
+  const places = [own, await ask(viewOwner, 1), await ask(viewOwner, 2)]
+  assert.equal(ui.find('atlas-search', '').props.value, '')
+  assert.deepEqual(places.map(place => [place!.index, place!.total]), [[0, 3], [1, 3], [2, 3]])
+  assert.equal(places[2]!.title, '在多个项目间切换', 'presets come after the settings of the package')
+  assert.deepEqual(await ask(viewOwner, 3), own, 'the turns start over')
+  assert.equal(await ask('@test/unknown', 0), undefined)
+
+  await act(async () => ui.find('atlas-locate', viewSetting).props.onClick())
+  assert.deepEqual(locate.mock.calls.at(-1)!.arguments, [viewSetting, [viewOwner]])
+  assert.deepEqual(new Set(ui.values('atlas-locate')), new Set([...ui.values('atlas-item'), ...ui.values('preset')]))
+  await act(async () => detach())
+  assert.equal(show, undefined)
+  assert.deepEqual(ui.values('atlas-locate'), [])
+
+  // An earlier Universe offers no such mode.
+  const { follow: _, ...earlier } = universe
+  await act(async () => { ui.attach('atlasUniverse', earlier) })
+  assert.deepEqual(ui.values('atlas-locate'), [])
+})
+
 test('an unfamiliar settings shell falls back to the package page of Profile', async t => {
   const h = deviceHost(t, true), stay = () => {}
   const broken: Record<string, unknown> = {

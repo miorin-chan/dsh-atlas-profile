@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type SyntheticEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject, type SyntheticEvent } from 'react'
 import {
   Button, Checkbox, IconCheckCircleOutlineRegular, IconChevronUpOutlineRegular,
   IconCloseOutlineRegular, IconRightUpOutlineRegular, Modal, StateDot, Switch,
@@ -13,11 +13,12 @@ import type { createStandaloneStore, StandaloneStoreState } from '../lib/standal
 import { CompositeSummary } from './composite-switch.js'
 import type { Guide, ProfileView } from './guide-state.js'
 import { GuideView, REVIEW_STEP, answered } from './guide.js'
+import { entriesOf, ownersOf, point } from './locate.js'
 import type { ProfileLabelKey, Translate } from './messages.js'
 import { LAYOUT_PREVIEW_ITEMS, StandaloneLayoutPreview } from './preview.js'
 import { Suggestions } from './suggestions.js'
 import { TIPS, TipSection, type Tip, type TipAction } from './tips.js'
-import type { UniverseActions } from './universe.js'
+import { useLink, type UniverseActions } from './universe.js'
 
 type Store = ReturnType<typeof createStandaloneStore>
 
@@ -179,9 +180,11 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
   </div>
 }
 
-export function StandaloneProfile({ store, state, t, canToggle, canInstall, open, close, universe, guide, startDraft }: {
+export function StandaloneProfile({ store, state, t, canToggle, canInstall, open, close, universe, page, service, guide, startDraft }: {
   store: Store; state: StandaloneStoreState; t: Translate; canToggle: boolean; canInstall: boolean
   open?: (owner?: string) => void; close: () => void; universe?: UniverseActions
+  /** The whole page and the Universe service, to lead to entries on either side. */
+  page: RefObject<HTMLElement | null>; service?: unknown
   guide: Guide; startDraft?: (prompt: string) => void
 }) {
   const id = useId(), [query, setQuery] = useState(''), inputRef = useRef<HTMLInputElement>(null)
@@ -198,6 +201,23 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
   const { mode, snapshot, plan, busy, refreshing } = state
   const appliedInGuide = view === 'guide' && state.notice?.status === 'applied'
   useEffect(() => { if (appliedInGuide) guide.remember() }, [appliedInGuide, guide])
+  const [target, setTarget] = useState<string>()
+  const locate = useLink(mode === 'standalone' && plan ? service : undefined, close, (owner, turn) => {
+    const entries = snapshot ? entriesOf(snapshot, owner) : []
+    if (!entries.length) return
+    const index = turn % entries.length, { selector, title } = entries[index]
+    // Only this view has every entry, and only without a search.
+    if (view !== 'all') guide.show('all')
+    setQuery('')
+    setTarget(selector)
+    return { title, index, total: entries.length }
+  })
+  useLayoutEffect(() => {
+    const row = target && page.current?.querySelector<HTMLElement>(target)
+    if (!page.current || !row) return
+    setTarget(undefined)
+    point(page.current, row)
+  }, [target, view, query, page])
   const locked = busy || Boolean(refreshing)
   const toggleDisabled = locked || !canToggle || state.error === 'unverified'
 
@@ -242,10 +262,16 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
     </div>
   ) : null
 
+  /** Covers a row while the list beside this page is linked. The row then leads there, and its controls stay above. */
+  const locator = (id: string, title: string, owners: readonly string[]) => locate && <button type="button" className="ap-locate"
+    data-atlas-locate={id} aria-label={t('locate', { title })} onClick={() => locate(id, owners)} />
+
   function renderItem(ev: ItemEvaluation) {
     const { item, bundle, previewOption, savedPrefs, writablePrefs, explicitDraft, pending, stale, blocked } = ev
+    const cover = locator(item.id, item.title, [item.owner])
     if (item.control === 'detail') {
       return <div key={item.id} className="ap-row ap-link" data-atlas-item={item.id} data-state={bundle.rowState}>
+        {cover}
         <span className="ap-copy">
           {item.imageUrl && <img className="ap-item-image" src={item.imageUrl} alt="" />}
           <span>{item.title}{item.description && <small>{item.description}</small>}{item.problem && <small className="ap-warning">{item.problem}</small>}{incompatBanner(item.owner)}</span>
@@ -257,6 +283,7 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
       const reqNames = item.options.find(o => o.id === 'on')?.requires.map(r => titlesById.get(r.item) ?? r.item).join(' · ')
       const status = [!bundle.installed && t('absent'), bundle.installed && bundle.rowState !== 'active' && t('stopped'), pending && t('pending')].filter(Boolean).join(' · ')
       return <div key={item.id} className="ap-feature" data-atlas-item={item.id} data-state={bundle.rowState}>
+        {cover}
         <div className="ap-toggle">
           <div className="ap-row-tools">{detailBtn(item.owner, item.title, bundle.installed)}</div>
           <label>
@@ -286,6 +313,7 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
     const savedLabel = primary && saved && saved.state !== 'unavailable' ? [saved.state === 'explicit' ? t('deviceSaved') : t('deviceDefault'), displayOpt?.label].filter(Boolean).join(' · ') : undefined
     const statusMsg = pureDev ? (bundle.rowState !== 'active' ? t('preferenceRunHint') : saved?.state === 'unavailable' ? t('preferenceUnavailable') : savedLabel) : (!bundle.installed ? t('absent') : savedLabel)
     return <div key={item.id} className="ap-feature" data-atlas-item={item.id} data-state={bundle.rowState}>
+      {cover}
       <div className="ap-wide" data-atlas-device={item.scopes.device ? item.id : undefined} data-saved={saved?.state ?? (item.scopes.device ? 'unavailable' : undefined)}
         data-value={saved && 'value' in saved ? String(saved.value) : undefined} data-draft={explicitDraft?.optionId} data-error={itemErr}>
         <div className="ap-row ap-pref">
@@ -321,6 +349,7 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
   function renderPreset({ preset, previewState, missingMembers, pending }: PresetEvaluation) {
     const meta = [missingMembers.length > 0 && t('missingMembers', { count: missingMembers.length }), previewState === 'partial' && t('partial'), pending && t('pending')].filter(Boolean).join(' · ')
     return <div key={preset.id} className="ap-scene" data-preset={preset.id} data-state={previewState}>
+      {locator(preset.id, preset.title, ownersOf(preset.members))}
       <Checkbox label={preset.title} checked={previewState === 'on'} indeterminate={previewState === 'partial'}
         disabled={toggleDisabled} onChange={() => store.togglePreset(preset.id, previewState !== 'on')} />
       <small>{preset.description}</small>
@@ -404,6 +433,7 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
             {sec.cols.map(renderCollection)}
             {sec.items.map(renderItem)}
             {sec.id === 'other' && visibleProblems.map(p => <div key={p.owner} className="ap-row ap-link" data-atlas-problem={p.owner}>
+              {locator(p.owner, p.title, [p.owner])}
               <span>{p.title}<small className="ap-warning">{p.reason}</small></span>{detailBtn(p.owner, p.title, true)}
             </div>)}
           </details>

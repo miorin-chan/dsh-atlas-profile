@@ -44,6 +44,9 @@ When **Atlas Universe** (`@miorin/dsh-atlas-universe`) is enabled:
   with **Show others** and **View**.
   Browsing suggestions uses only the local catalog and never queries registries, installs plugins,
   or modifies pending drafts.
+- With **Two-way locate** on in Universe, click a setting or preset to find its plugins
+  in the list, or click a plugin there to find its settings here.
+  Click again for the next match.
 - When Universe is absent or disabled, these hints and suggestions collapse cleanly without affecting other settings.
 
 ## Build from source

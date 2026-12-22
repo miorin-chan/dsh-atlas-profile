@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 type Suggestion = { name: string; text: string }
 
@@ -12,7 +12,13 @@ interface Universe {
   openDiscovery?(name: string): void
   openHome?(): void
   embeds?(close: () => void): boolean
+  linked?(): boolean
+  follow?(show: Follow): () => void
+  locate?(entry: string, owners: readonly string[]): void
 }
+/** Show the entry of a package that comes up on this turn, and tell which of them it is. */
+type Follow = (owner: string, turn: number) => { title: string; index: number; total: number } | undefined
+type Linkable = Universe & Required<Pick<Universe, 'linked' | 'follow' | 'locate'>>
 
 function available(value: unknown): value is Universe {
   return !!value && typeof value === 'object'
@@ -31,6 +37,24 @@ export function universeLink(service: unknown, close: () => void): { inside: boo
   try {
     return { inside: service.embeds?.(close) === true, open: () => service.openHome?.() }
   } catch { /* Settings remain usable without Universe. */ }
+}
+
+function linkable(service: unknown): service is Linkable {
+  return available(service) && [service.linked, service.follow, service.locate].every(method => typeof method === 'function')
+}
+
+/**
+ * Two-way locating with the plugin list. Only the copy of this page inside Universe takes part.
+ * `show` answers a click in the list. While the mode is on, the returned function sends a click on this page there.
+ */
+export function useLink(service: unknown, close: () => void, show: Follow): Linkable['locate'] | undefined {
+  const side = linkable(service) && universeLink(service, close)?.inside ? service : undefined
+  const answer = useRef(show)
+  useLayoutEffect(() => { answer.current = show })
+  useEffect(() => side?.follow((owner, turn) => answer.current(owner, turn)), [side])
+  const subscribe = useCallback((notify: () => void) => side?.subscribe(notify) ?? (() => {}), [side])
+  const linked = useSyncExternalStore(subscribe, () => side?.linked() === true)
+  return linked ? (entry, owners) => side?.locate(entry, owners) : undefined
 }
 
 function inventory(service: Universe) {

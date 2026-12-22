@@ -55,6 +55,7 @@ export const pt: Messages = {
   pluginList: 'Abrir Plugins',
   openUniverse: 'Abrir Universo',
   openSettings: 'Abrir nas Configurações',
+  locate: 'Localizar {title} na lista',
   changes: 'Alterações pendentes ({count})',
   showChanges: 'Ver alterações',
   hideChanges: 'Ocultar alterações',

@@ -18,6 +18,18 @@
 万物嵌入设置页时传入自己的 `close`，配置再用 `atlasUniverse.embeds(close)` 询问这个函数是否来自万物。
 判断集中在 [universe.ts](../src/client/universe.ts) 的 `universeLink`，不读取页面结构。
 
+## 双向定位
+
+开关和轮换由万物负责，接口见 `dsh-atlas-universe` 仓库的 `docs/IMPLEMENTATION.md`。
+只有嵌在万物中的那一份设置页参与，「设置」里的页面不受影响。
+
+[locate.ts](../src/client/locate.ts) 列出一个包对应的条目：先是它自己的设置，再是异常提示，最后是包含它的预设。
+定位时先切到「全部设置」并清空搜索，再展开所在的折叠组。
+滚动只作用于右栏的滚动容器，因为 `scrollIntoView` 会连同左侧列表一起滚动。
+
+开启后，每个条目上覆盖一个透明按钮，因此可以用键盘操作，读屏也会读出它的用途。
+开关和勾选框等控件位于按钮之上，照常使用。
+
 ## Hack：打开「设置」并选中配置页
 
 当前 DSH 没有供插件打开指定设置页的公开接口。
@@ -73,7 +85,7 @@ DSH 会回到该工作区尚未发送的新对话，把文字接在已有草稿�
 
 1. 先看新版本是否提供打开指定设置页的公开接口。
    有就改用它，并删除 `open-settings.ts` 和本节说明。
-2. 否则在工作区根目录运行 `node tools/atlas-leaf-pilot/universe-links.mts`，在一次性 DSH Web 中核对往返跳转。
+2. 否则在工作区根目录运行 `node tools/atlas-leaf-pilot/universe-links.mts`，在一次性 DSH Web 中核对往返跳转和双向定位。
 
 脚本也会检查两个方向的过渡是否真的移动了配置页，以及结束后有无残留。
 

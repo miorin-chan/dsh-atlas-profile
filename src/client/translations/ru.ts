@@ -55,6 +55,7 @@ export const ru: Messages = {
   pluginList: 'Открыть плагины',
   openUniverse: 'Открыть Вселенную',
   openSettings: 'Открыть в настройках',
+  locate: 'Показать «{title}» в списке',
   changes: 'Ожидают применения ({count})',
   showChanges: 'Показать изменения',
   hideChanges: 'Скрыть изменения',
