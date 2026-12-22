@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 — 2026-12-22
+
+- Replace the legacy `@miorin/dsh-atlas-atlas` managed path with standalone Atlas settings discovery,
+  shared draft planning, per-item apply outcomes, and cross-plugin layout previews.
+- Add a five-question guided setup with quick-select and habit tips, presets for archiving and phone use,
+  and a DSH tweaks section with a direct-enable install flow.
+- Integrate with `@miorin/dsh-atlas-universe` via an install banner, optional suggestions and compatibility notices,
+  and two-way navigation between Profile settings and Universe.
+- Sync bundled preset, fallback, and tweak metadata across all released `dsh-0.3.0` member plugins,
+  shorten the plugin detail page, and align eight-locale copy with host terminology.
+
 ## 0.1.5 — 2026-12-20
 
 - Search ten groups by activity, scenario, localized plugin title or package name.
