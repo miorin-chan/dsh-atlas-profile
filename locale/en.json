@@ -2,6 +2,6 @@
   "meta": {
     "title": "Profile Modular Improvement Plan",
     "description": "Adjust plugin preferences in Settings → Atlas and browse suggestions when Universe is enabled.",
-    "detail": "docs/DETAIL.en.md"
+    "detail": "docs/DETAIL.md"
   }
 }

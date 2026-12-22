@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "Perfil do plano de melhoria modular",
-    "description": "Ajuste os plugins em Configurações → Atlas e veja sugestões quando o Universo estiver ativo.",
-    "detail": "docs/DETAIL.pt.md"
+    "description": "Ajuste os plug-ins em Configurações → Atlas e veja sugestões quando o Universo estiver ativo."
   }
 }

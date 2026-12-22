@@ -32,7 +32,8 @@
     "DESIGN.md",
     "docs/README.md",
     "docs/IMPLEMENTATION.md",
-    "docs/DETAIL.*.md"
+    "docs/DETAIL.md",
+    "docs/DETAIL.zh.md"
   ],
   "engines": {
     "dsh": ">=0.2.2-rc.5"
