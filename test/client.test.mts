@@ -315,7 +315,7 @@ test('standalone view only warns for its own confirmed incompatibility, navigate
   const h = deviceHost(t), ui = await mount(t)
   await act(async () => { ui.attach(`atlas:${viewSetting}`, h.provider) })
   await act(async () => { ui.find('view-option', 'collapsed').props.onClick() })
-  assert.doesNotMatch(ui.text(), /万物/)
+  assert.doesNotMatch(ui.text(), /在万物中查看/)
   await act(async () => { ui.attach('atlasUniverse', h.service) })
   assert.equal(h.listeners.size, 1)
   assert.equal(h.service.refresh.mock.callCount(), 1)
@@ -371,7 +371,7 @@ test('Universe disposal, stale snapshots, refresh failures and reattachment leav
     await act(async () => { detach() })
     await act(async () => { old() })
     assert.equal(h.listeners.size, 0)
-    assert.doesNotMatch(ui.text(), /万物/)
+    assert.doesNotMatch(ui.text(), /在万物中查看/)
   }
 })
 
@@ -1246,4 +1246,80 @@ test('tips draft a prompt without sending it, point at known plugins and stay pl
   await ui.click('tip')
   assert.deepEqual(ui.values('atlas-guide'), [])
   assert.equal(ui.find('atlas-search', '').props.value, '引用到新对话')
+})
+
+test('Universe banner guides installation without touching drafts and hides once installed', async t => {
+  const universe = '@miorin/dsh-atlas-universe'
+  const baseSnap = buildBundledSnap([])
+  const installedSnap = buildBundledSnap([], {
+    extraBundles: { [universe]: { owner: universe, installed: true, enabled: true, rowState: 'active', version: '0.1.0', rowId: 'row-uv', entryId: 'entry-uv' } },
+  })
+  const disabledSnap = buildBundledSnap([], {
+    extraBundles: { [universe]: { owner: universe, installed: true, enabled: false, rowState: 'disabled', version: '0.1.0', rowId: 'row-uv', entryId: 'entry-uv' } },
+  })
+
+  const posts: unknown[] = []
+  let snap = baseSnap
+  t.mock.method(globalThis, 'fetch', async (_url: unknown, init?: { method?: string; body?: string }) => {
+    if (init?.method !== 'POST') return Response.json(snap)
+    const body = JSON.parse(init.body!)
+    posts.push(body)
+    if (body.action === 'preview-universe') {
+      return Response.json({
+        version: 1, status: 'ready', ticket: 't-1', owner: universe, packageVersion: '0.1.0',
+        registry: 'https://registry.npmjs.org/',
+      })
+    }
+    if (body.action === 'install-universe') {
+      assert.equal(body.ticket, 't-1')
+      snap = installedSnap
+      return Response.json({ version: 1, status: 'applied', snapshot: installedSnap })
+    }
+    throw new Error(`Unexpected POST ${JSON.stringify(body)}`)
+  })
+
+  // First visit starts in the guide: prominent banner is visible at the top, zero POST requests made.
+  const ui = await mount(t, [], undefined, new Map())
+  assert.deepEqual(ui.values('atlas-companion-banner'), ['universe'])
+  assert.match(ui.text(), /万物模块化改良计划.*插件管理器/)
+  assert.equal(posts.length, 0)
+
+  // Selecting a preset writes a draft; installing Universe must preserve that draft.
+  await act(async () => ui.find('preset', 'projects').findByType('checkbox-stub' as any).props.onChange())
+  assert.equal(ui.find('preset', 'projects').props['data-state'], 'on')
+
+  await act(async () => { ui.find('atlas-companion-install', 'universe').props.onClick() })
+  assert.equal(posts.length, 1)
+  assert.match(ui.text(), /0\.1\.0/)
+  assert.match(ui.text(), /https:\/\/registry\.npmjs\.org\//)
+  await ui.click('confirm-universe')
+  assert.equal(posts.length, 2)
+  assert.match(ui.text(), /万物已安装并启用/)
+  // Banner disappears immediately once snapshot reports Universe installed, while modal stays for completion.
+  assert.deepEqual(ui.values('atlas-companion-banner'), [])
+  // Pending draft in Profile survived Universe installation.
+  assert.equal(ui.find('preset', 'projects').props['data-state'], 'on')
+
+  // Once the Universe service attaches, the completion dialog offers a one-click jump to Universe.
+  const openHome = t.mock.fn()
+  await act(async () => { ui.attach('atlasUniverse', {
+    refresh: async () => {}, getSnapshot: () => ({ members: [] }), subscribe: () => () => {}, open: () => {},
+    openHome, embeds: () => false,
+  }) })
+  await ui.click('open-universe')
+  assert.equal(openHome.mock.callCount(), 1)
+  assert.equal(ui.close.mock.callCount(), 1)
+
+  // Installed but disabled Universe must not show the install banner.
+  await ui.unmount()
+  snap = disabledSnap
+  const ui2 = await mount(t)
+  assert.deepEqual(ui2.values('atlas-companion-banner'), [])
+
+  // Read-only session disables the install button on the banner.
+  await ui2.unmount()
+  snap = baseSnap
+  const ui3 = await mount(t, ['pluginManager/installBundle'])
+  assert.deepEqual(ui3.values('atlas-companion-banner'), ['universe'])
+  assert.equal(ui3.find('atlas-companion-install', 'universe').props.disabled, true)
 })

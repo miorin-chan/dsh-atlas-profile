@@ -5,7 +5,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { findMatchingOption } from '../lib/contract.js'
 import {
-  searchPlan,
+  searchPlan, UNIVERSE_OWNER,
   type ApplyResponse, type CollectionEvaluation, type EvaluatedPlan,
   type ItemApplyOutcome, type ItemEvaluation, type PlannedInstall, type PresetEvaluation,
 } from '../lib/planner.js'
@@ -18,6 +18,7 @@ import type { ProfileLabelKey, Translate } from './messages.js'
 import { LAYOUT_PREVIEW_ITEMS, StandaloneLayoutPreview } from './preview.js'
 import { Suggestions } from './suggestions.js'
 import { TIPS, TipSection, type Tip, type TipAction } from './tips.js'
+import { UniverseBanner } from './universe-banner.js'
 import { useLink, type UniverseActions } from './universe.js'
 
 type Store = ReturnType<typeof createStandaloneStore>
@@ -180,9 +181,9 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
   </div>
 }
 
-export function StandaloneProfile({ store, state, t, canToggle, canInstall, open, inList, close, universe, page, service, guide, startDraft }: {
+export function StandaloneProfile({ store, state, t, canToggle, canInstall, open, openUniverse, inList, close, universe, page, service, guide, startDraft }: {
   store: Store; state: StandaloneStoreState; t: Translate; canToggle: boolean; canInstall: boolean
-  open?: (owner?: string) => void; close: () => void; universe?: UniverseActions
+  open?: (owner?: string) => void; openUniverse?: () => void; close: () => void; universe?: UniverseActions
   /** Whether `open` stays on this page and unfolds the plugin in the list. */
   inList: boolean
   /** The whole page and the Universe service, to lead to entries on either side. */
@@ -368,6 +369,9 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
     if (universe?.offers(plugin)) return { label: t('viewUniverse'), run: () => { if (universe.open(plugin)) close() } }
   }
 
+  const showUniverseBanner = !snapshot.bundles[UNIVERSE_OWNER]?.installed && !service
+  const companionBanner = <UniverseBanner show={showUniverseBanner} store={store} t={t}
+    canInstall={canInstall} locked={locked} openUniverse={openUniverse} openPlugins={open ? () => open() : undefined} />
   const viewSwitch = <div className="ap-segments ap-views" role="group" aria-label={t('viewLabel')}>
     {(['guide', 'all'] satisfies ProfileView[]).map(value => <button key={value} ref={view === value ? viewRef : undefined} type="button"
       data-atlas-view={value} aria-pressed={view === value} onClick={() => guide.show(value)}>{t(value === 'guide' ? 'guide' : 'allSettings')}</button>)}
@@ -379,6 +383,7 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
     const go = (next: number) => { arrive.current = 'ask'; guide.go(next) }
     const setupGroups = new Set(snapshot.items.filter(i => i.source === 'installed' && i.control === 'detail' && i.group && SETUP_GROUPS.includes(i.group)).map(i => i.group!))
     return <>
+      {companionBanner}
       {viewSwitch}
       <GuideView index={step} plan={plan} t={t} busy={busy} askRef={askRef} go={guide.go} tipAction={tipAction}
         renderPreset={renderPreset} renderItem={itemId => renderItem(plan.items[itemId])}
@@ -409,6 +414,7 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
   const installedSectionCount = sections.filter(s => s.hasInstalled).length
 
   return <>
+    {companionBanner}
     {viewSwitch}
     <div className="ap-search">
       <input ref={inputRef} type="search" data-atlas-search="" value={query} onChange={e => setQuery(e.currentTarget.value)}

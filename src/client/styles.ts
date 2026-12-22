@@ -98,6 +98,43 @@ export const CSS = `
   font: inherit; font-size: 13px; line-height: 20px; background: transparent; color: var(--ap-secondary); cursor: pointer; }
 [data-atlas-profile] .ap-segments button[aria-pressed=true] { background: var(--dsw-alias-bg-layer-2); box-shadow: 0 0 0 1px var(--dsw-alias-border-l2); color: var(--dsw-alias-label-primary); }
 [data-atlas-profile] .ap-segments button:disabled { cursor: default; opacity: .55; }
+[data-atlas-profile] .ap-banner {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; box-sizing: border-box;
+  margin-bottom: 20px; padding: 16px 18px;
+  border-radius: var(--dsw-radius-xl, 16px);
+  border: 1px solid color-mix(in srgb, var(--ap-accent) 30%, var(--dsw-alias-border-l2));
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--ap-accent) 11%, var(--dsw-alias-bg-module-platform)),
+    color-mix(in srgb, var(--ap-accent) 4%, var(--dsw-alias-bg-layer-2)));
+}
+[data-atlas-profile] .ap-banner-icon, .ap-universe-dialog .ap-banner-icon {
+  display: grid; place-items: center; flex: none; box-sizing: border-box; width: 44px; height: 44px;
+  border-radius: var(--dsw-radius-lg, 12px); background: var(--dsw-alias-bg-layer-2); border: var(--ap-divider);
+}
+[data-atlas-profile] .ap-banner-copy, .ap-universe-dialog .ap-banner-copy { flex: 1 1 200px; min-width: 0; }
+[data-atlas-profile] .ap-banner-head, .ap-universe-dialog .ap-banner-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+[data-atlas-profile] .ap-banner-head strong, .ap-universe-dialog .ap-banner-head strong {
+  font-size: 15px; line-height: 22px; font-weight: 600; color: var(--dsw-alias-label-primary);
+}
+[data-atlas-profile] .ap-banner-badge, .ap-universe-dialog .ap-banner-badge {
+  display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px;
+  font-size: 11px; line-height: 16px; font-weight: 500;
+  color: var(--ap-accent);
+  background: color-mix(in srgb, var(--ap-accent) 14%, transparent);
+  border: .5px solid color-mix(in srgb, var(--ap-accent) 28%, transparent);
+}
+[data-atlas-profile] .ap-banner-copy p, .ap-universe-dialog .ap-banner-copy p {
+  margin-top: 4px; font-size: 13px; line-height: 19px; color: var(--ap-secondary);
+}
+[data-atlas-profile] .ap-banner-cta { flex: none; display: flex; align-items: center; }
+[data-atlas-profile] .ap-banner-cta button { min-height: 36px; height: auto; padding-inline: 16px; }
+.ap-universe-dialog { --ap-accent: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); --ap-secondary: var(--dsw-alias-label-secondary); --ap-divider: .5px solid var(--dsw-alias-border-l2); }
+.ap-universe-dialog .ap-universe-intro { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 14px; }
+.ap-universe-dialog .ap-universe-facts { display: flex; flex-direction: column; gap: 10px; }
+.ap-universe-dialog .ap-message { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; line-height: 20px; }
+.ap-universe-dialog .ap-message > :first-child { flex: none; }
+.ap-universe-dialog .ap-success { color: var(--dsw-alias-state-success-primary); }
+.ap-universe-dialog .ap-error { color: var(--dsw-alias-state-error-primary); }
 [data-atlas-profile] .ap-views { width: fit-content; max-width: 100%; margin-bottom: 20px; }
 [data-atlas-profile] .ap-steps { display: flex; flex-wrap: wrap; gap: 2px 4px; margin: 0 0 18px -8px; }
 [data-atlas-profile] .ap-steps button {
@@ -162,10 +199,15 @@ export const CSS = `
 [data-atlas-profile] .ap-icon { padding: 0; flex: none; width: 28px; color: var(--ap-secondary); }
 [data-atlas-profile] .ap-pending { color: var(--ap-accent); }
 [data-atlas-profile] progress { min-width: 0; height: 4px; flex: 1; }
-/* The scroll pane reserves 24px. Offset the sticky position and the end of the document equally. */
+/* The scroll pane reserves 24px on desktop (16px on narrow sheets). Offset the sticky position and the end equally. */
 [data-shortcut-modal="settings"] [data-atlas-profile]:has(> .ap-bar) {
   --ap-bottom-inset: -24px;
   margin-bottom: var(--ap-bottom-inset);
+}
+@media (max-width: 640px) {
+  [data-shortcut-modal="settings"] [data-atlas-profile]:has(> .ap-bar) {
+    --ap-bottom-inset: -16px;
+  }
 }
 [data-atlas-profile] .ap-bar {
   position: sticky; bottom: var(--ap-bottom-inset, 0px); z-index: 2; margin-top: 16px;
@@ -243,6 +285,9 @@ export const CSS = `
   [data-atlas-profile] .ap-manage { font-size: 13px; }
 }
 @container atlas-profile (max-width: 440px) {
+  [data-atlas-profile] .ap-banner { padding: 14px; gap: 10px 12px; }
+  [data-atlas-profile] .ap-banner-cta { flex-basis: 100%; }
+  [data-atlas-profile] .ap-banner-cta button { width: 100%; }
   [data-atlas-profile] :is(.ap-feature,.ap-composite,.ap-link,.ap-layout-preview) { margin-inline-start: 0; }
   [data-atlas-profile] .ap-copy { gap: 8px; }
   [data-atlas-profile] .ap-composite > .ap-feature { margin-inline-start: 8px; }
@@ -283,7 +328,7 @@ export const CSS = `
   [data-atlas-profile] .ap-tri:not([data-dragging])::before { transition: width .14s ease, opacity .14s ease; }
   [data-atlas-profile] .ap-chevron { transition: transform .16s ease; }
   [data-atlas-profile] :is(.ap-scene,.ap-segments button) { transition: background-color .12s ease, box-shadow .12s ease, color .12s ease; }
-  [data-atlas-profile] > :is(.ap-search,.ap-section,.ap-more,.ap-message), :is([data-atlas-suggestions],[data-atlas-tips]) .ap-item, [data-atlas-profile] .ap-step,
+  [data-atlas-profile] > :is(.ap-banner,.ap-search,.ap-section,.ap-more,.ap-message), :is([data-atlas-suggestions],[data-atlas-tips]) .ap-item, [data-atlas-profile] .ap-step,
   [data-atlas-profile] .ap-bar > :is(.ap-message,.ap-feedback,.ap-outcomes) { animation: ap-fade var(--ap-motion); }
   [data-atlas-profile] .ap-bar { animation: ap-rise var(--ap-motion); }
 

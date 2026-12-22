@@ -2,9 +2,11 @@
 import { createClientPreferences } from './client-preferences.js'
 import {
   PROFILE_ROUTE, buildApplyCommand, evaluatePlan, parseApplyResponse, parseSnapshotResponse,
-  revertItemDraft, selectItemDraft, toggleCollectionDraft, togglePresetDraft,
+  parseUniverseInstallResponse, parseUniversePreviewResponse, revertItemDraft, selectItemDraft,
+  toggleCollectionDraft, togglePresetDraft,
   type ApplyCommand, type ApplyResponse, type ClientPreferencesMap, type DraftState,
   type EvaluatedPlan, type ItemApplyOutcome, type StandaloneSnapshot,
+  type UniverseInstallResponse, type UniversePreviewResponse,
 } from './planner.js'
 import type { PreferenceSpec } from './contract.js'
 
@@ -20,6 +22,8 @@ export interface StandaloneStoreState {
 export interface StandaloneTransport {
   fetchSnapshot(locale: string): Promise<StandaloneSnapshot>
   applyHost(command: ApplyCommand): Promise<ApplyResponse>
+  previewUniverse?(locale: string): Promise<UniversePreviewResponse>
+  installUniverse?(locale: string, ticket: string): Promise<UniverseInstallResponse>
 }
 export type DeviceInjector = (key: string, install: (scope: { get(k: string): unknown }) => () => void) => (() => void) | { dispose?(): void } | void
 
@@ -43,6 +47,26 @@ export function createHttpTransport(): StandaloneTransport {
       const data = await res.json().catch(() => null)
       if (!data) throw Error(`Apply failed (${res.status})`)
       return parseApplyResponse(data)
+    },
+    async previewUniverse(locale: string) {
+      const res = await fetcher()(PROFILE_ROUTE, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ version: 1, action: 'preview-universe', locale }),
+        signal: AbortSignal.timeout(20_000),
+      })
+      const data = await res.json().catch(() => null)
+      if (!data) throw Error(`Preview failed (${res.status})`)
+      return parseUniversePreviewResponse(data)
+    },
+    async installUniverse(locale: string, ticket: string) {
+      const res = await fetcher()(PROFILE_ROUTE, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ version: 1, action: 'install-universe', locale, ticket }),
+        signal: AbortSignal.timeout(120_000),
+      })
+      const data = await res.json().catch(() => null)
+      if (!data) throw Error(`Install failed (${res.status})`)
+      return parseUniverseInstallResponse(data)
     },
   }
 }
@@ -181,8 +205,22 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
     })
   }
 
+  async function previewUniverse(): Promise<UniversePreviewResponse> {
+    if (disposed || !transport.previewUniverse) return { version: 1, status: 'failed', reason: 'unavailable' }
+    const reply = await transport.previewUniverse(locale)
+    if (!disposed && reply.snapshot) { syncWatchers(reply.snapshot); recompute({ snapshot: reply.snapshot }) }
+    return reply
+  }
+
+  async function installUniverse(ticket: string): Promise<UniverseInstallResponse> {
+    if (disposed || !transport.installUniverse) return { version: 1, status: 'failed', reason: 'unavailable' }
+    const reply = await transport.installUniverse(locale, ticket)
+    if (!disposed && reply.snapshot) { syncWatchers(reply.snapshot); recompute({ snapshot: reply.snapshot }) }
+    return reply
+  }
+
   return {
-    prefs, refresh, apply,
+    prefs, refresh, apply, previewUniverse, installUniverse,
     selectItem: (id: string, opt: string) => editDraft((s, d, dr) => selectItemDraft(s, d, dr, id, opt)),
     togglePreset: (id: string, on: boolean) => editDraft((s, d, dr) => togglePresetDraft(s, d, dr, id, on)),
     toggleCollection: (id: string, on: boolean) => editDraft((s, d, dr) => toggleCollectionDraft(s, d, dr, id, on)),

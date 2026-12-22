@@ -1,4 +1,7 @@
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type { BundleInfo, ChangeResult, PluginEntryId, PluginInfo } from '@deepseek-ai/dsh-plugin-manager'
@@ -10,9 +13,10 @@ import {
 } from '../lib/contract.js'
 import { readBundleAsset, readDeclaration } from '../lib/declaration.js'
 import {
-  ASSET_ROUTE, PROFILE_ROUTE, parseApplyCommand,
+  ASSET_ROUTE, PROFILE_ROUTE, UNIVERSE_OWNER, parseApplyCommand, parseInstallUniverseCommand,
+  parsePreviewUniverseCommand,
   type ApplyCommand, type ApplyResponse, type BundleStatus, type ItemApplyOutcome,
-  type SnapshotItem, type StandaloneSnapshot,
+  type SnapshotItem, type StandaloneSnapshot, type UniverseInstallResponse, type UniversePreviewResponse,
 } from '../lib/planner.js'
 import {
   BUNDLED_PACKAGE_FALLBACKS, builtinCollections, bundledFallbackItems, bundledInstallInfo,
@@ -75,7 +79,8 @@ export function apply(ctx: Context): void {
 export function atlasSettings(ctx: Context, root: (owner: string) => string) {
   const pm = ctx.pluginManager
   let active = true
-  ctx.effect(() => () => { active = false })
+  const universeTickets = new Map<string, { spec: string; version: string; registry?: string; expectedRegistry?: string; at: number }>()
+  ctx.effect(() => () => { active = false; universeTickets.clear() })
 
   function live(bindings?: ReadonlyMap<string, PreferenceAccessor>, itemId?: string) {
     if (!active) throw Error('Setting binding changed; read again')
@@ -549,6 +554,111 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     return { version: 1, status, outcomes, ...(after ? { snapshot: after } : {}) }
   }
 
+  // ---- Companion Atlas Universe review & install ----
+
+  function dshReleaseTag(): string | undefined {
+    try {
+      const anchor = ctx.get?.('profileContext')?.installAnchor
+      if (!anchor) return undefined
+      const path = anchor.endsWith('.json') ? anchor : join(anchor, 'package.json')
+      const manifest = JSON.parse(readFileSync(path, 'utf8')) as { name?: unknown; version?: unknown }
+      if (manifest.name !== '@deepseek-ai/dsh' || typeof manifest.version !== 'string') return undefined
+      const m = /^(\d+)\.(\d+)\.(\d+)/.exec(manifest.version)
+      if (!m) return undefined
+      return m[1] === '0' ? `dsh-0.${m[2]}.${m[3]}` : `dsh-${m[1]}.${m[2]}`
+    } catch { return undefined }
+  }
+
+  async function previewUniverse(locale = 'en'): Promise<UniversePreviewResponse> {
+    live()
+    const bundles = await pm.listBundles()
+    if (bundles.some(b => b.name === UNIVERSE_OWNER && b.installed)) {
+      return { version: 1, status: 'already-installed', snapshot: await snapshot(locale, bundles) }
+    }
+    if (typeof pm.inspect !== 'function') return { version: 1, status: 'failed', reason: 'unavailable' }
+    const tag = dshReleaseTag()
+    const candidates = [...(tag ? [`${UNIVERSE_OWNER}@${tag}`] : []), `${UNIVERSE_OWNER}@latest`]
+    let lastProblem = 'unknown'
+    for (let i = 0; i < candidates.length; i++) {
+      const spec = candidates[i]
+      let res
+      try { res = await pm.inspect(spec, undefined, AbortSignal.timeout(15_000)) }
+      catch { lastProblem = 'network'; break }
+      live()
+      if (res.status === 'accepted') {
+        if (res.bundle === false || !res.version || (res.name && res.name !== UNIVERSE_OWNER)) {
+          lastProblem = 'not-a-bundle'; break
+        }
+        const displayRegistry = res.registry ?? await expectedRegistry(true)
+        live()
+        const now = Date.now()
+        for (const [k, v] of universeTickets) if (now - v.at > 600_000) universeTickets.delete(k)
+        while (universeTickets.size >= 16) universeTickets.delete(universeTickets.keys().next().value!)
+        const ticket = randomUUID()
+        universeTickets.set(ticket, {
+          spec, version: res.version, ...(res.registry ? { registry: res.registry } : {}),
+          ...(displayRegistry ? { expectedRegistry: displayRegistry } : {}), at: now,
+        })
+        return {
+          version: 1, status: 'ready', ticket, owner: UNIVERSE_OWNER, packageVersion: res.version,
+          ...(displayRegistry ? { registry: displayRegistry } : {}),
+          ...(res.description ? { description: res.description } : {}),
+        }
+      }
+      if (res.problem === 'already-installed') {
+        return { version: 1, status: 'already-installed', snapshot: await snapshot(locale) }
+      }
+      lastProblem = res.problem
+      if (res.problem === 'not-found' && i + 1 < candidates.length) continue
+      break
+    }
+    return { version: 1, status: lastProblem === 'not-found' ? 'unavailable' : 'failed', reason: lastProblem }
+  }
+
+  async function installUniverse(locale = 'en', ticket: string): Promise<UniverseInstallResponse> {
+    live()
+    const plan = universeTickets.get(ticket)
+    universeTickets.delete(ticket)
+    if (!plan || Date.now() - plan.at > 600_000) {
+      return { version: 1, status: 'stale', reason: 'expired', snapshot: await snapshot(locale).catch(() => undefined) }
+    }
+    const bundles = await pm.listBundles()
+    if (bundles.some(b => b.name === UNIVERSE_OWNER && b.installed)) {
+      return { version: 1, status: 'already-installed', snapshot: await snapshot(locale, bundles) }
+    }
+    const currentRegistry = await expectedRegistry(true)
+    if (plan.expectedRegistry && currentRegistry !== plan.expectedRegistry) {
+      return { version: 1, status: 'conflict', reason: 'registry-changed', snapshot: await snapshot(locale, bundles) }
+    }
+    try {
+      const res = await pm.installBundle(plan.spec, {
+        enabled: true, saveExact: false, expected: { name: UNIVERSE_OWNER, version: plan.version },
+        ...(plan.registry ? { registry: plan.registry } : {}),
+      })
+      live()
+      const after = await snapshot(locale).catch(() => undefined)
+      if (res.application === 'applied') {
+        if (after && !after.bundles[UNIVERSE_OWNER]?.installed) {
+          return { version: 1, status: 'failed', reason: 'unverified', snapshot: after }
+        }
+        return { version: 1, status: 'applied', ...(after ? { snapshot: after } : {}) }
+      }
+      if (res.application === 'restart-required') {
+        return { version: 1, status: 'restart-required', ...(res.restartReason ? { reason: res.restartReason } : {}), ...(after ? { snapshot: after } : {}) }
+      }
+      if (res.pendingBuilds?.length || res.packageResult?.kind === 'build-blocked') {
+        return { version: 1, status: 'failed', reason: 'scripts', ...(after ? { snapshot: after } : {}) }
+      }
+      if (res.error?.code === 'unexpected-package') {
+        return { version: 1, status: 'stale', reason: 'unexpected-package', ...(after ? { snapshot: after } : {}) }
+      }
+      return { version: 1, status: 'failed', reason: res.error?.code ?? res.application, ...(after ? { snapshot: after } : {}) }
+    } catch (err) {
+      const after = await snapshot(locale).catch(() => undefined)
+      return { version: 1, status: 'failed', reason: err instanceof Error ? err.message : 'failed', ...(after ? { snapshot: after } : {}) }
+    }
+  }
+
   // ---- HTTP routes ----
 
   ctx.inject?.(['connection'], scope => {
@@ -567,7 +677,21 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
           try {
             const body = await req.text()
             if (Buffer.byteLength(body) > MAX_POST_BYTES) return Response.json({ version: 1, status: 'failed', outcomes: [], error: 'payload-too-large' }, { status: 413, headers: noStore })
-            const result = await applyBatch(JSON.parse(body))
+            const payload: unknown = JSON.parse(body)
+            const action = payload && typeof payload === 'object' && !Array.isArray(payload) ? (payload as { action?: unknown }).action : undefined
+            if (action === 'preview-universe') {
+              const cmd = parsePreviewUniverseCommand(payload)
+              const result = await previewUniverse(cmd.locale)
+              live()
+              return Response.json(result, { status: 200, headers: noStore })
+            }
+            if (action === 'install-universe') {
+              const cmd = parseInstallUniverseCommand(payload)
+              const result = await installUniverse(cmd.locale, cmd.ticket)
+              live()
+              return Response.json(result, { status: result.status === 'stale' || result.status === 'conflict' ? 409 : 200, headers: noStore })
+            }
+            const result = await applyBatch(payload)
             live()
             return Response.json(result, { status: result.status === 'stale' || result.status === 'conflict' ? 409 : 200, headers: noStore })
           } catch { return Response.json({ version: 1, status: 'failed', outcomes: [], error: 'invalid' }, { status: 400, headers: noStore }) }
@@ -596,5 +720,5 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     }), 'Atlas bundle asset route')
   })
 
-  return { list, open, openCollection, openInbox: (locale = 'en') => openCollection(ACTIVITY_HUB_INBOX, locale), snapshot, apply: applyBatch }
+  return { list, open, openCollection, openInbox: (locale = 'en') => openCollection(ACTIVITY_HUB_INBOX, locale), snapshot, apply: applyBatch, previewUniverse, installUniverse }
 }

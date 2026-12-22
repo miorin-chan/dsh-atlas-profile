@@ -9,6 +9,7 @@ import type { PackageInstallInfo, PresetSpec } from './presets.js'
 
 export const PROFILE_ROUTE = '/api/dsh-atlas-profile'
 export const ASSET_ROUTE = '/api/dsh-atlas-profile/asset'
+export const UNIVERSE_OWNER = '@miorin/dsh-atlas-universe'
 
 export type RowState = 'absent' | 'unselected' | 'disabled' | 'active' | 'multi-row' | 'ambiguous' | 'unverified'
 export type GroupToggleState = 'on' | 'partial' | 'off'
@@ -105,6 +106,17 @@ export interface ItemApplyOutcome { itemId: string; owner: string; status: ItemO
 export interface ApplyResponse {
   version: 1; status: 'applied' | 'partial' | 'stale' | 'conflict' | 'restart-required' | 'failed' | 'unverified'
   outcomes: ItemApplyOutcome[]; snapshot?: StandaloneSnapshot; error?: string
+}
+export interface PreviewUniverseCommand { version: 1; action: 'preview-universe'; locale: string }
+export interface InstallUniverseCommand { version: 1; action: 'install-universe'; locale: string; ticket: string }
+export interface UniversePreviewResponse {
+  version: 1; status: 'ready' | 'already-installed' | 'unavailable' | 'failed'
+  ticket?: string; owner?: typeof UNIVERSE_OWNER; packageVersion?: string; registry?: string; description?: string
+  reason?: string; snapshot?: StandaloneSnapshot
+}
+export interface UniverseInstallResponse {
+  version: 1; status: 'applied' | 'already-installed' | 'restart-required' | 'stale' | 'conflict' | 'failed'
+  reason?: string; snapshot?: StandaloneSnapshot
 }
 
 interface ItemCtx {
@@ -512,5 +524,62 @@ export function parseApplyResponse(input: unknown): ApplyResponse {
   return {
     version: 1, status: res.status as ApplyResponse['status'], outcomes: structuredClone(res.outcomes) as ItemApplyOutcome[],
     ...(snapshot ? { snapshot } : {}), ...(typeof res.error === 'string' ? { error: res.error } : {}),
+  }
+}
+
+export function parsePreviewUniverseCommand(input: unknown): PreviewUniverseCommand {
+  const cmd = checkAllowedKeys(input, 'preview universe command', ['version', 'action', 'locale'])
+  if (cmd.version !== CONTRACT_VERSION || cmd.action !== 'preview-universe' || typeof cmd.locale !== 'string' || !cmd.locale.trim()) {
+    throw Error('Invalid preview-universe command')
+  }
+  return { version: 1, action: 'preview-universe', locale: cmd.locale }
+}
+
+export function parseInstallUniverseCommand(input: unknown): InstallUniverseCommand {
+  const cmd = checkAllowedKeys(input, 'install universe command', ['version', 'action', 'locale', 'ticket'])
+  if (cmd.version !== CONTRACT_VERSION || cmd.action !== 'install-universe' || typeof cmd.locale !== 'string' || !cmd.locale.trim()
+    || typeof cmd.ticket !== 'string' || !cmd.ticket.trim()) {
+    throw Error('Invalid install-universe command')
+  }
+  return { version: 1, action: 'install-universe', locale: cmd.locale, ticket: cmd.ticket }
+}
+
+const VALID_UNIVERSE_PREVIEW = new Set<UniversePreviewResponse['status']>(['ready', 'already-installed', 'unavailable', 'failed'])
+const VALID_UNIVERSE_INSTALL = new Set<UniverseInstallResponse['status']>(['applied', 'already-installed', 'restart-required', 'stale', 'conflict', 'failed'])
+
+export function parseUniversePreviewResponse(input: unknown): UniversePreviewResponse {
+  const res = checkAllowedKeys(input, 'universe preview response', ['version', 'status'], ['ticket', 'owner', 'packageVersion', 'registry', 'description', 'reason', 'snapshot'])
+  if (res.version !== CONTRACT_VERSION || typeof res.status !== 'string' || !VALID_UNIVERSE_PREVIEW.has(res.status as UniversePreviewResponse['status'])) {
+    throw Error('Invalid universe preview response')
+  }
+  const status = res.status as UniversePreviewResponse['status']
+  const snapshot = res.snapshot !== undefined ? parseSnapshotResponse(res.snapshot) : undefined
+  if (status === 'ready') {
+    if (typeof res.ticket !== 'string' || !res.ticket.trim() || res.owner !== UNIVERSE_OWNER || typeof res.packageVersion !== 'string' || !res.packageVersion.trim()) {
+      throw Error('Invalid ready universe preview')
+    }
+    return {
+      version: 1, status, ticket: res.ticket, owner: UNIVERSE_OWNER, packageVersion: res.packageVersion,
+      ...(typeof res.registry === 'string' && res.registry ? { registry: res.registry } : {}),
+      ...(typeof res.description === 'string' && res.description ? { description: res.description } : {}),
+    }
+  }
+  return {
+    version: 1, status,
+    ...(typeof res.reason === 'string' ? { reason: res.reason } : {}),
+    ...(snapshot ? { snapshot } : {}),
+  }
+}
+
+export function parseUniverseInstallResponse(input: unknown): UniverseInstallResponse {
+  const res = checkAllowedKeys(input, 'universe install response', ['version', 'status'], ['reason', 'snapshot'])
+  if (res.version !== CONTRACT_VERSION || typeof res.status !== 'string' || !VALID_UNIVERSE_INSTALL.has(res.status as UniverseInstallResponse['status'])) {
+    throw Error('Invalid universe install response')
+  }
+  const snapshot = res.snapshot !== undefined ? parseSnapshotResponse(res.snapshot) : undefined
+  return {
+    version: 1, status: res.status as UniverseInstallResponse['status'],
+    ...(typeof res.reason === 'string' ? { reason: res.reason } : {}),
+    ...(snapshot ? { snapshot } : {}),
   }
 }
