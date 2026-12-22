@@ -17,11 +17,15 @@ export const STEPS: readonly Step[] = [
 ]
 export const REVIEW_STEP = STEPS.length - 1
 
-/** Settings this step can edit now. Device preferences need their plugin running, so they join the guide later. */
+/** Settings this step can edit now. Device preferences join as soon as their plugin is active or staged to enable. */
 function editable(step: Step, plan: EvaluatedPlan): string[] {
   return step.items.filter(id => {
     const ev = plan.items[id]
-    return ev && !ev.item.problem && (ev.item.scopes.enabled || ev.bundle.rowState === 'active')
+    if (!ev || ev.item.problem) return false
+    if (ev.item.scopes.enabled || ev.bundle.rowState === 'active') return true
+    return Object.values(plan.items).some(
+      other => other.item.owner === ev.item.owner && other.previewOption?.target.enabled === true,
+    )
   })
 }
 
@@ -32,12 +36,14 @@ export function answered(index: number, plan: EvaluatedPlan): boolean {
     || editable(step, plan).some(id => plan.items[id].pending || plan.items[id].previewOption?.target.enabled === true)
 }
 
-export function GuideView({ index, plan, t, busy, askRef, go, renderPreset, renderItem, tipAction, more }: {
+export function GuideView({ index, plan, t, busy, askRef, go, renderPreset, renderItem, tipAction, more, onSelectRecommended }: {
   index: number; plan: EvaluatedPlan; t: Translate; busy: boolean; askRef: Ref<HTMLHeadingElement>; go: (step: number) => void
   renderPreset: (preset: PresetEvaluation) => ReactNode; renderItem: (id: string) => ReactNode
   tipAction: (tip: Tip, onScreen: readonly string[]) => TipAction | undefined
   /** Leads to installed plugins the guide leaves out because they need a download or their own permission. */
   more?: () => void
+  /** Stages every bundled core preset into the shared draft in one click. */
+  onSelectRecommended?: () => void
 }) {
   const step = STEPS[index], items = editable(step, plan)
   // Until DSH restarts after an update, the host may not offer the newest presets yet.
@@ -50,7 +56,11 @@ export function GuideView({ index, plan, t, busy, askRef, go, renderPreset, rend
         aria-current={i === index ? 'step' : undefined} onClick={() => go(i)}>{i + 1} {t(label)}</button>)}
     </div>
     <div className="ap-step" key={step.id}>
-      <h3 ref={askRef} tabIndex={-1}>{t(step.ask)}</h3>
+      <div className="ap-row ap-step-head">
+        <h3 ref={askRef} tabIndex={-1}>{t(step.ask)}</h3>
+        {index < REVIEW_STEP && onSelectRecommended && <Button variant="outline" size="sm" data-atlas-quick-select="" disabled={busy}
+          onClick={onSelectRecommended}>{t('selectRecommended')}</Button>}
+      </div>
       {items.length > 0 && <div className="ap-section">
         <StandaloneLayoutPreview groupId={LAYOUT_GROUP} visibleItems={items.map(id => plan.items[id])} plan={plan} t={t} />
         {items.map(renderItem)}

@@ -19,21 +19,26 @@
   `keywords`、`group`、`image`（SVG 禁脚本与外链，PNG/WebP 校验魔数与大小，
   并由独立资产路由附带 `sandbox` CSP 下发）、`joins`、`requires` 与 `conflicts`。
   没有声明的包留在原生插件管理器；同包内单个偏好或条目损坏只隔离受影响项，重复设置 ID 冲突会标记并禁止写入。
-- **随包默认预设与共享草稿**（[presets.ts](../src/lib/presets.ts) 与 [planner.ts](../src/lib/planner.ts)）：
-  随 Profile 提供十个标准分组、侧栏待办开放组合元数据与默认固定预设（`projects`、`sidebar-inbox`、
-  `background`、`archive`、`focus`、`mobile`，顺序与导览一致）及八语离线回退资料。
-  全新配置档只装 Profile 即可离线浏览、搜索、试选并核对缺失包与预计安装源；已安装包始终以本机声明为准。
+- **随包默认预设、「DSH 小配置」与共享草稿**（[presets.ts](../src/lib/presets.ts)、
+  [tweaks-data.ts](../src/lib/tweaks-data.ts) 与 [planner.ts](../src/lib/planner.ts)）：
+  随 Profile 提供十个标准分组、侧栏待办开放组合元数据、六个默认固定预设（`projects`、
+  `sidebar-inbox`、`background`、`archive`、`focus`、`mobile`，顺序与导览一致）、
+  六个子用途的「DSH 小配置」分组（34 个零依赖轻量微调插件）及全部 50 个随包项目的八语离线回退资料。
+  全新配置档只装 Profile 即可离线浏览、搜索、试选并核对缺失包与预计安装源；
+  已安装包优先读取本机 `atlas/settings.json`，旧版包尚无该文件时对随包已知项回退内置声明。
   共享草稿按操作顺序合并显式目标，改选同一控件会撤下上次附带的隐含依赖；手动预装缺包后返回可按实际声明重算而不重复补装。
   `requires` 递归展开去重并检测环、悬空与冲突，`conflicts` 做顺序无关检测；启用时按拓扑序先依赖后消费方，
   停用时反向执行。
-- **两阶段应用与设备偏好**（[client-preferences.ts](../src/lib/client-preferences.ts) 与
-  [standalone-store.ts](../src/lib/standalone-store.ts)）：点击应用时，
-  缺包先弹原生确认框列出用途、包名、版本与预计来源（默认聚焦取消）；
-  确认后 Host 先核对全量基线并执行精确版本安装（安装后立即重读真实 `atlas/settings.json`，
-  出现额外依赖或声明变化则停在 `installed-only` 等待复核）、原生启停与 `profile` 偏好写入回读。
-  随后客户端动态通过 `ctx.inject(['atlas:<itemId>'])` 驱动任意已发现的 `device` 作用域偏好提供者，
-  执行写前比较（识别同值撤销与重挂 `bindingEpoch` 失效）、10 秒超时保护与写后显式回读；
-  未确认结果锁定重试，须取消并重新核对。
+- **动态版本核对、逐包推进与一轮设备偏好**（[client-preferences.ts](../src/lib/client-preferences.ts)
+  与 [standalone-store.ts](../src/lib/standalone-store.ts)）：点按「核对安装项」后，
+  通过 `preview-installs` 按当前 DSH 发布线查询兼容版本并签发按包核销的确认票据，
+  在原生确认框中展示用途、包名、版本与预计来源（默认聚焦取消）。
+  确认后客户端按依赖顺序逐包提交应用并实时更新进度（避免大批安装触发单请求超时）；Host 安装后检查包内声明，
+  若无未确认的新增依赖则立即执行原生启停（含默认停用组件行如 `dsh-reduce-motion`）与 `profile` 偏好写入回读，
+  旧版尚无 `atlas/settings.json` 的已知包沿用内置声明直接启用。
+  对于随本次安装一并启用的插件，
+  客户端等待 `ctx.inject(['atlas:<itemId>'])` 就绪后在同一轮写入预选的 `device` 作用域偏好，
+  并执行写前比较、10 秒超时保护与写后显式回读；未确认结果锁定重试，须取消并重新核对。
   重入设置页刷新期间置 `refreshing` 锁，避免基于旧快照触发应用。
 - **独立设置页**（[index.tsx](../src/client/index.tsx) 与 [standalone.tsx](../src/client/standalone.tsx)）：
   注册 `settings.section` 与 `settings.section.icon`，统一渲染搜索框（支持 `Escape` 清空及「布局示意」定位）、
@@ -66,8 +71,8 @@ await inbox.apply()
 预填草稿、核对应用和刷新后的默认视图。
 
 参见[契约测试](../test/contract.test.mts)、[草稿规划测试](../test/planner.test.mts)、
-[开关与开放组合测试](../test/switches.test.mts)、
-[右栏与通用配置偏好测试](../test/right-panel.test.mts)、[独立路由测试](../test/default-view.test.mts)、
+[开关与开放组合测试](../test/switches.test.mts)、[右栏与通用配置偏好测试](../test/right-panel.test.mts)、
+[独立路由测试](../test/default-view.test.mts)、[安装即启用与小配置测试](../test/direct-enable-and-tweaks.test.mts)、
 [设备偏好测试](../test/device-editor.test.mts)与[客户端界面测试](../test/client.test.mts)。
 
 ## 构建产物
@@ -95,7 +100,20 @@ await inbox.apply()
 按钮下方留 10 像素，设备安全区更大时按安全区留白。
 升级 DSH 时需复核滚动区的留白与设置弹窗标记。
 
-## 2026-12-21 独立交付与老配置迁移实测
+## 2026-12-22 DSH 小配置分区、导览快捷全选与安装即启用实测
+
+在全新一次性 DSH Web 配置档（仅预装 `@miorin/dsh-atlas-profile`）配本机回环测试源完成端到端验证：
+
+- **离线零请求与布局适配**：断网首开进入导览第 1 步，零注册表请求、零预选；
+  在 1280 与 390 宽度及浅/深色主题下验证导览与「全部设置」（含 6 个折叠的「DSH 小配置」分组、
+  与核心分组零重复条目）均无横向溢出。
+- **导览快捷全选与一轮安装生效**：点「全选常用体验」一键写入 6 个核心预设草稿，切至第 4 步「会话列表默认视图」立即解锁；
+  同轮选定「全部」与右栏「保留左栏」，在「核对安装项」通过 `preview-installs` 动态查版（默认聚焦取消），
+  确认后逐包安装并直接启用全部 16 个包（含人为剥离 `atlas/settings.json` 的模拟旧版
+  `@miorin/dsh-session-title-history`）并在同一轮写入本机设备偏好 `all`（共 17 项全部 `applied`）。
+- **「DSH 小配置」整组安装与默认停用行激活**：
+  在「全部设置」点选「插件页增强」分组开关（5 包）与「减少动态效果」（`cordis.patch.yml` 含 `disabled: true`），
+  一次确认全部安装并直接变为 `active`；刷新页面后全部预设、旧版包、默认停用行及设备偏好均读回正确，零控制台或日志错误。
 
 在一次性 DSH `0.3.0-rc.4`（Cordis `4.2.1`）Web 环境中使用真实 `npm pack` 压缩包与本机回环测试源完成两场端到端实测：
 

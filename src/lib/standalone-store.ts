@@ -1,20 +1,30 @@
 /** Client-side state store for the standalone Atlas Profile settings page. */
 import { createClientPreferences } from './client-preferences.js'
 import {
-  PROFILE_ROUTE, buildApplyCommand, evaluatePlan, parseApplyResponse, parseSnapshotResponse,
-  parseUniverseInstallResponse, parseUniversePreviewResponse, revertItemDraft, selectItemDraft,
-  toggleCollectionDraft, togglePresetDraft,
+  PROFILE_ROUTE, buildApplyCommandForChanges, evaluatePlan, parseApplyResponse,
+  parseInstallPreviewResponse, parseSnapshotResponse, parseUniverseInstallResponse,
+  parseUniversePreviewResponse, revertItemDraft, selectAllPresetsDraft, selectItemDraft,
+  toggleCollectionDraft, togglePresetDraft, toggleTweakGroupDraft,
   type ApplyCommand, type ApplyResponse, type ClientPreferencesMap, type DraftState,
-  type EvaluatedPlan, type ItemApplyOutcome, type StandaloneSnapshot,
-  type UniverseInstallResponse, type UniversePreviewResponse,
+  type EvaluatedPlan, type InstallPreviewResponse, type ItemApplyOutcome, type PlannedChange,
+  type StandaloneSnapshot, type UniverseInstallResponse, type UniversePreviewResponse,
 } from './planner.js'
 import type { PreferenceSpec } from './contract.js'
+
+export interface ApplyingProgress {
+  current: number
+  total: number
+  title: string
+  phase: 'installing' | 'applying'
+}
 
 export interface StandaloneStoreState {
   mode: 'loading' | 'standalone' | 'failed'
   snapshot?: StandaloneSnapshot; devicePrefs: ClientPreferencesMap
   draft: DraftState; plan?: EvaluatedPlan; busy: boolean; refreshing?: boolean
-  applyingPhase?: 'installing' | 'applying'; outcomes?: ItemApplyOutcome[]
+  applyingPhase?: 'installing' | 'applying'
+  applyingProgress?: ApplyingProgress
+  outcomes?: ItemApplyOutcome[]
   notice?: { count: number; status: ApplyResponse['status'] }
   dismissedNotice?: boolean; error?: 'load-failed' | 'stale' | 'unverified'
 }
@@ -22,6 +32,7 @@ export interface StandaloneStoreState {
 export interface StandaloneTransport {
   fetchSnapshot(locale: string): Promise<StandaloneSnapshot>
   applyHost(command: ApplyCommand): Promise<ApplyResponse>
+  previewInstalls?(locale: string, owners: string[]): Promise<InstallPreviewResponse>
   previewUniverse?(locale: string): Promise<UniversePreviewResponse>
   installUniverse?(locale: string, ticket: string): Promise<UniverseInstallResponse>
 }
@@ -42,11 +53,21 @@ export function createHttpTransport(): StandaloneTransport {
     async applyHost(command: ApplyCommand) {
       const res = await fetcher()(PROFILE_ROUTE, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(command), signal: AbortSignal.timeout(120_000),
+        body: JSON.stringify(command), signal: AbortSignal.timeout(90_000),
       })
       const data = await res.json().catch(() => null)
       if (!data) throw Error(`Apply failed (${res.status})`)
       return parseApplyResponse(data)
+    },
+    async previewInstalls(locale: string, owners: string[]) {
+      const res = await fetcher()(PROFILE_ROUTE, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ version: 1, action: 'preview-installs', locale, owners }),
+        signal: AbortSignal.timeout(30_000),
+      })
+      const data = await res.json().catch(() => null)
+      if (!data) throw Error(`Preview installs failed (${res.status})`)
+      return parseInstallPreviewResponse(data)
     },
     async previewUniverse(locale: string) {
       const res = await fetcher()(PROFILE_ROUTE, {
@@ -135,13 +156,38 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
     recompute({ draft: fn(state.snapshot, prefs.snapshot(), state.draft), notice: undefined, outcomes: undefined, dismissedNotice: false })
   }
 
-  async function apply(): Promise<void> {
+  async function apply(
+    ticket?: string,
+    resolvedVersions?: Readonly<Record<string, { version: string; registry?: string }>>,
+  ): Promise<void> {
     if (disposed || state.busy || !state.snapshot || !state.plan?.canApply || state.error === 'unverified') return
     const { snapshot, plan } = state, turn = ++sequence
-    publish({ ...state, busy: true, applyingPhase: plan.installs.length ? 'installing' : 'applying', notice: undefined, outcomes: undefined, dismissedNotice: false })
+    const hostChanges = plan.changes.filter(c => Boolean(c.enableChange) || c.profilePrefs.length > 0)
+    const devChanges = plan.changes.filter(c => c.devicePrefs.length > 0)
+    // Group host changes by owner in topological order so large batches progress one package at a time.
+    const hostGroups: PlannedChange[][] = []
+    for (const ch of hostChanges) {
+      const prev = hostGroups[hostGroups.length - 1]
+      if (prev && prev[0].owner === ch.owner) prev.push(ch)
+      else hostGroups.push([ch])
+    }
+    const totalSteps = hostGroups.length + devChanges.length
+    let stepIndex = 0
+    publish({
+      ...state, busy: true, applyingPhase: plan.installs.length ? 'installing' : 'applying',
+      ...(totalSteps > 0 ? {
+        applyingProgress: {
+          current: 1, total: totalSteps,
+          title: (hostGroups[0]?.[0] ?? devChanges[0]).title,
+          phase: (hostGroups[0]?.some(c => c.enableChange === 'install-and-enable')) ? 'installing' : 'applying',
+        },
+      } : {}),
+      notice: undefined, outcomes: undefined, dismissedNotice: false,
+    })
     let draft = { ...state.draft }, latest = snapshot, appliedCount = 0, lockUnverified = false, hasFreshSnap = false
-    let status: ApplyResponse['status'] = 'applied'
-    const outcomes: ItemApplyOutcome[] = [], failedOwners = new Set<string>()
+    let status: ApplyResponse['status'] = 'applied', restart = false, aborted = false
+    const outcomes: ItemApplyOutcome[] = [], failedOwners = new Set<string>(), failedItems = new Set<string>()
+    const freshlyEnabledOwners = new Set<string>()
     const recordOutcome = (next: ItemApplyOutcome) => {
       const idx = outcomes.findIndex(o => o.itemId === next.itemId)
       if (idx === -1) { outcomes.push(next); return }
@@ -149,36 +195,83 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
       if (next.status === 'skipped' && prev.status === 'applied') return
       outcomes[idx] = next
     }
+    const foldStatus = (next: ApplyResponse['status']) => {
+      if (next === 'applied') return
+      if (next === 'unverified') { status = 'unverified'; lockUnverified = true; return }
+      if (next === 'restart-required') { restart = true; if (status !== 'unverified') status = 'restart-required'; return }
+      if (next === 'stale' || next === 'conflict') { aborted = true; if (status === 'applied') status = next; return }
+      if (status === 'applied') status = appliedCount > 0 ? 'partial' : next
+      else if (status === 'failed' && appliedCount > 0) status = 'partial'
+    }
     try {
-      if (plan.hasHostChanges) {
-        const reply = await transport.applyHost(buildApplyCommand(snapshot, plan))
+      for (const group of hostGroups) {
+        stepIndex++
+        const depFailed = group.some(ch => ch.requires.some(r => failedItems.has(r.item)))
+        if (restart || depFailed || aborted) {
+          for (const ch of group) {
+            recordOutcome({ itemId: ch.itemId, owner: ch.owner, status: 'not-run', reason: restart ? 'restart-required' : 'dependency-failed' })
+            failedItems.add(ch.itemId); failedOwners.add(ch.owner)
+          }
+          continue
+        }
+        const phase: 'installing' | 'applying' = group.some(c => c.enableChange === 'install-and-enable') ? 'installing' : 'applying'
+        publish({
+          ...state, snapshot: latest, draft, busy: true, applyingPhase: phase,
+          applyingProgress: { current: stepIndex, total: totalSteps, title: group[0].title, phase },
+        })
+        const reply = await transport.applyHost(buildApplyCommandForChanges(snapshot, plan, group, ticket, resolvedVersions))
         if (disposed || turn !== sequence) return
         if (reply.snapshot) { latest = reply.snapshot; hasFreshSnap = true; syncWatchers(latest) }
         for (const o of reply.outcomes) {
           recordOutcome(o)
-          const hasDev = plan.changes.find(c => c.itemId === o.itemId)?.devicePrefs.length
-          if (o.status === 'applied') { appliedCount++; if (!hasDev) delete draft[o.itemId] }
-          else if (o.status === 'skipped') { if (!hasDev) delete draft[o.itemId] }
-          else { failedOwners.add(o.owner); if (o.status === 'unverified') lockUnverified = true }
+          const ch = group.find(c => c.itemId === o.itemId)
+          const hasDev = Boolean(ch?.devicePrefs.length)
+          if (o.status === 'applied') {
+            appliedCount++
+            if (ch?.enableChange === 'install-and-enable' || ch?.enableChange === 'enable') freshlyEnabledOwners.add(o.owner)
+            if (!hasDev) delete draft[o.itemId]
+          } else if (o.status === 'skipped') {
+            if (ch?.enableChange === 'install-and-enable' || ch?.enableChange === 'enable') freshlyEnabledOwners.add(o.owner)
+            if (!hasDev) delete draft[o.itemId]
+          } else {
+            failedItems.add(o.itemId); failedOwners.add(o.owner)
+            if (o.status === 'unverified') lockUnverified = true
+            if (o.status === 'restart-required') restart = true
+          }
         }
-        if (reply.status !== 'applied') { status = reply.status; if (reply.status === 'unverified') lockUnverified = true }
+        foldStatus(reply.status)
       }
-      const devChanges = plan.changes.filter(c => c.devicePrefs.length > 0)
       if (devChanges.length && !['stale', 'conflict', 'restart-required'].includes(status)) {
         const fresh = await transport.fetchSnapshot(locale).catch(() => undefined)
         if (disposed || turn !== sequence) return
         if (fresh) { latest = fresh; hasFreshSnap = true; syncWatchers(latest) }
         for (const ch of devChanges) {
+          stepIndex++
           if (failedOwners.has(ch.owner)) { recordOutcome({ itemId: ch.itemId, owner: ch.owner, status: 'not-run' }); continue }
+          publish({
+            ...state, snapshot: latest, draft, busy: true, applyingPhase: 'applying',
+            applyingProgress: { current: stepIndex, total: totalSteps, title: ch.title, phase: 'applying' },
+          })
           const liveItem = latest.items.find(i => i.id === ch.itemId)
           if (latest.bundles[ch.owner]?.rowState !== 'active' || !liveItem?.options.some(o => o.id === ch.optionId)) {
             recordOutcome({ itemId: ch.itemId, owner: ch.owner, status: 'stale', reason: 'inactive' })
             if (status === 'applied') status = 'stale'
             continue
           }
+          const justEnabled = freshlyEnabledOwners.has(ch.owner)
+          if (justEnabled) {
+            const ready = await prefs.waitForReady(ch.itemId, 5_000)
+            if (disposed || turn !== sequence) return
+            if (!ready) {
+              recordOutcome({ itemId: ch.itemId, owner: ch.owner, status: 'unverified', reason: 'provider-timeout' })
+              foldStatus('unverified')
+              continue
+            }
+          }
           let failed: ItemApplyOutcome | undefined, wrote = false
           for (const p of ch.devicePrefs) {
-            const r = await prefs.applyPreference(ch.itemId, p.prefId, p.after, ch.baselineDevicePrefs[p.prefId])
+            const expectedBefore = justEnabled ? undefined : ch.baselineDevicePrefs[p.prefId]
+            const r = await prefs.applyPreference(ch.itemId, p.prefId, p.after, expectedBefore)
             if (disposed || turn !== sequence) return
             if (r.status === 'applied') wrote = true
             else if (r.status !== 'skipped') { if (r.status === 'unverified') lockUnverified = true; failed = { itemId: ch.itemId, owner: ch.owner, status: r.status, reason: p.prefId }; break }
@@ -199,10 +292,27 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
     await prefs.refreshAll()
     if (disposed || turn !== sequence) return
     recompute({
-      mode: 'standalone', snapshot: latest, draft, busy: false, applyingPhase: undefined, outcomes,
+      mode: 'standalone', snapshot: latest, draft, busy: false, applyingPhase: undefined, applyingProgress: undefined, outcomes,
       notice: { count: appliedCount, status }, dismissedNotice: false,
       error: lockUnverified ? 'unverified' : status === 'stale' ? 'stale' : undefined,
     })
+  }
+
+  async function previewInstalls(owners: string[]): Promise<InstallPreviewResponse> {
+    if (disposed || !owners.length) return { version: 1, status: 'failed', packages: [] }
+    if (!transport.previewInstalls) {
+      const snap = state.snapshot
+      const packages = owners.map(owner => {
+        const info = snap?.installInfo[owner]
+        return info
+          ? { owner, status: 'ready' as const, version: info.version, ...(snap?.registries.expected ? { registry: snap.registries.expected } : {}) }
+          : { owner, status: 'unavailable' as const, reason: 'missing-install-info' }
+      })
+      return { version: 1, status: packages.every(p => p.status === 'ready') ? 'ready' : 'failed', packages }
+    }
+    const reply = await transport.previewInstalls(locale, owners)
+    if (!disposed && reply.snapshot) { syncWatchers(reply.snapshot); recompute({ snapshot: reply.snapshot }) }
+    return reply
   }
 
   async function previewUniverse(): Promise<UniversePreviewResponse> {
@@ -220,9 +330,11 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
   }
 
   return {
-    prefs, refresh, apply, previewUniverse, installUniverse,
+    prefs, refresh, apply, previewInstalls, previewUniverse, installUniverse,
     selectItem: (id: string, opt: string) => editDraft((s, d, dr) => selectItemDraft(s, d, dr, id, opt)),
     togglePreset: (id: string, on: boolean) => editDraft((s, d, dr) => togglePresetDraft(s, d, dr, id, on)),
+    selectRecommended: () => editDraft((s, d, dr) => selectAllPresetsDraft(s, d, dr)),
+    toggleTweakGroup: (id: string, on: boolean) => editDraft((s, d, dr) => toggleTweakGroupDraft(s, d, dr, id, on)),
     toggleCollection: (id: string, on: boolean) => editDraft((s, d, dr) => toggleCollectionDraft(s, d, dr, id, on)),
     revertItem(id: string) { if (!disposed && !state.busy) { prefs.clearError(id); recompute({ draft: revertItemDraft(state.draft, id), notice: undefined, outcomes: undefined, dismissedNotice: false }) } },
     async cancel() { if (!disposed && !state.busy) { prefs.clearError(); recompute({ draft: {}, refreshing: true, notice: undefined, outcomes: undefined, dismissedNotice: false, error: undefined }); await refresh() } },

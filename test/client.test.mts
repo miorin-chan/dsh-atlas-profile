@@ -7,7 +7,7 @@ import { parseDeclaration } from '../lib/contract.js'
 import { PROFILE_ROUTE, type StandaloneSnapshot } from '../lib/planner.js'
 import {
   BUNDLED_PACKAGE_FALLBACKS, builtinCollections, bundledFallbackItems, bundledInstallInfo,
-  bundledPresets, fallbackGroupOf, standardGroups,
+  bundledPresets, bundledTweakGroups, fallbackGroupOf, standardGroups,
 } from '../lib/presets.js'
 
 const viewOwner = '@miorin/dsh-session-list-toggle'
@@ -487,6 +487,18 @@ test('the settings section loads under a desktop transport object without fetch'
   assert.equal(ui.find('preset', 'focus').props['data-state'], 'on')
 })
 
+function mockPreviewInstalls(cmd: { owners: string[] }, snap: StandaloneSnapshot) {
+  return {
+    version: 1, status: 'ready', ticket: 'test-ticket',
+    packages: cmd.owners.map(owner => ({
+      owner,
+      status: snap.bundles[owner]?.installed ? 'already-installed' : 'ready',
+      version: snap.installInfo[owner]?.version ?? '0.1.0',
+      ...(snap.registries.expected ? { registry: snap.registries.expected } : {}),
+    })),
+  }
+}
+
 function buildBundledSnap(
   activeOwners: string[],
   opts: {
@@ -496,8 +508,8 @@ function buildBundledSnap(
   } = {},
 ): StandaloneSnapshot {
   const installInfo = bundledInstallInfo('zh')
-  const bundles: StandaloneSnapshot['bundles'] = { ...opts.extraBundles }
-  const items: StandaloneSnapshot['items'] = []
+  const bundles: StandaloneSnapshot['bundles'] = {}
+  const itemsById = new Map<string, StandaloneSnapshot['items'][number]>()
   for (const owner of Object.keys(BUNDLED_PACKAGE_FALLBACKS)) {
     const active = activeOwners.includes(owner)
     bundles[owner] = {
@@ -506,7 +518,7 @@ function buildBundledSnap(
       metaTitle: installInfo[owner].title, metaDescription: installInfo[owner].description,
     }
     for (const item of bundledFallbackItems(owner, 'zh')) {
-      items.push({
+      itemsById.set(item.id, {
         ...item,
         group: item.group ?? fallbackGroupOf(owner),
         ...(owner === '@miorin/dsh-aggressive-sidebar' && active ? { imageUrl: '/api/dsh-atlas-profile/asset?owner=x&path=atlas/a.svg' } : {}),
@@ -516,16 +528,18 @@ function buildBundledSnap(
       })
     }
   }
-  if (opts.extraItems) items.push(...opts.extraItems)
+  if (opts.extraBundles) Object.assign(bundles, opts.extraBundles)
+  if (opts.extraItems) for (const item of opts.extraItems) itemsById.set(item.id, item)
   return {
     version: 1, locale: 'zh', registries: { expected: 'https://registry.npmjs.org/' },
     bundles, installInfo, groups: standardGroups('zh'), collections: builtinCollections('zh'),
-    presets: bundledPresets('zh'), items, problems: [],
+    presets: bundledPresets('zh'), tweakGroups: bundledTweakGroups('zh'), items: [...itemsById.values()], problems: [],
   }
 }
 
 test('standalone profile previews offline presets, confirms installs with cancel focus, and merges shared drafts', async t => {
-  const posts: unknown[] = []
+  const applyPosts: Array<{ operations: Array<{ itemId: string; owner: string }>; ticket?: string }> = []
+  const previewPosts: Array<{ owners: string[] }> = []
   let currentSnap = buildBundledSnap([])
   t.mock.method(globalThis, 'fetch', async (url: string, init?: RequestInit) => {
     if (!init?.method || init.method === 'GET') {
@@ -534,7 +548,11 @@ test('standalone profile previews offline presets, confirms installs with cancel
     }
     assert.equal(url, PROFILE_ROUTE)
     const cmd = JSON.parse(String(init.body))
-    posts.push(cmd)
+    if (cmd.action === 'preview-installs') {
+      previewPosts.push(cmd)
+      return Response.json(mockPreviewInstalls(cmd, currentSnap))
+    }
+    applyPosts.push(cmd)
     return Response.json({
       version: 1, status: 'applied',
       outcomes: cmd.operations.map((op: { itemId: string; owner: string }) => ({ itemId: op.itemId, owner: op.owner, status: 'applied' })),
@@ -542,23 +560,26 @@ test('standalone profile previews offline presets, confirms installs with cancel
     })
   })
 
-  // 1. Fresh offline profile: presets show missing counts, search filters, install modal defaults focus to cancel.
+  // 1. Fresh offline profile: presets show missing counts, search filters, install modal inspects versions and defaults focus to cancel.
   const ui = await mount(t)
   assert.match(ui.text(), /缺少 3 项/)
   await ui.search('旧标题')
   assert.ok(ui.find('preset', 'focus'))
   await ui.search('')
+  assert.equal(previewPosts.length, 0)
 
   const focusBox = ui.find('preset', 'focus').findByType('checkbox-stub' as any).props
   await act(async () => focusBox.onChange())
-  await ui.click('apply') // Opens install review modal
+  assert.equal(previewPosts.length, 0)
+  await ui.click('apply') // Opens install review modal and inspects live versions
+  assert.equal(previewPosts.length, 1)
   assert.match(ui.text(), /@miorin\/dsh-workspace-switcher@/)
   assert.match(ui.text(), /https:\/\/registry\.npmjs\.org\//)
   assert.equal(ui.action('cancel-install').props['data-modal-autofocus'], '')
   await ui.click('cancel-install')
-  assert.equal(posts.length, 0)
+  assert.equal(applyPosts.length, 0)
   await ui.click('cancel')
-  assert.equal(posts.length, 0)
+  assert.equal(applyPosts.length, 0)
 
   // 2. Shared draft: all 5 active -> turn off focus -> complete background -> counts disappears from pending changes!
   await ui.unmount()
@@ -592,9 +613,9 @@ test('standalone profile previews offline presets, confirms installs with cancel
   await act(async () => ui.find('atlas-reset', '@miorin/dsh-workspace-switcher#enabled').props.onClick({ detail: 1 }))
   assert.deepEqual(ui.values('atlas-change'), ['@miorin/dsh-session-title-history#enabled'])
   await ui.click('apply')
-  assert.equal(posts.length, 1)
-  assert.equal((posts[0] as any).operations.length, 1)
-  assert.equal((posts[0] as any).operations[0].itemId, '@miorin/dsh-session-title-history#enabled')
+  assert.equal(applyPosts.length, 1)
+  assert.equal(applyPosts[0].operations.length, 1)
+  assert.equal(applyPosts[0].operations[0].itemId, '@miorin/dsh-session-title-history#enabled')
 })
 
 test('standalone layout preview reflects inherited defaults, cross-plugin drafts, search filters, and cancel restoration', async t => {
@@ -668,7 +689,7 @@ test('standalone layout preview reflects inherited defaults, cross-plugin drafts
 
   // 3. Search filtering hides layout preview when neither wide-layout nor subtle-sidebar matches, and restores on matching query.
   await ui.search('Claude')
-  assert.ok(ui.find('group', '@miorin/dsh-atlas-profile#layout'))
+  assert.ok(ui.find('tweak-group', 'appearance'))
   assert.deepEqual(ui.values('atlas-preview'), [])
   await ui.search('右栏')
   assert.deepEqual(ui.values('atlas-preview'), ['start', 'open'])
@@ -716,21 +737,27 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
       preferences: [], scopes: { enabled: true, profile: false, device: false }, source: 'installed' as const, profileSaved: {}, profileWritable: {},
     },
   })
-  const inputItem = extraGroup('input', '@miorin/dsh-quick-phrases', '常用附言')
-  const readItem = extraGroup('read', '@miorin/dsh-preview-file-navigation', '工作区文件')
-  let nextApplyResponse: (() => unknown) | undefined
+  const inputItem = extraGroup('input', '@community/custom-input', '自定义输入扩展')
+  const readItem = extraGroup('read', '@community/custom-read', '自定义阅读扩展')
+  const findItem = extraGroup('find', '@community/custom-find', '自定义查找扩展')
+  const layoutItem = extraGroup('layout', '@community/custom-layout', '自定义外观扩展')
+  let nextApplyResponse: ((cmd: { operations: Array<{ itemId: string; owner: string }> }) => unknown) | undefined
   let currentSnap: StandaloneSnapshot = {
     ...buildBundledSnap(['@miorin/dsh-approval-inbox', '@miorin/dsh-activity-hub'], {
-      extraBundles: { [inputItem.bundle.owner]: inputItem.bundle, [readItem.bundle.owner]: readItem.bundle },
-      extraItems: [inputItem.item, readItem.item],
+      extraBundles: {
+        [inputItem.bundle.owner]: inputItem.bundle, [readItem.bundle.owner]: readItem.bundle,
+        [findItem.bundle.owner]: findItem.bundle, [layoutItem.bundle.owner]: layoutItem.bundle,
+      },
+      extraItems: [inputItem.item, readItem.item, findItem.item, layoutItem.item],
     }),
     registries: { expected: 'https://registry.npmjs.org/' },
   }
   t.mock.method(globalThis, 'fetch', async (_url: string, init?: RequestInit) => {
     if (!init?.method || init.method === 'GET') return Response.json(currentSnap)
     const cmd = JSON.parse(String(init.body))
+    if (cmd.action === 'preview-installs') return Response.json(mockPreviewInstalls(cmd, currentSnap))
     posts.push(cmd)
-    return Response.json(nextApplyResponse ? nextApplyResponse() : { version: 1, status: 'applied', outcomes: [], snapshot: currentSnap })
+    return Response.json(nextApplyResponse ? nextApplyResponse(cmd) : { version: 1, status: 'applied', outcomes: [], snapshot: currentSnap })
   })
 
   // 1. Search matches 布局示意 and Escape clears non-empty search without bubbling, while empty Escape bubbles normally.
@@ -763,7 +790,7 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
   assert.equal(inputGroup().props.open, false)
   assert.equal(layoutGroup().props.open, true)
   // Search opens all matching groups, and clearing search restores prior manual states.
-  await ui.search('常用附言')
+  await ui.search('自定义输入扩展')
   assert.equal(inputGroup().props.open, true)
   await ui.search('')
   assert.equal(inputGroup().props.open, false)
@@ -793,19 +820,27 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
   t.mock.method(globalThis, 'fetch', origFetch)
   assert.equal(ui.find('preset', 'focus').props['data-state'], 'on')
   await ui.click('apply')
-  nextApplyResponse = () => ({
-    version: 1, status: 'partial',
-    outcomes: [
-      { itemId: '@miorin/dsh-workspace-switcher#enabled', owner: '@miorin/dsh-workspace-switcher', status: 'applied' },
-      { itemId: '@miorin/dsh-session-title-history#enabled', owner: '@miorin/dsh-session-title-history', status: 'installed-only', reason: 'extra-requires' },
-      { itemId: '@miorin/dsh-collapsed-sidebar-status#enabled', owner: '@miorin/dsh-collapsed-sidebar-status', status: 'not-run', reason: 'dependency-failed' },
-      { itemId: inputItem.item.id, owner: inputItem.bundle.owner, status: 'restart-required' },
-      { itemId: readItem.item.id, owner: readItem.bundle.owner, status: 'unverified' },
-    ],
-    snapshot: currentSnap,
-  })
+  const scripted: Record<string, { status: string; outcomes: Array<{ itemId: string; owner: string; status: string; reason?: string }> }> = {
+    '@miorin/dsh-workspace-switcher#enabled': {
+      status: 'applied',
+      outcomes: [{ itemId: '@miorin/dsh-workspace-switcher#enabled', owner: '@miorin/dsh-workspace-switcher', status: 'applied' }],
+    },
+    '@miorin/dsh-session-title-history#enabled': {
+      status: 'partial',
+      outcomes: [{ itemId: '@miorin/dsh-session-title-history#enabled', owner: '@miorin/dsh-session-title-history', status: 'installed-only', reason: 'extra-requires' }],
+    },
+    '@miorin/dsh-collapsed-sidebar-status#enabled': {
+      status: 'unverified',
+      outcomes: [
+        { itemId: '@miorin/dsh-collapsed-sidebar-status#enabled', owner: '@miorin/dsh-collapsed-sidebar-status', status: 'not-run', reason: 'dependency-failed' },
+        { itemId: inputItem.item.id, owner: inputItem.bundle.owner, status: 'restart-required' },
+        { itemId: readItem.item.id, owner: readItem.bundle.owner, status: 'unverified' },
+      ],
+    },
+  }
+  nextApplyResponse = cmd => ({ version: 1, ...scripted[cmd.operations[0].itemId], snapshot: currentSnap })
   await ui.click('confirm')
-  assert.equal(posts.length, 1)
+  assert.equal(posts.length, 3)
 
   // 4. Per-item outcomes render every item status and installed-only explanation; dismissing hides outcomes while keeping remaining draft & unverified lock.
   assert.deepEqual(ui.values('atlas-outcome'), [
@@ -988,11 +1023,11 @@ test('beside a linked list every entry leads there, and a package leads back to 
   assert.deepEqual([own!.index, ui.values('atlas-guide')], [0, []])
   await ui.search('zzz')
   assert.ok(!ui.values('atlas-item').length)
-  const places = [own, await ask(viewOwner, 1), await ask(viewOwner, 2)]
+  const places = [own, await ask(viewOwner, 1), await ask(viewOwner, 2), await ask(viewOwner, 3)]
   assert.equal(ui.find('atlas-search', '').props.value, '')
-  assert.deepEqual(places.map(place => [place!.index, place!.total]), [[0, 3], [1, 3], [2, 3]])
-  assert.equal(places[2]!.title, '在多个项目间切换', 'presets come after the settings of the package')
-  assert.deepEqual(await ask(viewOwner, 3), own, 'the turns start over')
+  assert.deepEqual(places.map(place => [place!.index, place!.total]), [[0, 4], [1, 4], [2, 4], [3, 4]])
+  assert.equal(places[3]!.title, '在多个项目间切换', 'presets come after the settings of the package')
+  assert.deepEqual(await ask(viewOwner, 4), own, 'the turns start over')
   assert.equal(await ask('@test/unknown', 0), undefined)
 
   await act(async () => ui.find('atlas-locate', viewSetting).props.onClick())
@@ -1065,12 +1100,15 @@ test('an unfamiliar settings shell falls back to the package page of Profile', a
 
 test('the guide asks one question at a time, only drafts until review, and steps aside once finished', async t => {
   const posts: Array<{ operations: Array<{ itemId: string }> }> = []
-  let currentSnap = buildBundledSnap(['@miorin/dsh-activity-hub'])
+  let activeOwners = ['@miorin/dsh-activity-hub']
+  let currentSnap = buildBundledSnap(activeOwners)
   t.mock.method(globalThis, 'fetch', async (_url: string, init?: RequestInit) => {
     if (!init?.method || init.method === 'GET') return Response.json(currentSnap)
     const cmd = JSON.parse(String(init.body))
+    if (cmd.action === 'preview-installs') return Response.json(mockPreviewInstalls(cmd, currentSnap))
     posts.push(cmd)
-    currentSnap = buildBundledSnap(['@miorin/dsh-activity-hub', ...cmd.operations.map((op: { owner: string }) => op.owner)])
+    activeOwners = [...new Set([...activeOwners, ...cmd.operations.map((op: { owner: string }) => op.owner)])]
+    currentSnap = buildBundledSnap(activeOwners)
     return Response.json({
       version: 1, status: 'applied', snapshot: currentSnap,
       outcomes: cmd.operations.map((op: { itemId: string; owner: string }) => ({ itemId: op.itemId, owner: op.owner, status: 'applied' })),
@@ -1084,13 +1122,14 @@ test('the guide asks one question at a time, only drafts until review, and steps
   assert.deepEqual(ui.values('atlas-guide'), ['projects'])
   assert.deepEqual(ui.values('preset'), ['projects'])
   assert.equal(ui.find('preset', 'projects').props['data-state'], 'off')
-  assert.deepEqual(ui.values('action'), ['next'])
+  assert.deepEqual(ui.values('action'), ['tip', 'next'])
+  assert.ok(ui.find('atlas-quick-select', ''))
   assert.match(ui.text(), /跳过/)
   assert.equal(storage.size, 0)
 
   await pick('projects')
   assert.match(ui.text(), /下一步/)
-  assert.deepEqual(ui.values('action'), ['review', 'next'])
+  assert.deepEqual(ui.values('action'), ['tip', 'review', 'next'])
   await ui.click('next')
   assert.deepEqual(ui.values('preset'), ['sidebar-inbox', 'background'])
   // Activity hub already runs, so one of the two choices is partly on without a draft of its own.
@@ -1115,7 +1154,7 @@ test('the guide asks one question at a time, only drafts until review, and steps
   assert.deepEqual(ui.values('atlas-guide'), ['waiting'])
   assert.ok(ui.values('action').includes('review'))
 
-  // Review lists every change without unfolding, then the native confirmation installs them.
+  // Review lists every change without unfolding, then the native confirmation installs progressively one package per step.
   await ui.click('review')
   assert.deepEqual(ui.values('atlas-guide'), ['review'])
   assert.deepEqual(ui.values('atlas-change').sort(), [
@@ -1125,8 +1164,8 @@ test('the guide asks one question at a time, only drafts until review, and steps
   await ui.click('apply')
   assert.equal(posts.length, 0)
   await ui.click('confirm')
-  assert.equal(posts.length, 1)
-  assert.equal(posts[0].operations.length, 3)
+  assert.equal(posts.length, 3)
+  assert.deepEqual(posts.map(p => p.operations.length), [1, 1, 1])
 
   assert.match(ui.text(), /已应用 3 项更改/)
   assert.deepEqual(ui.values('atlas-change'), [])
@@ -1225,17 +1264,24 @@ test('tips draft a prompt without sending it, point at known plugins and stay pl
   assert.equal(ui.find('atlas-search', '').props.value, '引用到新对话')
   assert.deepEqual(ui.values('atlas-item'), [`${mention}#enabled`])
 
-  // Not bundled and no Universe: words only. Universe adds a way there.
+  // Bundled tweaks (like dsh-session-rewind) now link directly into All settings even without Universe.
   await ui.click('next-tip')
   assert.deepEqual(ui.values('atlas-tip'), ['rephrase'])
+  assert.ok(ui.values('action').includes('tip'))
+  // Advance to the note tip (dsh-sideby-note), which is a standalone tool not bundled in Profile: words only without Universe.
+  await ui.click('next-tip') // done
+  await ui.click('next-tip') // unread
+  await ui.click('next-tip') // note
+  assert.deepEqual(ui.values('atlas-tip'), ['note'])
   assert.ok(!ui.values('action').includes('tip'))
+  const notePlugin = '@miorin/dsh-sideby-note'
   const openDiscovery = t.mock.fn()
   await act(async () => { ui.attach('atlasUniverse', {
     refresh: async () => {}, getSnapshot: () => ({ members: [] }), subscribe: () => () => {}, open: () => {},
-    suggestions: () => [{ name: rewind, text: '改写之前的消息' }], openDiscovery,
+    suggestions: () => [{ name: notePlugin, text: '随手记笔记' }], openDiscovery,
   }) })
   await ui.click('tip')
-  assert.deepEqual(openDiscovery.mock.calls[0].arguments, [rewind])
+  assert.deepEqual(openDiscovery.mock.calls[0].arguments, [notePlugin])
 
   // The guide does not repeat a choice that is already on the page.
   await ui.show('guide')
@@ -1322,4 +1368,65 @@ test('Universe banner guides installation without touching drafts and hides once
   const ui3 = await mount(t, ['pluginManager/installBundle'])
   assert.deepEqual(ui3.values('atlas-companion-banner'), ['universe'])
   assert.equal(ui3.find('atlas-companion-install', 'universe').props.disabled, true)
+})
+
+test('DSH tweaks section, guide quick-select, single-pass device preference unlock, and install preview retry', async t => {
+  let failPreview = true
+  const currentSnap = buildBundledSnap([])
+  t.mock.method(globalThis, 'fetch', async (_url: string, init?: RequestInit) => {
+    if (!init?.method || init.method === 'GET') return Response.json(currentSnap)
+    const cmd = JSON.parse(String(init.body))
+    if (cmd.action === 'preview-installs') {
+      if (failPreview) {
+        return Response.json({
+          version: 1, status: 'partial',
+          packages: cmd.owners.map((owner: string, idx: number) => idx === 0
+            ? { owner, status: 'unavailable', reason: 'not-found' }
+            : { owner, status: 'ready', version: '0.1.0', registry: 'https://registry.npmjs.org/' }),
+        })
+      }
+      return Response.json(mockPreviewInstalls(cmd, currentSnap))
+    }
+    return Response.json({ version: 1, status: 'applied', outcomes: [], snapshot: currentSnap })
+  })
+
+  // 1. Fresh guide: quick-select stages all 6 core presets, unlocks list-view on step 4 immediately, and hides itself.
+  const ui = await mount(t, [], undefined, new Map())
+  assert.deepEqual(ui.values('atlas-guide'), ['projects'])
+  await act(async () => { ui.find('atlas-quick-select', '').props.onClick() })
+  assert.deepEqual(ui.values('atlas-quick-select'), [])
+  assert.equal(ui.find('preset', 'projects').props['data-state'], 'on')
+  await ui.step('window')
+  assert.deepEqual(ui.values('atlas-item'), [
+    '@miorin/dsh-aggressive-sidebar#wide-layout',
+    '@miorin/dsh-session-list-toggle#default-view',
+  ])
+  const listViewButtons = ui.find('atlas-item', '@miorin/dsh-session-list-toggle#default-view')
+    .findAll(n => n.type === 'button' && n.props['data-option'] !== undefined)
+  assert.equal(listViewButtons.every(b => b.props.disabled === false), true)
+  await act(async () => listViewButtons[0].props.onClick())
+  assert.match(ui.text(), /插件启用后将一并应用此偏好/)
+
+  // 2. Switch to All settings: dedicated DSH tweaks section renders 6 collapsed subgroups with zero duplicate items.
+  await ui.show('all')
+  assert.deepEqual(ui.values('atlas-tweaks'), [''])
+  assert.deepEqual(ui.values('tweak-group'), ['input', 'session', 'notify', 'appearance', 'presets', 'plugins'])
+  assert.equal(ui.find('tweak-group', 'plugins').props.open, false)
+  // Every rendered data-atlas-item ID on the page must be unique (no duplicates between core groups and tweaks).
+  const itemIds = ui.values('atlas-item')
+  assert.equal(new Set(itemIds).size, itemIds.length)
+
+  // Group switch toggles all 5 plugin-management tweaks at once.
+  const pluginGroupSwitch = ui.find('tweak-group', 'plugins').findByType('summary').findByType('switch-stub' as any)
+  await act(async () => pluginGroupSwitch.props.onChange(true))
+  assert.match(ui.text(), /全部开启/)
+
+  // 3. Install modal shows unavailable package error and succeeds after retry without closing.
+  await ui.click('apply')
+  assert.match(ui.text(), /未找到兼容版本/)
+  assert.ok(ui.action('retry-install'))
+  failPreview = false
+  await ui.click('retry-install')
+  assert.ok(ui.action('confirm'))
+  await ui.click('cancel-install')
 })

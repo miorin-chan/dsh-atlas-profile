@@ -3,9 +3,11 @@ import {
   ACTIVITY_HUB_INBOX, ACTIVITY_HUB_SURFACE, parseDeclaration, pickText,
   type CollectionSpec, type GroupSpec, type LocalizedText, type ParsedSettingItem,
 } from './contract.js'
+import { BUNDLED_TWEAK_GROUPS, BUNDLED_TWEAK_PACKAGES } from './tweaks-data.js'
 
 export const PROFILE_OWNER = '@miorin/dsh-atlas-profile'
 export interface PresetSpec { id: string; title: string; description: string; members: string[] }
+export interface TweakGroupSpec { id: string; title: string; members: string[]; extras?: string[] }
 export interface PackageInstallInfo { owner: string; version: string; dsh?: string; title: string; description: string }
 
 interface FallbackPkg {
@@ -24,6 +26,9 @@ const SWITCH_SPECS: readonly { owner: string; version: string; dsh?: string; gro
 
 const LIST_VIEW_TITLE: LocalizedText = {"de":"Standardansicht der Sitzungsliste","en":"Default session list view","es":"Vista predeterminada de la lista de sesiones","fr":"Vue par défaut de la liste des sessions","ja":"セッション一覧の既定の表示","pt":"Visualização padrão da lista de sessões","ru":"Вид списка сеансов по умолчанию","zh":"会话列表默认视图"}
 const LIST_VIEW_OPTS = [{"id":"all","label":{"de":"Alle","en":"All","es":"Todas","fr":"Toutes","ja":"すべて","pt":"Todas","ru":"Все","zh":"全部"},"target":{"view":"all"}},{"id":"collapsed","label":{"de":"Eingeklappt","en":"Collapsed","es":"Contraída","fr":"Repliée","ja":"折りたたみ","pt":"Recolhida","ru":"Свёрнут","zh":"收起"},"target":{"view":"collapsed"}},{"id":"attention","label":{"de":"Handlungsbedarf","en":"Needs attention","es":"Requieren atención","fr":"À suivre","ja":"要確認","pt":"Exigem atenção","ru":"Требуют внимания","zh":"需关注"},"target":{"view":"attention"}}]
+const HIDE_LIST_TITLE: LocalizedText = {"de":"Sitzungsliste ausblenden","en":"Hide session list","es":"Ocultar lista de sesiones","fr":"Masquer la liste des sessions","ja":"セッション一覧を非表示","pt":"Ocultar lista de sessões","ru":"Скрыть список сеансов","zh":"隐藏会话列表"}
+const HIDE_LIST_DESC: LocalizedText = {"de":"Blendet die Arbeitsbereichs- und Sitzungsliste in der ausgeklappten Seitenleiste aus. Überwachte Sitzungen, Symbole der eingeklappten Leiste und die Suche bleiben verfügbar.","en":"Hide the workspace and session list in the expanded sidebar. Watched sessions, collapsed-rail actions, and sidebar search remain available.","es":"Oculta la lista de espacios de trabajo y sesiones en la barra lateral expandida. Las sesiones vigiladas, los iconos de la barra contraída y la búsqueda siguen disponibles.","fr":"Masque la liste des espaces de travail et des sessions dans la barre latérale déployée. Les sessions suivies, les icônes de la barre repliée et la recherche restent disponibles.","ja":"展開したサイドバーのワークスペースとセッション一覧を非表示にします。常駐セッション、折りたたみ時のアイコン、検索ショートカットは引き続き利用できます。","pt":"Oculta a lista de espaços de trabalho e sessões na barra lateral expandida. As sessões acompanhadas, os ícones da barra recolhida e a pesquisa continuam disponíveis.","ru":"Скрывает список рабочих областей и сеансов в развёрнутой боковой панели. Отслеживаемые сеансы, значки свёрнутой панели и поиск остаются доступны.","zh":"隐藏左侧栏的「工作区」或「会话」标题和列表。常驻会话、收起态图标与快捷键搜索仍可使用。"}
+const HIDE_LIST_OPTS = [{ id: 'off', label: OFF, target: { hidden: false } }, { id: 'on', label: ON, target: { hidden: true } }]
 const WIDE_TITLE: LocalizedText = {"de":"Rechtes Panel","en":"Right panel layout","es":"Panel derecho","fr":"Panneau droit","ja":"右パネルの配置","pt":"Painel direito","ru":"Правая панель","zh":"右栏布局"}
 const WIDE_OPTS = [{"id":"native","label":{"de":"Standard","en":"Original","es":"Original","fr":"Original","ja":"標準","pt":"Original","ru":"Исходный","zh":"原有布局"},"target":{"enabled":false}},{"id":"keep-left","label":{"de":"Links behalten","en":"Keep left sidebar","es":"Mantener barra izquierda","fr":"Garder le volet gauche","ja":"左側を残す","pt":"Manter barra esquerda","ru":"Оставить левую панель","zh":"保留左栏"},"target":{"enabled":true,"mode":"left-sidebar"}},{"id":"full","label":{"de":"Vollbild","en":"Fullscreen","es":"Pantalla completa","fr":"Plein écran","ja":"全画面","pt":"Tela cheia","ru":"На весь экран","zh":"全屏"},"target":{"enabled":true,"mode":"fullscreen"}}]
 
@@ -40,10 +45,14 @@ const FALLBACKS: readonly FallbackPkg[] = [
     title: {"en":"Three sidebar list modes","zh":"会话列表视图","ja":"サイドバー一覧の3つの表示モード","de":"Drei Ansichten für die Seitenleistenliste","es":"Tres modos para la lista lateral","fr":"Trois modes pour la liste latérale","pt":"Três modos para a lista lateral","ru":"Три режима списка в боковой панели"}, description: {"en":"Click the Workspaces or Sessions heading in the sidebar to switch between all sessions, a collapsed list, and only those needing attention.","zh":"点击侧栏的「工作区」或「会话」标题，在「全部」「收起」「需关注」之间切换。","ja":"サイドバーの「ワークスペース」または「セッション」の見出しをクリックすると、すべて表示、折りたたみ、要確認のみを切り替えられます。","de":"Klicken Sie in der Seitenleiste auf „Arbeitsbereiche“ oder „Sitzungen“, um zwischen allen Sitzungen, eingeklappter Liste und Sitzungen mit Handlungsbedarf zu wechseln.","es":"Haga clic en el encabezado de espacios de trabajo o sesiones de la barra lateral para alternar entre todas, la lista contraída y solo las que requieren atención.","fr":"Cliquez sur le titre des espaces de travail ou des sessions dans la barre latérale pour afficher toutes les sessions, replier la liste ou ne garder que celles à suivre.","pt":"Clique no título de espaços de trabalho ou sessões na barra lateral para alternar entre todas, lista recolhida e apenas as que exigem atenção.","ru":"Нажмите заголовок рабочих областей или сеансов на боковой панели, чтобы переключаться между всеми сеансами, свёрнутым списком и требующими внимания."},
     declaration: () => ({
       version: 1, owner: "@miorin/dsh-session-list-toggle",
-      preferences: [{ id: 'view', scope: 'device', values: ['all', 'collapsed', 'attention'] }],
+      preferences: [
+        { id: 'view', scope: 'device', values: ['all', 'collapsed', 'attention'] },
+        { id: 'hidden', scope: 'device', values: [false, true] },
+      ],
       items: [
-        { id: 'enabled', control: 'switch', title: {"de":"Drei Ansichten für die Seitenleistenliste","en":"Three sidebar list modes","es":"Tres modos para la lista lateral","fr":"Trois modes pour la liste latérale","ja":"サイドバー一覧の3つの表示モード","pt":"Três modos para a lista lateral","ru":"Три режима списка в боковой панели","zh":"会话列表视图"}, options: switchOpts() },
+        { id: 'enabled', control: 'switch', keywords: { zh: ['普通列表', '常规列表'] }, title: {"de":"Drei Ansichten für die Seitenleistenliste","en":"Three sidebar list modes","es":"Tres modos para la lista lateral","fr":"Trois modes pour la liste latérale","ja":"サイドバー一覧の3つの表示モード","pt":"Três modos para a lista lateral","ru":"Три режима списка в боковой панели","zh":"会话列表视图"}, options: switchOpts() },
         { id: 'default-view', control: 'choice', title: LIST_VIEW_TITLE, options: LIST_VIEW_OPTS },
+        { id: 'hide-list', control: 'choice', keywords: { zh: ['普通列表', '常规列表'] }, title: HIDE_LIST_TITLE, description: HIDE_LIST_DESC, options: HIDE_LIST_OPTS },
       ],
     }),
   },
@@ -56,6 +65,10 @@ const FALLBACKS: readonly FallbackPkg[] = [
       items: [{ id: 'wide-layout', control: 'choice', title: WIDE_TITLE, options: WIDE_OPTS }],
     }),
   },
+  ...BUNDLED_TWEAK_PACKAGES.map(p => ({
+    owner: p.owner, version: p.version, ...(p.dsh ? { dsh: p.dsh } : {}), group: p.group,
+    title: p.title, description: p.description, declaration: () => p.settings,
+  })),
 ]
 
 export const BUNDLED_PACKAGE_FALLBACKS: Readonly<Record<string, FallbackPkg>> = Object.fromEntries(FALLBACKS.map(p => [p.owner, p]))
@@ -74,6 +87,11 @@ export const builtinCollections = (locale: string): CollectionSpec[] => [{
 
 export const bundledPresets = (locale: string): PresetSpec[] =>
   PRESETS.map(p => ({ id: p.id, title: pickText(p.title, locale), description: pickText(p.description, locale), members: [...p.members] }))
+
+export const bundledTweakGroups = (locale: string): TweakGroupSpec[] =>
+  BUNDLED_TWEAK_GROUPS.map(g => ({
+    id: g.id, title: pickText(g.title, locale), members: [...g.members], ...(g.extras ? { extras: [...g.extras] } : {}),
+  }))
 
 export function bundledInstallInfo(locale: string): Record<string, PackageInstallInfo> {
   return Object.fromEntries(FALLBACKS.map(p => [p.owner, {

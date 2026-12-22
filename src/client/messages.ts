@@ -139,6 +139,17 @@ export const zh = {
   universeUnavailable: '在当前注册表中未找到可安装的万物版本。',
   universeScripts: '构建脚本需要授权，请前往「插件 → 添加插件」核对并安装。',
   universeFailed: '暂时无法安装万物，请重试或前往插件管理查看。',
+  tweaksHeading: 'DSH 小配置',
+  tweaksDesc: '对 DSH 交互、会话、外观和快捷键的轻量微调，按需开启。',
+  tweakCount: '已开启 {on} / {total}',
+  selectRecommended: '全选常用体验',
+  preferencePendingEnable: '插件启用后将一并应用此偏好',
+  installChecking: '正在查询可安装版本…',
+  installPreviewUnavailable: '当前注册表中部分插件未找到兼容版本，请重试或取消对应选项。',
+  installPkgUnavailable: '未找到兼容版本',
+  installPkgAlready: '已安装，将直接启用',
+  progressInstallingStep: '正在安装并启用（{current}/{total}）：{title}…',
+  progressApplyingStep: '正在应用（{current}/{total}）：{title}…',
 }
 export type ProfileLabelKey = keyof typeof zh
 export type Messages = Record<ProfileLabelKey, string>
@@ -285,4 +296,15 @@ export const en: Messages = {
   universeUnavailable: 'No installable version of Universe was found in the current registry.',
   universeScripts: 'Build scripts need approval. Review them in Plugins → Add plugin.',
   universeFailed: 'Could not install Universe right now. Try again or check Plugins.',
+  tweaksHeading: 'DSH tweaks',
+  tweaksDesc: 'Optional lightweight adjustments for DSH interaction, sessions, appearance and shortcuts.',
+  tweakCount: '{on} / {total} on',
+  selectRecommended: 'Select common presets',
+  preferencePendingEnable: 'Will be saved once the plugin is enabled',
+  installChecking: 'Checking available versions…',
+  installPreviewUnavailable: 'Some packages have no compatible version in the current registry. Retry or uncheck them.',
+  installPkgUnavailable: 'No compatible version found',
+  installPkgAlready: 'Already installed; will enable',
+  progressInstallingStep: 'Installing and enabling ({current}/{total}): {title}…',
+  progressApplyingStep: 'Applying ({current}/{total}): {title}…',
 }

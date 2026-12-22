@@ -5,7 +5,7 @@ import {
   type CollectionSpec, type GroupSpec, type OptionRef, type ParsedSettingItem, type PreferenceScope,
   type PreferenceValue, type SavedPreference, type SettingOption,
 } from './contract.js'
-import type { PackageInstallInfo, PresetSpec } from './presets.js'
+import type { PackageInstallInfo, PresetSpec, TweakGroupSpec } from './presets.js'
 
 export const PROFILE_ROUTE = '/api/dsh-atlas-profile'
 export const ASSET_ROUTE = '/api/dsh-atlas-profile/asset'
@@ -28,7 +28,7 @@ export interface StandaloneSnapshot {
   version: 1; locale: string
   registries: { expected?: string }
   bundles: Record<string, BundleStatus>; installInfo: Record<string, PackageInstallInfo>
-  groups: GroupSpec[]; collections: CollectionSpec[]; presets: PresetSpec[]
+  groups: GroupSpec[]; collections: CollectionSpec[]; presets: PresetSpec[]; tweakGroups?: TweakGroupSpec[]
   items: SnapshotItem[]; problems: { owner: string; title: string; reason: string }[]
 }
 
@@ -80,6 +80,11 @@ export interface CollectionEvaluation {
   collection: CollectionSpec; members: SnapshotItem[]
   actualState: GroupToggleState; previewState: GroupToggleState; pending: boolean
 }
+export interface TweakGroupEvaluation {
+  group: TweakGroupSpec; members: SnapshotItem[]; extras: SnapshotItem[]
+  actualState: GroupToggleState; previewState: GroupToggleState
+  missingMembers: string[]; pending: boolean
+}
 export interface ItemEvaluation {
   item: SnapshotItem; bundle: BundleStatus; actualOption?: SettingOption; previewOption?: SettingOption
   savedPrefs: Record<string, SavedPreference>; writablePrefs: Record<string, boolean>
@@ -88,6 +93,7 @@ export interface ItemEvaluation {
 }
 export interface EvaluatedPlan {
   items: Record<string, ItemEvaluation>; presets: PresetEvaluation[]; collections: CollectionEvaluation[]
+  tweakGroups: TweakGroupEvaluation[]
   changes: PlannedChange[]; installs: PlannedInstall[]; conflicts: PlanConflict[]
   hasHostChanges: boolean; hasDeviceChanges: boolean; canApply: boolean
 }
@@ -97,9 +103,18 @@ export interface ApplyOperation {
   expectedProfilePrefs: Record<string, SavedPreference | undefined>; expectedAffected: string[]
 }
 export interface ApplyCommand {
-  version: 1; action: 'apply'; locale: string
+  version: 1; action: 'apply'; locale: string; ticket?: string
   expectedInstalls: { owner: string; version: string; registry?: string }[]
   operations: ApplyOperation[]
+}
+export interface PreviewInstallsCommand { version: 1; action: 'preview-installs'; locale: string; owners: string[] }
+export interface InstallPreviewPackage {
+  owner: string; status: 'ready' | 'already-installed' | 'unavailable' | 'failed'
+  version?: string; registry?: string; reason?: string
+}
+export interface InstallPreviewResponse {
+  version: 1; status: 'ready' | 'already-installed' | 'partial' | 'failed'
+  ticket?: string; packages: InstallPreviewPackage[]; snapshot?: StandaloneSnapshot
 }
 export type ItemOutcomeStatus = 'applied' | 'skipped' | 'installed-only' | 'restart-required' | 'stale' | 'conflict' | 'failed' | 'unverified' | 'not-run'
 export interface ItemApplyOutcome { itemId: string; owner: string; status: ItemOutcomeStatus; reason?: string }
@@ -193,6 +208,15 @@ export function revertItemDraft(draft: DraftState, itemId: string): DraftState {
 export function togglePresetDraft(snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap, draft: DraftState, presetId: string, enable: boolean): DraftState {
   const preset = snapshot.presets.find(p => p.id === presetId)
   return preset ? preset.members.reduce((d, id) => selectItemDraft(snapshot, prefs, d, id, enable ? 'on' : 'off', `preset:${presetId}`), draft) : draft
+}
+
+export function selectAllPresetsDraft(snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap, draft: DraftState): DraftState {
+  return snapshot.presets.reduce((d, preset) => togglePresetDraft(snapshot, prefs, d, preset.id, true), draft)
+}
+
+export function toggleTweakGroupDraft(snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap, draft: DraftState, groupId: string, enable: boolean): DraftState {
+  const group = snapshot.tweakGroups?.find(g => g.id === groupId)
+  return group ? group.members.reduce((d, id) => selectItemDraft(snapshot, prefs, d, id, enable ? 'on' : 'off', `tweak:${groupId}`), draft) : draft
 }
 
 export function toggleCollectionDraft(snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap, draft: DraftState, colId: string, enable: boolean): DraftState {
@@ -321,6 +345,25 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
     const { actual, preview } = groupState(ids, [])
     return { collection, members, actualState: actual, previewState: preview, pending: ids.some(id => explicit.has(id) || implied.has(id)) }
   })
+  const tweakGroups: TweakGroupEvaluation[] = (snapshot.tweakGroups ?? []).flatMap(group => {
+    const members = group.members.map(id => ctx.get(id)?.item).filter((i): i is SnapshotItem => Boolean(i))
+    const extras = (group.extras ?? []).map(id => ctx.get(id)?.item).filter((i): i is SnapshotItem => Boolean(i))
+    if (!members.length && !extras.length) return []
+    const ids = members.map(m => m.id)
+    const missingMembers = ids.filter(id => !(ctx.get(id)?.bundle.installed))
+    const { actual, preview } = groupState(ids, missingMembers)
+    const allIds = [...ids, ...extras.map(e => e.id)]
+    return [{ group, members, extras, actualState: actual, previewState: preview, missingMembers, pending: allIds.some(id => explicit.has(id) || implied.has(id)) }]
+  })
+
+  const ownerWillBeActive = (owner: string): boolean => {
+    for (const [id, c] of ctx) {
+      if (c.item.owner !== owner) continue
+      const chosen = explicit.get(id)?.opt ?? implied.get(id)?.opt
+      if (chosen && Object.hasOwn(chosen.target, 'enabled')) return chosen.target.enabled === true
+    }
+    return (snapshot.bundles[owner]?.rowState) === 'active'
+  }
 
   const rawChanges = new Map<string, PlannedChange>(), installsMap = new Map<string, PlannedInstall>()
   for (const id of new Set([...explicit.keys(), ...implied.keys()])) {
@@ -330,6 +373,7 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
       : wantsOff && c.bundle.rowState === 'active' ? 'disable' : undefined
     const profilePrefs: PlannedPreferenceChange[] = [], devicePrefs: PlannedPreferenceChange[] = []
     let blocked = ['multi-row', 'ambiguous', 'unverified'].includes(c.bundle.rowState) ? `bundle-${c.bundle.rowState}` : undefined
+    const ownerActive = wantsOn || ownerWillBeActive(c.item.owner)
     for (const p of c.item.preferences) {
       if (!Object.hasOwn(opt.target, p.id)) continue
       const cur = c.saved[p.id], after = opt.target[p.id]
@@ -341,7 +385,7 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
       } else {
         devicePrefs.push(ch)
         if (clientPrefs[id]?.error) blocked ??= `device-${clientPrefs[id]!.error}`
-        if (!wantsOn && c.bundle.rowState !== 'active') blocked ??= 'inactive'
+        if (!ownerActive) blocked ??= 'inactive'
         else if (c.bundle.rowState === 'active' && (!c.writable[p.id] || cur?.state === 'unavailable')) blocked ??= `preference-unavailable:${p.id}`
       }
     }
@@ -406,7 +450,7 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
   }
   const installs = [...installsMap.values()]
   return {
-    items, presets, collections, changes, installs, conflicts,
+    items, presets, collections, tweakGroups, changes, installs, conflicts,
     hasHostChanges: changes.some(c => Boolean(c.enableChange) || c.profilePrefs.length > 0),
     hasDeviceChanges: changes.some(c => c.devicePrefs.length > 0),
     canApply: changes.length > 0 && conflicts.length === 0 && changes.every(c => !c.stale && !c.blocked),
@@ -421,7 +465,15 @@ export function searchPlan(
   extraTerms?: Readonly<Record<string, readonly string[]>>,
 ) {
   const q = norm(query)
-  if (!q) return { presetIds: new Set(snapshot.presets.map(p => p.id)), collectionIds: new Set(snapshot.collections.map(c => c.id)), itemIds: new Set(snapshot.items.map(i => i.id)) }
+  const tweaks = snapshot.tweakGroups ?? []
+  if (!q) {
+    return {
+      presetIds: new Set(snapshot.presets.map(p => p.id)),
+      collectionIds: new Set(snapshot.collections.map(c => c.id)),
+      tweakGroupIds: new Set(tweaks.map(g => g.id)),
+      itemIds: new Set(snapshot.items.map(i => i.id)),
+    }
+  }
   const groups = new Map(snapshot.groups.map(g => [g.id, g.title])), titles = new Map(snapshot.items.map(i => [i.id, i.title]))
   const itemIds = new Set(snapshot.items.filter(i => {
     const b = snapshot.bundles[i.owner]
@@ -432,15 +484,37 @@ export function searchPlan(
   }).map(i => i.id))
   const presetIds = new Set(snapshot.presets.filter(p => p.members.some(id => itemIds.has(id)) || norm([p.title, p.description, p.id, ...p.members.map(id => titles.get(id) ?? id)].join(' ')).includes(q)).map(p => p.id))
   const collectionIds = new Set(snapshot.collections.filter(c => snapshot.items.some(i => i.joins.includes(c.id) && itemIds.has(i.id)) || norm([c.title, c.description, c.id].filter(Boolean).join(' ')).includes(q)).map(c => c.id))
-  return { presetIds, collectionIds, itemIds }
+  const tweakGroupIds = new Set(tweaks.filter(g => {
+    const all = [...g.members, ...(g.extras ?? [])]
+    if (all.some(id => itemIds.has(id))) return true
+    if (norm([g.title, g.id].join(' ')).includes(q)) {
+      for (const id of all) itemIds.add(id)
+      return true
+    }
+    return false
+  }).map(g => g.id))
+  return { presetIds, collectionIds, tweakGroupIds, itemIds }
 }
 
-export function buildApplyCommand(snapshot: StandaloneSnapshot, plan: EvaluatedPlan): ApplyCommand {
+export function buildApplyCommandForChanges(
+  snapshot: StandaloneSnapshot,
+  plan: EvaluatedPlan,
+  subset: readonly PlannedChange[],
+  ticket?: string,
+  resolvedVersions?: Readonly<Record<string, { version: string; registry?: string }>>,
+): ApplyCommand {
   const items = new Map(snapshot.items.map(i => [i.id, i]))
+  const hostOps = subset.filter(c => Boolean(c.enableChange) || c.profilePrefs.length > 0)
+  const owners = new Set(hostOps.filter(c => c.enableChange === 'install-and-enable').map(c => c.owner))
   return {
-    version: 1, action: 'apply', locale: snapshot.locale,
-    expectedInstalls: plan.installs.map(i => ({ owner: i.owner, version: i.version, ...(i.registry ? { registry: i.registry } : {}) })),
-    operations: plan.changes.filter(c => Boolean(c.enableChange) || c.profilePrefs.length > 0).map(ch => {
+    version: 1, action: 'apply', locale: snapshot.locale, ...(ticket ? { ticket } : {}),
+    expectedInstalls: plan.installs.filter(i => owners.has(i.owner)).map(i => {
+      const resolved = resolvedVersions?.[i.owner]
+      const version = resolved?.version ?? i.version
+      const registry = resolved ? resolved.registry : i.registry
+      return { owner: i.owner, version, ...(registry ? { registry } : {}) }
+    }),
+    operations: hostOps.map(ch => {
       const item = items.get(ch.itemId)!, opt = item.options.find(o => o.id === ch.optionId)!
       const target: Record<string, PreferenceValue> = {}
       if (Object.hasOwn(opt.target, 'enabled')) target.enabled = opt.target.enabled
@@ -452,6 +526,15 @@ export function buildApplyCommand(snapshot: StandaloneSnapshot, plan: EvaluatedP
       }
     }),
   }
+}
+
+export function buildApplyCommand(
+  snapshot: StandaloneSnapshot,
+  plan: EvaluatedPlan,
+  ticket?: string,
+  resolvedVersions?: Readonly<Record<string, { version: string; registry?: string }>>,
+): ApplyCommand {
+  return buildApplyCommandForChanges(snapshot, plan, plan.changes, ticket, resolvedVersions)
 }
 
 const VALID_ROWS = new Set<RowState>(['absent', 'unselected', 'disabled', 'active', 'multi-row', 'ambiguous', 'unverified'])
@@ -469,9 +552,10 @@ function validSaved(raw: unknown): SavedPreference {
 
 export function parseSnapshotResponse(input: unknown): StandaloneSnapshot {
   if (!isPlainObject(input) || input.version !== CONTRACT_VERSION) throw Error('Unsupported profile snapshot version')
-  checkAllowedKeys(input, 'snapshot', ['version', 'locale', 'registries', 'bundles', 'installInfo', 'groups', 'collections', 'presets', 'items', 'problems'])
+  checkAllowedKeys(input, 'snapshot', ['version', 'locale', 'registries', 'bundles', 'installInfo', 'groups', 'collections', 'presets', 'items', 'problems'], ['tweakGroups'])
   if (typeof input.locale !== 'string' || !input.locale.trim() || !isPlainObject(input.registries) || !isPlainObject(input.bundles) || !isPlainObject(input.installInfo)
-    || !Array.isArray(input.groups) || !Array.isArray(input.collections) || !Array.isArray(input.presets) || !Array.isArray(input.items) || !Array.isArray(input.problems)) {
+    || !Array.isArray(input.groups) || !Array.isArray(input.collections) || !Array.isArray(input.presets) || !Array.isArray(input.items) || !Array.isArray(input.problems)
+    || (input.tweakGroups !== undefined && !Array.isArray(input.tweakGroups))) {
     throw Error('Invalid snapshot payload')
   }
   for (const [owner, b] of Object.entries(input.bundles)) {
@@ -481,8 +565,9 @@ export function parseSnapshotResponse(input: unknown): StandaloneSnapshot {
 }
 
 export function parseApplyCommand(input: unknown): ApplyCommand {
-  const cmd = checkAllowedKeys(input, 'apply command', ['version', 'action', 'locale', 'expectedInstalls', 'operations'])
+  const cmd = checkAllowedKeys(input, 'apply command', ['version', 'action', 'locale', 'expectedInstalls', 'operations'], ['ticket'])
   if (cmd.version !== CONTRACT_VERSION || cmd.action !== 'apply' || typeof cmd.locale !== 'string' || !cmd.locale.trim()
+    || (cmd.ticket !== undefined && (typeof cmd.ticket !== 'string' || !cmd.ticket.trim()))
     || !Array.isArray(cmd.expectedInstalls) || !Array.isArray(cmd.operations) || !cmd.operations.length) throw Error('Invalid apply command')
   const expectedInstalls = cmd.expectedInstalls.map((raw, i) => {
     const e = checkAllowedKeys(raw, `expectedInstalls[${i}]`, ['owner', 'version'], ['registry'])
@@ -514,7 +599,45 @@ export function parseApplyCommand(input: unknown): ApplyCommand {
       expectedProfilePrefs, expectedAffected: [...(op.expectedAffected as string[])],
     }
   })
-  return { version: 1, action: 'apply', locale: cmd.locale, expectedInstalls, operations }
+  return { version: 1, action: 'apply', locale: cmd.locale, ...(typeof cmd.ticket === 'string' ? { ticket: cmd.ticket } : {}), expectedInstalls, operations }
+}
+
+export function parsePreviewInstallsCommand(input: unknown): PreviewInstallsCommand {
+  const cmd = checkAllowedKeys(input, 'preview installs command', ['version', 'action', 'locale', 'owners'])
+  if (cmd.version !== CONTRACT_VERSION || cmd.action !== 'preview-installs' || typeof cmd.locale !== 'string' || !cmd.locale.trim()
+    || !Array.isArray(cmd.owners) || !cmd.owners.length || cmd.owners.length > 64 || !cmd.owners.every(isPackageName)) {
+    throw Error('Invalid preview-installs command')
+  }
+  return { version: 1, action: 'preview-installs', locale: cmd.locale, owners: [...new Set(cmd.owners)] }
+}
+
+const VALID_PREVIEW_PKG = new Set<InstallPreviewPackage['status']>(['ready', 'already-installed', 'unavailable', 'failed'])
+const VALID_PREVIEW_RESP = new Set<InstallPreviewResponse['status']>(['ready', 'already-installed', 'partial', 'failed'])
+
+export function parseInstallPreviewResponse(input: unknown): InstallPreviewResponse {
+  const res = checkAllowedKeys(input, 'install preview response', ['version', 'status', 'packages'], ['ticket', 'snapshot'])
+  if (res.version !== CONTRACT_VERSION || typeof res.status !== 'string' || !VALID_PREVIEW_RESP.has(res.status as InstallPreviewResponse['status'])
+    || !Array.isArray(res.packages)) {
+    throw Error('Invalid install preview response')
+  }
+  const packages: InstallPreviewPackage[] = res.packages.map((raw, i) => {
+    const p = checkAllowedKeys(raw, `packages[${i}]`, ['owner', 'status'], ['version', 'registry', 'reason'])
+    if (!isPackageName(p.owner) || typeof p.status !== 'string' || !VALID_PREVIEW_PKG.has(p.status as InstallPreviewPackage['status'])) {
+      throw Error(`Invalid install preview package[${i}]`)
+    }
+    return {
+      owner: p.owner, status: p.status as InstallPreviewPackage['status'],
+      ...(typeof p.version === 'string' && p.version ? { version: p.version } : {}),
+      ...(typeof p.registry === 'string' && p.registry ? { registry: p.registry } : {}),
+      ...(typeof p.reason === 'string' && p.reason ? { reason: p.reason } : {}),
+    }
+  })
+  const snapshot = res.snapshot !== undefined ? parseSnapshotResponse(res.snapshot) : undefined
+  return {
+    version: 1, status: res.status as InstallPreviewResponse['status'], packages,
+    ...(typeof res.ticket === 'string' && res.ticket.trim() ? { ticket: res.ticket } : {}),
+    ...(snapshot ? { snapshot } : {}),
+  }
 }
 
 export function parseApplyResponse(input: unknown): ApplyResponse {

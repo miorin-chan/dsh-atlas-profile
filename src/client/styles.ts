@@ -52,8 +52,13 @@ export const CSS = `
 [data-atlas-profile] :is(.ap-group,.ap-composite) > summary:focus-visible { outline: 2px solid var(--ap-accent); outline-offset: -2px; }
 [data-atlas-profile] :is(.ap-group,.ap-composite):not([open]) > summary .ap-chevron { transform: rotate(180deg); }
 [data-atlas-profile] :is(.ap-feature,.ap-composite,.ap-link) { margin-inline-start: 12px; border-top: var(--ap-divider); }
+[data-atlas-profile] .ap-section > .ap-composite { margin-inline-start: 0; border-top: 0; }
+[data-atlas-profile] .ap-section > .ap-composite + .ap-composite { border-top: var(--ap-divider); }
 [data-atlas-profile] .ap-composite > summary { padding-block: 10px; }
 [data-atlas-profile] .ap-composite > .ap-feature { margin-inline-start: 22px; }
+[data-atlas-profile] .ap-section > .ap-composite > .ap-feature { margin-inline-start: 12px; }
+[data-atlas-profile] .ap-tweaks-head { margin-bottom: 10px; }
+[data-atlas-profile] .ap-tweaks-head p { margin-top: 2px; }
 [data-atlas-profile] .ap-link { padding-block: 10px; flex-wrap: nowrap; }
 [data-atlas-profile] .ap-search { display: flex; align-items: center; gap: 6px; border-radius: var(--dsw-radius-md,12px);
   padding: 0 10px; background: var(--dsw-alias-bg-module-platform); border: var(--ap-divider); margin-bottom: 20px; }
@@ -144,9 +149,10 @@ export const CSS = `
 [data-atlas-profile] .ap-steps button[aria-current] { color: var(--dsw-alias-label-primary); font-weight: 500; }
 /* The bar stays put between short steps. Review has its list inside the bar instead. */
 [data-atlas-profile] .ap-guide:not([data-atlas-guide="review"]) { min-height: 330px; }
-[data-atlas-profile] .ap-step > h3 { font-size: 16px; line-height: 24px; margin-bottom: 12px; outline: none; scroll-margin-block: 96px 200px; }
+[data-atlas-profile] .ap-step-head { margin-bottom: 12px; }
+[data-atlas-profile] .ap-step-head > h3 { font-size: 16px; line-height: 24px; outline: none; scroll-margin-block: 96px 200px; }
 [data-atlas-profile] .ap-step > * + .ap-section { margin-top: 12px; }
-[data-atlas-profile] .ap-step > h3 + .ap-section { margin-top: 0; }
+[data-atlas-profile] .ap-step > .ap-step-head + .ap-section { margin-top: 0; }
 [data-atlas-profile] .ap-step .ap-scenes { padding-block: 10px; }
 [data-atlas-profile] .ap-step .ap-scene-list { grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0 -8px; }
 [data-atlas-profile] .ap-step .ap-scene { background-color: transparent; }
@@ -258,6 +264,11 @@ export const CSS = `
 [data-atlas-profile] .ap-warning { padding-inline-start: 6px; border-inline-start: 2px solid var(--dsw-alias-state-warn-primary); color: var(--dsw-alias-label-primary); }
 .ap-install-dialog[role=dialog] { max-height: 100%; overflow-wrap: anywhere; }
 .ap-install-dialog .ap-install-content { min-height: 0; overflow: auto; }
+.ap-install-dialog .ap-message { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 13px; line-height: 20px; }
+.ap-install-dialog .ap-message > :first-child { flex: none; }
+.ap-install-dialog .ap-success { color: var(--dsw-alias-state-success-primary); }
+.ap-install-dialog .ap-error { color: var(--dsw-alias-state-error-primary); }
+.ap-install-dialog .ap-warning { padding-inline-start: 6px; border-inline-start: 2px solid var(--dsw-alias-state-warn-primary); color: var(--dsw-alias-label-primary); }
 .ap-install-dialog ul { margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 20px; }
 .ap-install-dialog li { padding: 6px 10px; background: var(--dsw-alias-bg-module-platform); border-radius: var(--dsw-radius-sm); }
 .ap-install-dialog li + li { margin-top: 4px; }

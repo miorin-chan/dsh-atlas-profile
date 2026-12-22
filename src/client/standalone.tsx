@@ -6,8 +6,9 @@ import {
 import { findMatchingOption } from '../lib/contract.js'
 import {
   searchPlan, UNIVERSE_OWNER,
-  type ApplyResponse, type CollectionEvaluation, type EvaluatedPlan,
+  type ApplyResponse, type CollectionEvaluation, type EvaluatedPlan, type InstallPreviewPackage,
   type ItemApplyOutcome, type ItemEvaluation, type PlannedInstall, type PresetEvaluation,
+  type TweakGroupEvaluation,
 } from '../lib/planner.js'
 import type { createStandaloneStore, StandaloneStoreState } from '../lib/standalone-store.js'
 import { CompositeSummary } from './composite-switch.js'
@@ -44,27 +45,95 @@ const OUTCOME_KEY: Record<ItemApplyOutcome['status'], ProfileLabelKey> = {
   unverified: 'outcomeUnverified', failed: 'outcomeFailed', 'not-run': 'outcomeNotRun',
 }
 
-function InstallModal({ t, installs, onApply }: {
-  t: Translate; installs: readonly PlannedInstall[]; onApply: () => void
+type InstallModalPhase =
+  | { kind: 'loading' }
+  | { kind: 'ready'; ticket?: string; packages: InstallPreviewPackage[] }
+  | { kind: 'already' }
+  | { kind: 'error'; packages: InstallPreviewPackage[] }
+
+function InstallModal({ store, t, installs, onApply }: {
+  store: Store; t: Translate; installs: readonly PlannedInstall[]
+  onApply: (ticket?: string, resolved?: Record<string, { version: string; registry?: string }>) => void
 }) {
   const [open, setOpen] = useState(false)
-  const cancel = () => setOpen(false)
+  const [phase, setPhase] = useState<InstallModalPhase>({ kind: 'loading' })
+  const turn = useRef(0)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const snapshotInstalls = useRef(installs)
+  if (!open) snapshotInstalls.current = installs
+  useEffect(() => {
+    if (open && phase.kind === 'ready') cancelRef.current?.focus()
+  }, [open, phase.kind])
+
+  async function lookup(list: readonly PlannedInstall[]) {
+    const current = ++turn.current
+    setPhase({ kind: 'loading' })
+    try {
+      const res = await store.previewInstalls(list.map(p => p.owner))
+      if (turn.current !== current) return
+      if (res.status === 'already-installed') setPhase({ kind: 'already' })
+      else if (res.status === 'ready') setPhase({ kind: 'ready', ticket: res.ticket, packages: res.packages })
+      else setPhase({ kind: 'error', packages: res.packages })
+    } catch {
+      if (turn.current === current) setPhase({ kind: 'error', packages: [] })
+    }
+  }
+
+  const openModal = () => {
+    snapshotInstalls.current = installs
+    setOpen(true)
+    void lookup(installs)
+  }
+  const cancel = () => {
+    turn.current++
+    setOpen(false)
+  }
+  const infoByOwner = new Map(snapshotInstalls.current.map(p => [p.owner, p]))
+  const displayList = phase.kind === 'ready' || phase.kind === 'error'
+    ? (phase.packages.length ? phase.packages : snapshotInstalls.current.map(p => ({ owner: p.owner, status: 'failed' as const, version: p.version, registry: p.registry })))
+    : []
+
   return <>
-    <Button variant="primary" data-action="apply" data-atlas-apply="" aria-haspopup="dialog" onClick={() => setOpen(true)}>{t('reviewInstall')}</Button>
+    <Button variant="primary" data-action="apply" data-atlas-apply="" aria-haspopup="dialog" onClick={openModal}>{t('reviewInstall')}</Button>
     {open && <Modal open onClose={cancel} title={t('installConfirmTitle')} closeLabel={t('cancel')}
       description={t('standaloneInstallDesc')} className="ap-install-dialog" contentClassName="ap-install-content"
       footer={<div className="ap-actions">
-        <Button variant="outline" data-action="cancel-install" data-atlas-install-cancel="" data-modal-autofocus="" onClick={cancel}>{t('cancel')}</Button>
-        <Button variant="primary" data-action="confirm" data-atlas-confirm=""
-          onClick={() => { cancel(); onApply() }}>{t('installConfirmButton')}</Button>
+        <Button ref={cancelRef} variant="outline" data-action="cancel-install" data-atlas-install-cancel="" data-modal-autofocus="" onClick={cancel}>{t('cancel')}</Button>
+        {phase.kind === 'ready' && <Button variant="primary" data-action="confirm" data-atlas-confirm=""
+          onClick={() => {
+            const resolved: Record<string, { version: string; registry?: string }> = {}
+            for (const p of phase.packages) {
+              if (p.status === 'ready' && p.version) resolved[p.owner] = { version: p.version, ...(p.registry ? { registry: p.registry } : {}) }
+            }
+            const ticket = phase.ticket
+            cancel()
+            onApply(ticket, resolved)
+          }}>{t('installConfirmButton')}</Button>}
+        {phase.kind === 'already' && <Button variant="primary" data-action="confirm" data-atlas-confirm=""
+          onClick={() => { cancel(); onApply() }}>{t('installConfirmButton')}</Button>}
+        {phase.kind === 'error' && <Button variant="primary" data-action="retry-install"
+          onClick={() => void lookup(snapshotInstalls.current)}>{t('retry')}</Button>}
       </div>}>
-      <ul>{installs.map(pkg => <li key={pkg.owner}>
-        <strong>{pkg.title}</strong>
-        <span className="ap-install-meta"><code>{`${pkg.owner}@${pkg.version}`}</code></span>
-        {pkg.description && <span className="ap-install-meta">{pkg.description}</span>}
-        {pkg.registry && <span className="ap-install-meta">{t('expectedSource', { source: pkg.registry })}</span>}
-        {pkg.reasons.length > 0 && <span className="ap-install-meta">{t('requiredByItems', { names: pkg.reasons.join(' · ') })}</span>}
-      </li>)}</ul>
+      {phase.kind === 'loading' && <p className="ap-message" role="status"><StateDot state="ongoing" />{t('installChecking')}</p>}
+      {phase.kind === 'already' && <p className="ap-message" role="status"><IconCheckCircleOutlineRegular className="ap-success" size={18} />{t('installPkgAlready')}</p>}
+      {(phase.kind === 'ready' || phase.kind === 'error') && <>
+        {phase.kind === 'error' && <p className="ap-message ap-error" role="alert"><StateDot state="error" appearance="step" size={16} /><span>{t('installPreviewUnavailable')}</span></p>}
+        <ul>{displayList.map(res => {
+          const pkg = infoByOwner.get(res.owner)
+          const ver = res.version ?? pkg?.version
+          const reg = res.registry ?? pkg?.registry
+          const failed = res.status === 'unavailable' || res.status === 'failed'
+          return <li key={res.owner} data-install-status={res.status}>
+            <strong>{pkg?.title ?? res.owner}</strong>
+            <span className="ap-install-meta"><code>{ver ? `${res.owner}@${ver}` : res.owner}</code></span>
+            {pkg?.description && <span className="ap-install-meta">{pkg.description}</span>}
+            {res.status === 'already-installed' && <span className="ap-install-meta">{t('installPkgAlready')}</span>}
+            {failed && <span className="ap-install-meta ap-warning">{t('installPkgUnavailable')}</span>}
+            {!failed && res.status !== 'already-installed' && reg && <span className="ap-install-meta">{t('expectedSource', { source: reg })}</span>}
+            {pkg && pkg.reasons.length > 0 && <span className="ap-install-meta">{t('requiredByItems', { names: pkg.reasons.join(' · ') })}</span>}
+          </li>
+        })}</ul>
+      </>}
     </Modal>}
   </>
 }
@@ -81,7 +150,7 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
   const focusRow = useRef<number | undefined>(undefined)
   const [unfolded, setExpanded] = useState(false)
   const editing = Boolean(nav && !nav.review), expanded = Boolean(nav?.review) || unfolded
-  const { busy, notice, dismissedNotice, error, applyingPhase, outcomes } = state
+  const { busy, notice, dismissedNotice, error, applyingPhase, applyingProgress, outcomes } = state
   const count = plan.changes.length
   const review = Boolean(plan.conflicts.length || plan.changes.some(c => c.stale || c.blocked))
   useLayoutEffect(() => { if (review) setExpanded(true) }, [review])
@@ -99,8 +168,16 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
   const isErr = Boolean(notice && notice.status !== 'applied')
   if (!busy && !showFeedback && !count && !error && !nav) return null
 
+  const busyText = applyingProgress && applyingProgress.total > 1
+    ? t(applyingProgress.phase === 'installing' ? 'progressInstallingStep' : 'progressApplyingStep', {
+      current: applyingProgress.current, total: applyingProgress.total, title: applyingProgress.title,
+    })
+    : t(applyingPhase === 'installing' ? 'progressInstalling' : 'progressApplying')
+
   return <div className="ap-bar" data-atlas-bar="" data-review={nav?.review ? '' : undefined}>
-    {busy ? <p className="ap-message" role="status"><StateDot state="ongoing" />{t(applyingPhase === 'installing' ? 'progressInstalling' : 'progressApplying')}<progress /></p> : <>
+    {busy ? <p className="ap-message" role="status"><StateDot state="ongoing" />{busyText}<progress
+      value={applyingProgress && applyingProgress.total > 1 ? applyingProgress.current - 1 : undefined}
+      max={applyingProgress && applyingProgress.total > 1 ? applyingProgress.total : undefined} /></p> : <>
       {showFeedback && notice && <>
         <div className="ap-row ap-feedback" data-error={isErr ? notice.status : undefined}>
           <div role={isErr ? 'alert' : 'status'} className={`ap-message${isErr ? ' ap-error' : ''}`}>
@@ -168,7 +245,7 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
               {(count > 0 || error) && <Button variant="outline" data-action="cancel" data-atlas-cancel="" title={t('discard')} onClick={() => void store.cancel()}>{t('cancel')}</Button>}
               {nav && !count && <Button variant="primary" data-action="finish" onClick={nav.finish}>{t('finish')}</Button>}
               {count > 0 && (installing && canApply
-                ? <InstallModal key={JSON.stringify(plan.installs)} t={t} installs={plan.installs} onApply={() => void store.apply()} />
+                ? <InstallModal store={store} t={t} installs={plan.installs} onApply={(ticket, resolved) => void store.apply(ticket, resolved)} />
                 : <Button variant="primary" data-action="apply" data-atlas-apply="" title={blockedReason} disabled={!canApply} onClick={() => void store.apply()}>
                   {installing ? t('reviewInstall') : t('applyCount', { count })}
                 </Button>)}
@@ -313,9 +390,13 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
     const pressed = explicitDraft?.optionId ?? ev.impliedOption?.id ?? displayOpt?.id
     const itemErr = state.devicePrefs[item.id]?.error ?? (stale ? 'stale' : undefined)
     const devWritable = item.preferences.filter(p => p.scope === 'device').every(p => writablePrefs[p.id] && savedPrefs[p.id]?.state !== 'unavailable')
-    const disabled = locked || Boolean(item.problem) || state.error === 'unverified' || Boolean(itemErr) || (pureDev ? bundle.rowState !== 'active' || !devWritable : !canToggle)
+    const ownerStagedOn = Object.values(plan!.items).some(other => other.item.owner === item.owner && other.previewOption?.target.enabled === true)
+    const disabled = locked || Boolean(item.problem) || state.error === 'unverified' || Boolean(itemErr)
+      || (pureDev ? (bundle.rowState === 'active' ? !devWritable : !ownerStagedOn || !canToggle) : !canToggle)
     const savedLabel = primary && saved && saved.state !== 'unavailable' ? [saved.state === 'explicit' ? t('deviceSaved') : t('deviceDefault'), displayOpt?.label].filter(Boolean).join(' · ') : undefined
-    const statusMsg = pureDev ? (bundle.rowState !== 'active' ? t('preferenceRunHint') : saved?.state === 'unavailable' ? t('preferenceUnavailable') : savedLabel) : (!bundle.installed ? t('absent') : savedLabel)
+    const statusMsg = pureDev
+      ? (bundle.rowState !== 'active' ? t(ownerStagedOn ? 'preferencePendingEnable' : 'preferenceRunHint') : saved?.state === 'unavailable' ? t('preferenceUnavailable') : savedLabel)
+      : (!bundle.installed ? t('absent') : savedLabel)
     return <div key={item.id} className="ap-feature" data-atlas-item={item.id} data-state={bundle.rowState}>
       {cover}
       <div className="ap-wide" data-atlas-device={item.scopes.device ? item.id : undefined} data-saved={saved?.state ?? (item.scopes.device ? 'unavailable' : undefined)}
@@ -347,6 +428,34 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
         <span>{c.collection.title}<small id={descId} className={c.pending ? 'ap-pending' : undefined}>{sub}</small></span>
       </CompositeSummary>
       {c.members.map(m => renderItem(plan!.items[m.id]))}
+    </details>
+  }
+
+  function renderTweakGroup(g: TweakGroupEvaluation, showPreview: boolean) {
+    const descId = `${id}-tweak-${g.group.id}`
+    const st = g.previewState === 'on' ? 'all' : g.previewState === 'partial' ? 'some' : 'none'
+    const onCount = g.members.filter(m => plan!.items[m.id]?.previewOption?.id === 'on').length
+    const sub = g.previewState === 'on' ? t('allOn') : g.previewState === 'off' ? t('allOff') : t('tweakCount', { on: onCount, total: g.members.length })
+    const visibleMembers = searching ? g.members.filter(m => matched.itemIds.has(m.id)) : g.members
+    const visibleExtras = searching ? g.extras.filter(e => matched.itemIds.has(e.id)) : g.extras
+    const renderedExtras = new Set<string>()
+    const orderedItems: ItemEvaluation[] = []
+    for (const m of visibleMembers) {
+      orderedItems.push(plan!.items[m.id])
+      for (const e of visibleExtras) {
+        if (e.owner === m.owner) { renderedExtras.add(e.id); orderedItems.push(plan!.items[e.id]) }
+      }
+    }
+    for (const e of visibleExtras) if (!renderedExtras.has(e.id)) orderedItems.push(plan!.items[e.id])
+    return <details key={g.group.id} className="ap-composite ap-item" data-tweak-group={g.group.id}
+      {...detailsProps(`t:${g.group.id}`, false)}>
+      <CompositeSummary state={st} label={g.group.title} describedBy={descId}
+        disabled={toggleDisabled} onChange={all => store.toggleTweakGroup(g.group.id, all)}>
+        <IconChevronUpOutlineRegular className="ap-chevron" size={14} />
+        <span>{g.group.title}<small id={descId} className={g.pending ? 'ap-pending' : undefined}>{sub}</small></span>
+      </CompositeSummary>
+      {showPreview && <StandaloneLayoutPreview groupId={`tweak:${g.group.id}`} visibleItems={orderedItems} plan={plan!} t={t} />}
+      {orderedItems.map(renderItem)}
     </details>
   }
 
@@ -382,11 +491,13 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
   if (view === 'guide') {
     const go = (next: number) => { arrive.current = 'ask'; guide.go(next) }
     const setupGroups = new Set(snapshot.items.filter(i => i.source === 'installed' && i.control === 'detail' && i.group && SETUP_GROUPS.includes(i.group)).map(i => i.group!))
+    const canQuickSelect = !toggleDisabled && plan.presets.length > 0 && plan.presets.some(p => p.previewState !== 'on')
     return <>
       {companionBanner}
       {viewSwitch}
       <GuideView index={step} plan={plan} t={t} busy={busy} askRef={askRef} go={guide.go} tipAction={tipAction}
         renderPreset={renderPreset} renderItem={itemId => renderItem(plan.items[itemId])}
+        onSelectRecommended={canQuickSelect ? () => store.selectRecommended() : undefined}
         more={setupGroups.size ? () => {
           arrive.current = 'view'
           setOpenMap(prev => ({ ...prev, ...Object.fromEntries([...setupGroups].map(g => [`g:${g}`, true])) }))
@@ -399,19 +510,22 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
     </>
   }
 
+  const inTweaks = new Set(plan.tweakGroups.flatMap(g => [...g.members.map(m => m.id), ...g.extras.map(e => e.id)]))
+  const visibleTweakGroups = plan.tweakGroups.filter(g => matched.tweakGroupIds.has(g.group.id))
   const knownGroups = new Set(snapshot.groups.map(g => g.id))
   const sections = snapshot.groups.flatMap(g => {
     const cols = visibleCollections.filter(c => c.collection.group === g.id)
-    const items = snapshot.items.filter(i => i.group === g.id && matched.itemIds.has(i.id) && !inCollection.has(i.id)).map(i => plan.items[i.id])
+    const items = snapshot.items.filter(i => i.group === g.id && matched.itemIds.has(i.id) && !inCollection.has(i.id) && !inTweaks.has(i.id)).map(i => plan.items[i.id])
     return cols.length || items.length ? [{ id: g.id, title: g.title, cols, items, hasInstalled: cols.length > 0 || items.some(e => e.item.source === 'installed') }] : []
   })
   const ungroupedCols = visibleCollections.filter(c => !c.collection.group || !knownGroups.has(c.collection.group))
-  const ungroupedItems = snapshot.items.filter(i => (!i.group || !knownGroups.has(i.group)) && matched.itemIds.has(i.id) && !inCollection.has(i.id)).map(i => plan.items[i.id])
+  const ungroupedItems = snapshot.items.filter(i => (!i.group || !knownGroups.has(i.group)) && matched.itemIds.has(i.id) && !inCollection.has(i.id) && !inTweaks.has(i.id)).map(i => plan.items[i.id])
   const visibleProblems = snapshot.problems.filter(p => !query.trim() || `${p.title} ${p.owner}`.toLowerCase().includes(query.trim().toLowerCase()))
   if (ungroupedCols.length || ungroupedItems.length || visibleProblems.length) {
     sections.push({ id: 'other', title: t('otherGroup'), cols: ungroupedCols, items: ungroupedItems, hasInstalled: true })
   }
   const installedSectionCount = sections.filter(s => s.hasInstalled).length
+  const layoutGroupHasPreview = sections.some(s => s.id === '@miorin/dsh-atlas-profile#layout' && s.items.some(e => (LAYOUT_PREVIEW_ITEMS as readonly string[]).includes(e.item.id)))
 
   return <>
     {companionBanner}
@@ -422,7 +536,7 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
         placeholder={t('searchSettings')} aria-label={t('searchSettings')} />
       {query && <button type="button" aria-label={t('clearSearch')} onClick={() => { setQuery(''); inputRef.current?.focus() }}>×</button>}
     </div>
-    {!visiblePresets.length && !sections.length && <p className="ap-message">{t('noMatches')}</p>}
+    {!visiblePresets.length && !sections.length && !visibleTweakGroups.length && <p className="ap-message">{t('noMatches')}</p>}
     {visiblePresets.length > 0 && <section className="ap-section ap-scenes" data-atlas-presets="">
       <h3>{t('workspaceHeading')}</h3>
       <div className="ap-scene-list">
@@ -447,6 +561,15 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
             </div>)}
           </details>
         })}
+      </div>
+    </section>}
+    {visibleTweakGroups.length > 0 && <section className="ap-more" data-atlas-tweaks="">
+      <div className="ap-tweaks-head">
+        <h3>{t('tweaksHeading')}</h3>
+        <p>{t('tweaksDesc')}</p>
+      </div>
+      <div className="ap-section">
+        {visibleTweakGroups.map(g => renderTweakGroup(g, !layoutGroupHasPreview && g.group.id === 'appearance'))}
       </div>
     </section>}
     <TipSection tip={TIPS[tip]} action={tipAction(TIPS[tip])} t={t} busy={busy} next={guide.nextTip} />

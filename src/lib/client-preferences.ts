@@ -129,8 +129,36 @@ export function createClientPreferences(onExternalChange?: (itemId: string) => v
     } finally { b.busy = false }
   }
 
+  function isReady(itemId: string): boolean {
+    const b = attached.get(itemId), item = stateByItem.get(itemId)
+    if (!b || !item || !isLive(b) || item.error) return false
+    for (const id of b.accessors.keys()) {
+      if (!item.writable[id] || item.saved[id]?.state === 'unavailable') return false
+    }
+    return b.accessors.size > 0
+  }
+
+  function waitForReady(itemId: string, timeoutMs = 5_000): Promise<boolean> {
+    if (disposed) return Promise.resolve(false)
+    if (isReady(itemId)) return Promise.resolve(true)
+    return new Promise(resolve => {
+      let done = false
+      const finish = (ok: boolean) => {
+        if (done) return
+        done = true
+        clearTimeout(timer)
+        listeners.delete(check)
+        resolve(ok)
+      }
+      const check = () => { if (disposed) finish(false); else if (isReady(itemId)) finish(true) }
+      const timer = setTimeout(() => finish(isReady(itemId)), timeoutMs)
+      listeners.add(check)
+      if (attached.has(itemId)) void readItem(itemId).then(check)
+    })
+  }
+
   return {
-    attach, readItem, applyPreference,
+    attach, readItem, applyPreference, waitForReady,
     refreshAll: () => Promise.all([...attached.keys()].map(readItem)),
     clearError(itemId?: string) {
       let changed = false

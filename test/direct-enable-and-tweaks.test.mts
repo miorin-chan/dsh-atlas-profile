@@ -1,0 +1,288 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { atlasSettings } from '../index.js'
+import {
+  buildApplyCommand, evaluatePlan, parseInstallPreviewResponse, parsePreviewInstallsCommand,
+  searchPlan, selectAllPresetsDraft, selectItemDraft, togglePresetDraft, toggleTweakGroupDraft,
+  type StandaloneSnapshot,
+} from '../lib/planner.js'
+import { BUNDLED_PACKAGE_FALLBACKS, bundledTweakGroups } from '../lib/presets.js'
+import { createStandaloneStore } from '../lib/standalone-store.js'
+
+function makeHostFixture(opts: {
+  runtime?: string
+  inspect?: (spec: string) => Promise<any>
+  defaultDisabledOwners?: readonly string[]
+  omitDeclarationOwners?: readonly string[]
+} = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'atlas-profile-direct-'))
+  if (opts.runtime) {
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: '@deepseek-ai/dsh', version: opts.runtime }))
+  }
+  const bundles = new Map<string, { installed: boolean; enabled: boolean; version: string; rowId: string; entryId: string }>()
+  const plugins = new Map<string, { enabled: boolean; fiberPhase: 'active' | null }>()
+  const inspected: string[] = []
+  const installedCalls: Array<{ spec: string; options: any }> = []
+  const cleanups: Array<() => void> = []
+  let registry: string | null = 'https://registry.npmjs.org/'
+  const dirFor = (owner: string) => join(root, owner.replace('/', '__'))
+
+  const writeRealDecl = (owner: string, extraReq = false) => {
+    const dir = dirFor(owner)
+    mkdirSync(join(dir, 'atlas'), { recursive: true })
+    const raw = structuredClone(BUNDLED_PACKAGE_FALLBACKS[owner].declaration()) as any
+    if (extraReq) {
+      raw.items[0].options[0].requires = [{ item: '@extra/dep#x', option: 'on' }]
+    }
+    writeFileSync(join(dir, 'atlas/settings.json'), JSON.stringify(raw))
+  }
+
+  const ctx: any = {
+    get: (k: string) => k === 'profileContext' ? { installAnchor: join(root, 'package.json'), dir: root } : undefined,
+    effect: (fn: () => () => void) => cleanups.push(fn()),
+    pluginManager: {
+      listBundles: async () => [...bundles.entries()].map(([name, b]) => ({
+        name, installed: b.installed, enabled: b.enabled, version: b.version,
+        rows: [{ rowId: b.rowId, entryId: b.entryId, moduleName: name }], overrides: [],
+      })),
+      listPlugins: async () => [...bundles.entries()].filter(([, b]) => b.enabled).map(([name, b]) => {
+        const p = plugins.get(name) ?? { enabled: true, fiberPhase: 'active' as const }
+        return { moduleName: name, entryId: b.entryId, patchId: b.rowId, enabled: p.enabled, fiberPhase: p.fiberPhase }
+      }),
+      registries: async () => ({ registry, resolved: registry, fallbackRegistries: [] }),
+      inspect: opts.inspect ? async (spec: string) => { inspected.push(spec); return opts.inspect!(spec) } : undefined,
+      installBundle: async (spec: string, options: any) => {
+        installedCalls.push({ spec, options })
+        const owner = options.expected?.name ?? spec.replace(/@[^@]+$/, '')
+        const version = options.expected?.version ?? '0.1.0'
+        mkdirSync(dirFor(owner), { recursive: true })
+        if (!opts.omitDeclarationOwners?.includes(owner)) writeRealDecl(owner)
+        bundles.set(owner, { installed: true, enabled: options.enabled !== false, version, rowId: `row-${owner}`, entryId: `entry-${owner}` })
+        const startDisabled = opts.defaultDisabledOwners?.includes(owner) ?? false
+        if (options.enabled !== false) {
+          plugins.set(owner, { enabled: !startDisabled, fiberPhase: startDisabled ? null : 'active' })
+        }
+        return { application: 'applied' }
+      },
+      setBundleEnabled: async (owner: string, enabled: boolean) => {
+        const b = bundles.get(owner)
+        assert.ok(b, `missing bundle ${owner}`)
+        b.enabled = enabled
+        const startDisabled = opts.defaultDisabledOwners?.includes(owner) ?? false
+        if (enabled && !plugins.has(owner)) {
+          plugins.set(owner, { enabled: !startDisabled, fiberPhase: startDisabled ? null : 'active' })
+        }
+        return { application: 'applied' }
+      },
+      setPluginEnabled: async (entryId: string, enabled: boolean) => {
+        const match = [...bundles.entries()].find(([, b]) => b.entryId === entryId)
+        assert.ok(match, `missing plugin entry ${entryId}`)
+        plugins.set(match[0], { enabled, fiberPhase: enabled ? 'active' : null })
+        return { application: 'applied' }
+      },
+    },
+  }
+  const svc = atlasSettings(ctx, dirFor)
+  return {
+    svc, inspected, installedCalls, writeRealDecl,
+    setRegistry: (next: string | null) => { registry = next },
+    close: () => { cleanups.forEach(fn => fn()); rmSync(root, { recursive: true, force: true }) },
+  }
+}
+
+test('bundled catalog covers 50 plugins (16 core + 34 DSH tweaks) with zero overlap between presets and tweak groups', () => {
+  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 50)
+  const groups = bundledTweakGroups('zh')
+  assert.equal(groups.length, 6)
+  const tweakSwitchIds = groups.flatMap(g => g.members)
+  assert.equal(tweakSwitchIds.length, 34)
+  assert.equal(new Set(tweakSwitchIds).size, 34)
+  assert.ok(groups.some(g => g.id === 'session' && g.extras?.includes('@miorin/dsh-watched-sessions#default-view')))
+})
+
+test('previewInstalls resolves DSH release-line versions, issues per-owner tickets, and directly enables legacy and default-disabled bundles', async t => {
+  const legacyOwner = '@miorin/dsh-session-title-history'
+  const reduceMotion = '@miorin/dsh-reduce-motion'
+  const host = makeHostFixture({
+    runtime: '0.3.0-rc.4',
+    defaultDisabledOwners: [reduceMotion],
+    omitDeclarationOwners: [legacyOwner],
+    inspect: async spec => {
+      if (spec.endsWith('@dsh-0.3.0')) return { status: 'refused', problem: 'not-found', reason: 'missing tag' }
+      const owner = spec.slice(0, spec.lastIndexOf('@'))
+      return {
+        status: 'accepted', kind: 'registry', name: owner,
+        version: owner === legacyOwner ? '0.1.9' : '0.1.2',
+        bundle: true, registry: 'https://registry.npmjs.org/',
+      }
+    },
+  })
+  t.after(() => host.close())
+
+  // Wire validator accepts valid preview-installs command and rejects empty/bad ones.
+  assert.deepEqual(
+    parsePreviewInstallsCommand({ version: 1, action: 'preview-installs', locale: 'zh', owners: [legacyOwner, reduceMotion, legacyOwner] }),
+    { version: 1, action: 'preview-installs', locale: 'zh', owners: [legacyOwner, reduceMotion] },
+  )
+  assert.throws(() => parsePreviewInstallsCommand({ version: 1, action: 'preview-installs', locale: 'zh', owners: [] }))
+
+  const snap = await host.svc.snapshot('zh')
+  const preview = parseInstallPreviewResponse(await host.svc.previewInstalls('zh', [legacyOwner, reduceMotion]))
+  assert.equal(preview.status, 'ready')
+  assert.ok(preview.ticket)
+  assert.deepEqual(preview.packages, [
+    { owner: legacyOwner, status: 'ready', version: '0.1.9', registry: 'https://registry.npmjs.org/' },
+    { owner: reduceMotion, status: 'ready', version: '0.1.2', registry: 'https://registry.npmjs.org/' },
+  ])
+  assert.deepEqual([...host.inspected].sort(), [
+    `${legacyOwner}@dsh-0.3.0`, `${legacyOwner}@latest`,
+    `${reduceMotion}@dsh-0.3.0`, `${reduceMotion}@latest`,
+  ].sort())
+
+  const resolved: Record<string, { version: string; registry?: string }> = {
+    [legacyOwner]: { version: '0.1.9', registry: 'https://registry.npmjs.org/' },
+    [reduceMotion]: { version: '0.1.2', registry: 'https://registry.npmjs.org/' },
+  }
+  let draft = selectItemDraft(snap, {}, {}, `${legacyOwner}#enabled`, 'on')
+  draft = selectItemDraft(snap, {}, draft, `${reduceMotion}#enabled`, 'on')
+  const plan = evaluatePlan(snap, {}, draft)
+
+  // Apply progressively one owner per call using the same confirmed batch ticket.
+  for (const ch of plan.changes) {
+    const singlePlan = { ...plan, changes: [ch], installs: plan.installs.filter(i => i.owner === ch.owner) }
+    const cmd = buildApplyCommand(snap, singlePlan, preview.ticket, resolved)
+    const res = await host.svc.apply(cmd)
+    assert.equal(res.status, 'applied', `${ch.owner} should install and enable cleanly`)
+    assert.equal(res.outcomes[0].status, 'applied')
+  }
+
+  // Both the legacy bundle without atlas/settings.json AND the default-disabled bundle are installed, ACTIVE, and still visible in snapshot!
+  const after = await host.svc.snapshot('zh')
+  assert.equal(after.bundles[legacyOwner]?.rowState, 'active')
+  assert.equal(after.bundles[reduceMotion]?.rowState, 'active')
+  assert.ok(after.items.some(i => i.id === `${legacyOwner}#enabled` && i.source === 'installed'))
+  assert.ok(after.items.some(i => i.id === `${reduceMotion}#enabled` && i.source === 'installed'))
+  assert.equal(host.installedCalls.every(c => c.options.saveExact === false), true)
+})
+
+test('previewInstalls rejects registry drift before installing and single-pass store apply writes device preference after install', async t => {
+  const listOwner = '@miorin/dsh-session-list-toggle'
+  const host = makeHostFixture({
+    runtime: '0.3.0-rc.4',
+    inspect: async spec => {
+      const owner = spec.slice(0, spec.lastIndexOf('@'))
+      return { status: 'accepted', kind: 'registry', name: owner, version: '0.1.4', bundle: true, registry: 'https://registry.npmjs.org/' }
+    },
+  })
+  t.after(() => host.close())
+
+  // 1. Registry drift check on ticketed apply.
+  const initialSnap = await host.svc.snapshot('zh')
+  const driftPreview = await host.svc.previewInstalls('zh', [listOwner])
+  assert.equal(driftPreview.status, 'ready')
+  host.setRegistry('https://mirror.example/')
+  const driftPlan = evaluatePlan(initialSnap, {}, selectItemDraft(initialSnap, {}, {}, `${listOwner}#enabled`, 'on'))
+  const driftRes = await host.svc.apply(buildApplyCommand(initialSnap, driftPlan, driftPreview.ticket, {
+    [listOwner]: { version: '0.1.4', registry: 'https://registry.npmjs.org/' },
+  }))
+  assert.equal(driftRes.status, 'conflict')
+  assert.equal(host.installedCalls.length, 0)
+  host.setRegistry('https://registry.npmjs.org/')
+
+  // 2. Single-pass install + enable + device preference write via standalone store!
+  const injections = new Map<string, (scope: { get(k: string): unknown }) => () => void>()
+  const writes: string[] = []
+  let savedView: { state: 'inherited' | 'explicit'; value: string } = { state: 'inherited', value: 'attention' }
+  const progressSeen: Array<{ current: number; total: number; phase: string }> = []
+  const store = createStandaloneStore(
+    (key, install) => {
+      injections.set(key, install)
+      return () => { injections.delete(key) }
+    },
+    {
+      fetchSnapshot: locale => host.svc.snapshot(locale),
+      previewInstalls: (locale, owners) => host.svc.previewInstalls(locale, owners),
+      applyHost: async cmd => {
+        const res = await host.svc.apply(cmd)
+        // Simulate DSH hot-loading the newly enabled client plugin right after host enables it.
+        if (res.status === 'applied' && cmd.operations.some(op => op.owner === listOwner && op.target.enabled === true)) {
+          setTimeout(() => {
+            const key = `atlas:${listOwner}#default-view`
+            const svc = {
+              version: 1,
+              view: {
+                read: () => savedView,
+                write: (v: string) => { writes.push(v); savedView = { state: 'explicit', value: v } },
+              },
+            }
+            injections.get(key)?.({ get: (k: string) => k === key ? svc : undefined })
+          }, 15)
+        }
+        return res
+      },
+    },
+  )
+  t.after(() => store.dispose())
+  store.subscribe(() => {
+    const p = store.snapshot().applyingProgress
+    if (p) progressSeen.push({ current: p.current, total: p.total, phase: p.phase })
+  })
+
+  await store.refresh('zh')
+  // Stage both enabling dsh-session-list-toggle AND changing its default-view in one single draft!
+  store.selectItem(`${listOwner}#enabled`, 'on')
+  store.selectItem(`${listOwner}#default-view`, 'collapsed')
+  const staged = store.snapshot().plan!
+  assert.equal(staged.canApply, true)
+  assert.deepEqual(staged.conflicts, [])
+  assert.equal(staged.changes.length, 2)
+
+  const preview = await store.previewInstalls([listOwner])
+  assert.equal(preview.status, 'ready')
+  await store.apply(preview.ticket, { [listOwner]: { version: '0.1.4', registry: 'https://registry.npmjs.org/' } })
+
+  const done = store.snapshot()
+  assert.equal(done.notice?.status, 'applied')
+  assert.equal(done.notice?.count, 2)
+  assert.deepEqual(writes, ['collapsed'])
+  assert.equal(done.snapshot?.bundles[listOwner]?.rowState, 'active')
+  assert.deepEqual(done.devicePrefs[`${listOwner}#default-view`]?.saved.view, { state: 'explicit', value: 'collapsed' })
+  assert.ok(progressSeen.some(p => p.current === 1 && p.total === 2 && p.phase === 'installing'))
+  assert.ok(progressSeen.some(p => p.current === 2 && p.total === 2 && p.phase === 'applying'))
+})
+
+test('tweak group toggle, search matching and selectAllPresetsDraft work cleanly on a fresh snapshot', async t => {
+  const host = makeHostFixture()
+  t.after(() => host.close())
+  const snap: StandaloneSnapshot = await host.svc.snapshot('zh')
+
+  // Toggling the notify tweak group pulls in whale-post's required Activity hub automatically!
+  const notifyDraft = toggleTweakGroupDraft(snap, {}, {}, 'notify', true)
+  const notifyPlan = evaluatePlan(snap, {}, notifyDraft)
+  assert.equal(notifyPlan.canApply, true)
+  assert.deepEqual(notifyPlan.installs.map(i => i.owner).sort(), [
+    '@miorin/dsh-activity-hub',
+    '@miorin/dsh-session-sounds',
+    '@miorin/dsh-session-unread',
+    '@miorin/dsh-whale-post',
+  ])
+  assert.equal(notifyPlan.tweakGroups.find(g => g.group.id === 'notify')?.previewState, 'on')
+
+  // Search matches tweak group titles and member titles.
+  assert.ok(searchPlan(snap, '插件页增强').tweakGroupIds.has('plugins'))
+  assert.ok(searchPlan(snap, '浮鲸传信').tweakGroupIds.has('notify'))
+
+  // Quick-select stages all 6 core presets (15 distinct packages including hub) with zero conflicts.
+  const allPresetsDraft = selectAllPresetsDraft(snap, {}, {})
+  const allPresetsPlan = evaluatePlan(snap, {}, allPresetsDraft)
+  assert.equal(allPresetsPlan.canApply, true)
+  assert.equal(allPresetsPlan.installs.length, 15)
+  assert.ok(allPresetsPlan.presets.every(p => p.previewState === 'on'))
+
+  // Sanity: selecting a single preset still matches togglePresetDraft.
+  const focusPlan = evaluatePlan(snap, {}, togglePresetDraft(snap, {}, {}, 'focus', true))
+  assert.equal(focusPlan.installs.length, 3)
+})

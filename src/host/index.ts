@@ -14,13 +14,14 @@ import {
 import { readBundleAsset, readDeclaration } from '../lib/declaration.js'
 import {
   ASSET_ROUTE, PROFILE_ROUTE, UNIVERSE_OWNER, parseApplyCommand, parseInstallUniverseCommand,
-  parsePreviewUniverseCommand,
-  type ApplyCommand, type ApplyResponse, type BundleStatus, type ItemApplyOutcome,
-  type SnapshotItem, type StandaloneSnapshot, type UniverseInstallResponse, type UniversePreviewResponse,
+  parsePreviewInstallsCommand, parsePreviewUniverseCommand,
+  type ApplyCommand, type ApplyResponse, type BundleStatus, type InstallPreviewPackage,
+  type InstallPreviewResponse, type ItemApplyOutcome, type SnapshotItem, type StandaloneSnapshot,
+  type UniverseInstallResponse, type UniversePreviewResponse,
 } from '../lib/planner.js'
 import {
   BUNDLED_PACKAGE_FALLBACKS, builtinCollections, bundledFallbackItems, bundledInstallInfo,
-  bundledPresets, fallbackGroupOf, standardGroups,
+  bundledPresets, bundledTweakGroups, fallbackGroupOf, standardGroups,
 } from '../lib/presets.js'
 
 export const name = '@miorin/dsh-atlas-profile'
@@ -80,7 +81,11 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
   const pm = ctx.pluginManager
   let active = true
   const universeTickets = new Map<string, { spec: string; version: string; registry?: string; expectedRegistry?: string; at: number }>()
-  ctx.effect(() => () => { active = false; universeTickets.clear() })
+  const installTickets = new Map<string, {
+    at: number; expectedRegistry?: string
+    plans: Map<string, { spec: string; version: string; registry?: string; saveExact: boolean }>
+  }>()
+  ctx.effect(() => () => { active = false; universeTickets.clear(); installTickets.clear() })
 
   function live(bindings?: ReadonlyMap<string, PreferenceAccessor>, itemId?: string) {
     if (!active) throw Error('Setting binding changed; read again')
@@ -102,7 +107,18 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     const declaration = (owner: string) => {
       if (!statusByOwner.has(owner)) return Promise.reject(Error('Unknown installed bundle'))
       let p = declCache.get(owner)
-      if (!p) { p = readDeclaration(root(owner)).then(raw => parseDeclaration(raw, owner, locale)); declCache.set(owner, p) }
+      if (!p) {
+        p = readDeclaration(root(owner)).then(
+          raw => parseDeclaration(raw, owner, locale),
+          err => {
+            if (err instanceof Error && 'code' in err && err.code === 'ENOENT' && Object.hasOwn(BUNDLED_PACKAGE_FALLBACKS, owner)) {
+              return parseDeclaration(BUNDLED_PACKAGE_FALLBACKS[owner].declaration(), owner, locale, { strict: true })
+            }
+            throw err
+          },
+        )
+        declCache.set(owner, p)
+      }
       return p
     }
     const validAsset = (owner: string, rel: string) => {
@@ -202,7 +218,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     return {
       version: 1, locale, registries: expected ? { expected } : {}, bundles, installInfo,
       groups: standardGroups(locale), collections: [...cols.values()].sort((a, b) => a.id.localeCompare(b.id)),
-      presets: bundledPresets(locale), items, problems,
+      presets: bundledPresets(locale), tweakGroups: bundledTweakGroups(locale), items, problems,
     }
   }
 
@@ -457,6 +473,8 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     })
 
     const neededInstalls = new Set<string>()
+    const ticketEntry = cmd.ticket ? installTickets.get(cmd.ticket) : undefined
+    const ticketExpired = Boolean(cmd.ticket && (!ticketEntry || Date.now() - ticketEntry.at > 600_000))
     for (const op of cmd.operations) {
       const item = byId.get(op.itemId), b = before.bundles[op.owner]
       if (!item || !b || item.problem || !item.options.some(o => o.id === op.optionId)) return abort('stale', op.itemId, op.owner, 'missing')
@@ -465,7 +483,19 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
       if (!b.installed) {
         if (op.target.enabled === true) {
           const exp = expectedInstalls.get(op.owner), info = before.installInfo[op.owner]
-          if (!exp || !info || exp.version !== info.version || exp.registry !== before.registries.expected) return abort('conflict', op.itemId, op.owner, 'install-changed')
+          if (cmd.ticket) {
+            if (ticketExpired || !ticketEntry) return abort('stale', op.itemId, op.owner, 'ticket-expired')
+            if (ticketEntry.expectedRegistry && before.registries.expected !== ticketEntry.expectedRegistry) {
+              return abort('conflict', op.itemId, op.owner, 'registry-changed')
+            }
+            const plan = ticketEntry.plans.get(op.owner)
+            const expectedReg = plan?.registry ?? ticketEntry.expectedRegistry
+            if (!exp || !plan || exp.version !== plan.version || exp.registry !== expectedReg) {
+              return abort('conflict', op.itemId, op.owner, 'install-changed')
+            }
+          } else if (!exp || !info || exp.version !== info.version || exp.registry !== before.registries.expected) {
+            return abort('conflict', op.itemId, op.owner, 'install-changed')
+          }
           neededInstalls.add(op.owner)
         }
       } else {
@@ -503,8 +533,18 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
       try {
         if (neededInstalls.has(op.owner) && !installed.has(op.owner)) {
           const exp = expectedInstalls.get(op.owner)!
-          const res = await pm.installBundle(`${exp.owner}@${exp.version}`, {
-            enabled: false, saveExact: true, expected: { name: exp.owner, version: exp.version }, ...(exp.registry ? { registry: exp.registry } : {}),
+          const ticketPlan = cmd.ticket ? ticketEntry?.plans.get(op.owner) : undefined
+          if (cmd.ticket && ticketEntry) {
+            ticketEntry.plans.delete(op.owner)
+            if (ticketEntry.plans.size === 0) installTickets.delete(cmd.ticket)
+          }
+          const installSpec = ticketPlan ? ticketPlan.spec : `${exp.owner}@${exp.version}`
+          const installVersion = ticketPlan ? ticketPlan.version : exp.version
+          const installRegistry = ticketPlan ? ticketPlan.registry : exp.registry
+          const saveExact = ticketPlan ? ticketPlan.saveExact : true
+          const res = await pm.installBundle(installSpec, {
+            enabled: false, saveExact, expected: { name: exp.owner, version: installVersion },
+            ...(installRegistry ? { registry: installRegistry } : {}),
           })
           if (res.application !== 'applied') {
             if (res.application === 'restart-required') restart = true
@@ -552,6 +592,97 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     const status: ApplyResponse['status'] = outcomes.every(o => o.status === 'applied' || o.status === 'skipped') ? 'applied'
       : restart ? 'restart-required' : unverified ? 'unverified' : outcomes.some(o => o.status === 'applied') ? 'partial' : 'failed'
     return { version: 1, status, outcomes, ...(after ? { snapshot: after } : {}) }
+  }
+
+  async function previewInstalls(locale = 'en', owners: readonly string[]): Promise<InstallPreviewResponse> {
+    live()
+    const bundles = await pm.listBundles()
+    const installedOwners = new Set(bundles.filter(b => b.installed).map(b => b.name))
+    const currentRegistry = await expectedRegistry(true)
+    const fallbackInfo = bundledInstallInfo(locale)
+    const tag = dshReleaseTag()
+    const uniqueOwners = [...new Set(owners)]
+    const results = new Map<string, { pkg: InstallPreviewPackage; plan?: { spec: string; version: string; registry?: string; saveExact: boolean } }>()
+
+    async function inspectOne(owner: string) {
+      if (installedOwners.has(owner)) {
+        results.set(owner, { pkg: { owner, status: 'already-installed' } })
+        return
+      }
+      const fallback = fallbackInfo[owner]
+      if (!fallback) {
+        results.set(owner, { pkg: { owner, status: 'unavailable', reason: 'unknown-package' } })
+        return
+      }
+      if (typeof pm.inspect !== 'function') {
+        results.set(owner, {
+          pkg: { owner, status: 'ready', version: fallback.version, ...(currentRegistry ? { registry: currentRegistry } : {}) },
+          plan: { spec: `${owner}@${fallback.version}`, version: fallback.version, ...(currentRegistry ? { registry: currentRegistry } : {}), saveExact: true },
+        })
+        return
+      }
+      const candidates = [...(tag ? [`${owner}@${tag}`] : []), `${owner}@latest`]
+      let lastProblem = 'unknown'
+      for (let i = 0; i < candidates.length; i++) {
+        const spec = candidates[i]
+        let res
+        try { res = await pm.inspect(spec, undefined, AbortSignal.timeout(15_000)) }
+        catch { lastProblem = 'network'; break }
+        live()
+        if (res.status === 'accepted') {
+          if (res.bundle === false || !res.version || (res.name && res.name !== owner)) {
+            lastProblem = 'not-a-bundle'; break
+          }
+          const displayRegistry = res.registry ?? currentRegistry
+          results.set(owner, {
+            pkg: { owner, status: 'ready', version: res.version, ...(displayRegistry ? { registry: displayRegistry } : {}) },
+            plan: { spec, version: res.version, ...(res.registry ? { registry: res.registry } : {}), saveExact: false },
+          })
+          return
+        }
+        if (res.problem === 'already-installed') {
+          results.set(owner, { pkg: { owner, status: 'already-installed' } })
+          return
+        }
+        lastProblem = res.problem
+        if (res.problem === 'not-found' && i + 1 < candidates.length) continue
+        break
+      }
+      results.set(owner, { pkg: { owner, status: lastProblem === 'not-found' ? 'unavailable' : 'failed', reason: lastProblem } })
+    }
+
+    const queue = [...uniqueOwners]
+    const workers = Array.from({ length: Math.min(5, queue.length) }, async () => {
+      while (queue.length > 0) {
+        const next = queue.shift()
+        if (next) await inspectOne(next)
+      }
+    })
+    await Promise.all(workers)
+    live()
+
+    const packages = uniqueOwners.map(o => results.get(o)!.pkg)
+    const plans = new Map<string, { spec: string; version: string; registry?: string; saveExact: boolean }>()
+    for (const o of uniqueOwners) {
+      const p = results.get(o)?.plan
+      if (p) plans.set(o, p)
+    }
+    const anyAlready = packages.some(p => p.status === 'already-installed')
+    const anyFailed = packages.some(p => p.status === 'unavailable' || p.status === 'failed')
+    const allAlready = packages.length > 0 && packages.every(p => p.status === 'already-installed')
+    let ticket: string | undefined
+    if (plans.size > 0 && !anyFailed) {
+      const now = Date.now()
+      for (const [k, v] of installTickets) if (now - v.at > 600_000) installTickets.delete(k)
+      while (installTickets.size >= 16) installTickets.delete(installTickets.keys().next().value!)
+      ticket = randomUUID()
+      installTickets.set(ticket, { at: now, ...(currentRegistry ? { expectedRegistry: currentRegistry } : {}), plans })
+    }
+    const status: InstallPreviewResponse['status'] = allAlready ? 'already-installed'
+      : !anyFailed ? 'ready'
+      : plans.size > 0 ? 'partial' : 'failed'
+    const freshSnapshot = anyAlready ? await snapshot(locale, await pm.listBundles()) : undefined
+    return { version: 1, status, packages, ...(ticket ? { ticket } : {}), ...(freshSnapshot ? { snapshot: freshSnapshot } : {}) }
   }
 
   // ---- Companion Atlas Universe review & install ----
@@ -679,6 +810,12 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
             if (Buffer.byteLength(body) > MAX_POST_BYTES) return Response.json({ version: 1, status: 'failed', outcomes: [], error: 'payload-too-large' }, { status: 413, headers: noStore })
             const payload: unknown = JSON.parse(body)
             const action = payload && typeof payload === 'object' && !Array.isArray(payload) ? (payload as { action?: unknown }).action : undefined
+            if (action === 'preview-installs') {
+              const cmd = parsePreviewInstallsCommand(payload)
+              const result = await previewInstalls(cmd.locale, cmd.owners)
+              live()
+              return Response.json(result, { status: 200, headers: noStore })
+            }
             if (action === 'preview-universe') {
               const cmd = parsePreviewUniverseCommand(payload)
               const result = await previewUniverse(cmd.locale)
@@ -720,5 +857,5 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     }), 'Atlas bundle asset route')
   })
 
-  return { list, open, openCollection, openInbox: (locale = 'en') => openCollection(ACTIVITY_HUB_INBOX, locale), snapshot, apply: applyBatch, previewUniverse, installUniverse }
+  return { list, open, openCollection, openInbox: (locale = 'en') => openCollection(ACTIVITY_HUB_INBOX, locale), snapshot, apply: applyBatch, previewInstalls, previewUniverse, installUniverse }
 }

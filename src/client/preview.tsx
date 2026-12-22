@@ -96,7 +96,7 @@ function optionOf(ev?: ItemEvaluation) {
 export function StandaloneLayoutPreview({ groupId, visibleItems, plan, t }: {
   groupId: string; visibleItems: readonly ItemEvaluation[]; plan: EvaluatedPlan; t: Translate
 }) {
-  if (groupId !== LAYOUT_GROUP || !visibleItems.some(e => e.item.id === WIDE_ITEM || e.item.id === COLLAPSED_ITEM)) return null
+  if ((groupId !== LAYOUT_GROUP && groupId !== 'tweak:appearance') || !visibleItems.some(e => e.item.id === WIDE_ITEM || e.item.id === COLLAPSED_ITEM)) return null
   const on = (id: string) => optionOf(plan.items[id])?.target.enabled === true
   const wideEv = plan.items[WIDE_ITEM], wideOpt = optionOf(wideEv)
   const wide = wideOpt ? wideOpt.target.enabled === true : wideEv?.bundle.rowState === 'active'
