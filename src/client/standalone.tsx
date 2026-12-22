@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject, type SyntheticEvent } from 'react'
 import {
   Button, Checkbox, IconCheckCircleOutlineRegular, IconChevronUpOutlineRegular,
-  IconCloseOutlineRegular, IconRightUpOutlineRegular, Modal, StateDot, Switch,
+  IconCloseOutlineRegular, IconFlatListOutlineRegular, IconRightUpOutlineRegular, Modal, StateDot, Switch,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { findMatchingOption } from '../lib/contract.js'
 import {
@@ -180,9 +180,11 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
   </div>
 }
 
-export function StandaloneProfile({ store, state, t, canToggle, canInstall, open, close, universe, page, service, guide, startDraft }: {
+export function StandaloneProfile({ store, state, t, canToggle, canInstall, open, inList, close, universe, page, service, guide, startDraft }: {
   store: Store; state: StandaloneStoreState; t: Translate; canToggle: boolean; canInstall: boolean
   open?: (owner?: string) => void; close: () => void; universe?: UniverseActions
+  /** Whether `open` stays on this page and unfolds the plugin in the list. */
+  inList: boolean
   /** The whole page and the Universe service, to lead to entries on either side. */
   page: RefObject<HTMLElement | null>; service?: unknown
   guide: Guide; startDraft?: (prompt: string) => void
@@ -247,9 +249,10 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
   const visibleCollections = plan.collections.filter(c => c.members.length > 0 && matched.collectionIds.has(c.collection.id))
   const inCollection = new Set(visibleCollections.flatMap(c => c.members.map(m => m.id)))
 
+  const detailLabel = t(inList ? 'showInList' : 'detailOnly'), DetailIcon = inList ? IconFlatListOutlineRegular : IconRightUpOutlineRegular
   const detailBtn = (owner: string, title: string, installed: boolean) => installed && open ? (
-    <Button variant="ghost" size="sm" className="ap-icon" data-atlas-profile-detail={owner} title={`${t('detailOnly')} · ${title}`} aria-label={`${t('detailOnly')} · ${title}`} onClick={() => open(owner)}>
-      <IconRightUpOutlineRegular size={16} />
+    <Button variant="ghost" size="sm" className="ap-icon" data-atlas-profile-detail={owner} title={`${detailLabel} · ${title}`} aria-label={`${detailLabel} · ${title}`} onClick={() => open(owner)}>
+      <DetailIcon size={16} />
     </Button>
   ) : null
 

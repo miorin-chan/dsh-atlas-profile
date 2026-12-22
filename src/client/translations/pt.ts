@@ -14,6 +14,7 @@ export const pt: Messages = {
   preferenceRunHint: 'Ative o plugin para ler ou alterar esta preferência',
   preferenceUnavailable: 'Não é possível ler ou salvar esta preferência agora',
   detailOnly: 'Abrir detalhes',
+  showInList: 'Expandir na lista',
   installedOnly: 'Instalado. Revise a declaração atualizada antes de ativar.',
   outcomes: 'Resultados ({count})',
   outcomeApplied: 'Aplicado',

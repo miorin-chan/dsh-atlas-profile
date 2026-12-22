@@ -93,7 +93,9 @@ export function apply(ctx: ClientContext): void {
       if (canRead) void standalone.refresh(ctx.locale.getSnapshot().active)
     }, [canRead, language])
     const nav = ctx.get?.('pluginNavigation')
+    const home = universeLink(universeSvc, close)
     const open = nav?.openBundle && nav.openList ? (owner?: string) => {
+      if (owner && home?.unfold?.(owner)) return
       close()
       if (owner) nav.openBundle(owner)
       else nav.openList()
@@ -106,7 +108,6 @@ export function apply(ctx: ClientContext): void {
       workspace.startSession?.(undefined, { prompt, whenDraftExists: 'append' })
     } : undefined
     // Settings and Universe lead to each other. Without Universe the way out is the native plugin list.
-    const home = universeLink(universeSvc, close)
     const link: { to: 'openSettings' | 'openUniverse' | 'pluginList'; go: () => void } | undefined = home?.inside
       ? { to: 'openSettings', go: () => glide(page.current, () => {
           if (!openSettings(ctx.slots, section.id)) nav?.openBundle?.(PACKAGE)
@@ -130,7 +131,7 @@ export function apply(ctx: ClientContext): void {
       aria-busy={Boolean(standaloneState.busy || standaloneState.refreshing)}>
       {heading}
       <StandaloneProfile store={standalone} state={standaloneState} t={t}
-        canToggle={canToggle} canInstall={canInstall} open={open} close={close} universe={tools}
+        canToggle={canToggle} canInstall={canInstall} open={open} inList={Boolean(home?.unfold)} close={close} universe={tools}
         page={page} service={universeSvc}
         guide={guide} startDraft={startDraft} />
     </section>

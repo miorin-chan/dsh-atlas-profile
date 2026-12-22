@@ -14,6 +14,7 @@ export const de: Messages = {
   preferenceRunHint: 'Plugin aktivieren, um diese Einstellung zu lesen oder zu ändern',
   preferenceUnavailable: 'Diese Einstellung kann derzeit nicht gelesen oder geändert werden',
   detailOnly: 'Details öffnen',
+  showInList: 'In der Liste aufklappen',
   installedOnly: 'Installiert. Prüfe die aktualisierte Deklaration vor dem Aktivieren.',
   outcomes: 'Ergebnisse ({count})',
   outcomeApplied: 'Angewendet',

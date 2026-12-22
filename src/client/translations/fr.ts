@@ -14,6 +14,7 @@ export const fr: Messages = {
   preferenceRunHint: 'Activez le module pour lire ou modifier cette préférence',
   preferenceUnavailable: 'Impossible de lire ou modifier cette préférence pour le moment',
   detailOnly: 'Ouvrir les détails',
+  showInList: 'Déplier dans la liste',
   installedOnly: 'Installé. Vérifiez la déclaration mise à jour avant d’activer.',
   outcomes: 'Résultats ({count})',
   outcomeApplied: 'Appliqué',

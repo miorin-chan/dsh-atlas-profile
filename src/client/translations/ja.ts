@@ -14,6 +14,7 @@ export const ja: Messages = {
   preferenceRunHint: 'プラグインを有効にすると設定を読み書きできます',
   preferenceUnavailable: '現在この設定を読み書きできません',
   detailOnly: '詳細を開く',
+  showInList: '一覧で展開',
   installedOnly: 'インストール済みです。更新された宣言を確認してから有効化してください。',
   outcomes: '適用結果（{count}）',
   outcomeApplied: '適用済み',

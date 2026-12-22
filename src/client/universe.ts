@@ -12,6 +12,7 @@ interface Universe {
   openDiscovery?(name: string): void
   openHome?(): void
   embeds?(close: () => void): boolean
+  unfold?(name: string): boolean
   linked?(): boolean
   follow?(show: Follow): () => void
   locate?(entry: string, owners: readonly string[]): void
@@ -32,10 +33,19 @@ function available(value: unknown): value is Universe {
  * Where the heading link leads while Universe is running. Only the `close` a settings page receives tells
  * its surroundings apart, so Universe recognizes the one it handed out itself.
  */
-export function universeLink(service: unknown, close: () => void): { inside: boolean; open: () => void } | undefined {
+export function universeLink(service: unknown, close: () => void): {
+  inside: boolean; open: () => void
+  /** Show the settings of a package in the list of plugins. Tells whether Universe does. */
+  unfold?: (owner: string) => boolean
+} | undefined {
   if (!available(service) || typeof service.openHome !== 'function') return
   try {
-    return { inside: service.embeds?.(close) === true, open: () => service.openHome?.() }
+    const inside = service.embeds?.(close) === true
+    return { inside, open: () => service.openHome?.(), ...inside && typeof service.unfold === 'function' && {
+      unfold(owner: string) {
+        try { return service.unfold?.(owner) === true } catch { return false }
+      },
+    } }
   } catch { /* Settings remain usable without Universe. */ }
 }
 

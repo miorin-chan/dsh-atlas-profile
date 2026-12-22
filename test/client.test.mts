@@ -28,7 +28,7 @@ const primitives = {
   Modal: ({ children, footer }: { children: React.ReactNode; footer: React.ReactNode }) =>
     React.createElement('dialog', {}, children, footer),
   IconCheckCircleOutlineRegular: 'svg', IconRefreshOutlineRegular: 'svg', IconChevronUpOutlineRegular: 'svg',
-  IconRightUpOutlineRegular: 'svg', IconCloseOutlineRegular: 'svg',
+  IconRightUpOutlineRegular: 'svg', IconCloseOutlineRegular: 'svg', IconFlatListOutlineRegular: 'svg',
 }
 const plugin = registration!.factory(id => {
   if (id === 'react') return React
@@ -1006,6 +1006,42 @@ test('beside a linked list every entry leads there, and a package leads back to 
   const { follow: _, ...earlier } = universe
   await act(async () => { ui.attach('atlasUniverse', earlier) })
   assert.deepEqual(ui.values('atlas-locate'), [])
+})
+
+test('inside Universe a setting unfolds its plugin in the list, and opens the details everywhere else', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json(buildBundledSnap([viewOwner])))
+  const stay = t.mock.fn(), asked: string[] = []
+  let answer: () => unknown = () => true
+  const universe = { refresh: async () => {}, getSnapshot: () => undefined, subscribe: () => () => {}, open() {}, openHome() {},
+    embeds: (close: unknown) => close === stay, unfold(name: string) { asked.push(name); return answer() } }
+  const ui = await mount(t)
+  let detach: () => void
+  await act(async () => { detach = ui.attach('atlasUniverse', universe) })
+  const button = () => ui.find('atlas-item', viewSetting).findByProps({ 'data-atlas-profile-detail': viewOwner, size: 'sm' }).props
+  const follow = () => act(async () => button().onClick())
+  assert.match(button()['aria-label'], /^前往插件详情 · /)
+  await follow()
+  assert.deepEqual([asked, ui.opened.splice(0), ui.close.mock.callCount()], [[], [viewOwner], 1], 'Settings leads to the details')
+  await ui.unmount()
+
+  await ui.open(stay)
+  assert.match(button()['aria-label'], /^在列表中展开 · /)
+  assert.equal(button().title, button()['aria-label'])
+  await follow()
+  assert.deepEqual([asked.splice(0), ui.opened, stay.mock.callCount()], [[viewOwner], [], 0])
+  for (const refuse of [() => false, () => undefined, () => { throw new Error('gone') }]) {
+    answer = refuse
+    await follow()
+    assert.deepEqual([asked.splice(0), ui.opened.splice(0)], [[viewOwner], [viewOwner]])
+  }
+
+  // An earlier Universe embeds the page as well, but cannot unfold.
+  await act(async () => detach())
+  const { unfold: _, ...earlier } = universe
+  await act(async () => { ui.attach('atlasUniverse', earlier) })
+  assert.match(button()['aria-label'], /^前往插件详情 · /)
+  await follow()
+  assert.deepEqual([asked, ui.opened], [[], [viewOwner]])
 })
 
 test('an unfamiliar settings shell falls back to the package page of Profile', async t => {

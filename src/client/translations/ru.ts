@@ -14,6 +14,7 @@ export const ru: Messages = {
   preferenceRunHint: 'Включите плагин, чтобы читать или менять эту настройку',
   preferenceUnavailable: 'Сейчас нельзя прочитать или сохранить эту настройку',
   detailOnly: 'Открыть сведения',
+  showInList: 'Развернуть в списке',
   installedOnly: 'Установлено. Проверьте обновлённую декларацию перед включением.',
   outcomes: 'Результаты ({count})',
   outcomeApplied: 'Применено',

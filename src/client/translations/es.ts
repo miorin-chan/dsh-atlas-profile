@@ -14,6 +14,7 @@ export const es: Messages = {
   preferenceRunHint: 'Activa el complemento para leer o cambiar esta preferencia',
   preferenceUnavailable: 'No se puede leer ni guardar esta preferencia ahora',
   detailOnly: 'Abrir detalles',
+  showInList: 'Desplegar en la lista',
   installedOnly: 'Instalado. Revisa la declaración actualizada antes de activar.',
   outcomes: 'Resultados ({count})',
   outcomeApplied: 'Aplicado',

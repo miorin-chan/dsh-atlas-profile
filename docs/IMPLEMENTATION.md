@@ -18,6 +18,10 @@
 万物嵌入设置页时传入自己的 `close`，配置再用 `atlasUniverse.embeds(close)` 询问这个函数是否来自万物。
 判断集中在 [universe.ts](../src/client/universe.ts) 的 `universeLink`，不读取页面结构。
 
+设置旁的小按钮沿用同一个判断。
+嵌在万物中且万物提供 `unfold` 时，按钮显示为列表图标，调用 `unfold(包名)` 在左侧列表中展开该插件。
+其他情况，以及 `unfold` 未返回 `true` 或抛错时，用公开接口 `pluginNavigation.openBundle()` 打开插件详情。
+
 ## 双向定位
 
 开关和轮换由万物负责，接口见 `dsh-atlas-universe` 仓库的 `docs/IMPLEMENTATION.md`。
