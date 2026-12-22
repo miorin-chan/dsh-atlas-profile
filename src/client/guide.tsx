@@ -1,6 +1,6 @@
 import { Button, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ReactNode, Ref } from 'react'
-import type { EvaluatedPlan } from '../lib/planner.js'
+import type { EvaluatedPlan, PresetEvaluation } from '../lib/planner.js'
 import type { ProfileLabelKey, Translate } from './messages.js'
 import { LAYOUT_GROUP, StandaloneLayoutPreview, WIDE_ITEM } from './preview.js'
 import { TIPS, TipBody, type Tip, type TipAction, type TipId } from './tips.js'
@@ -34,14 +34,16 @@ export function answered(index: number, plan: EvaluatedPlan): boolean {
 
 export function GuideView({ index, plan, t, busy, askRef, go, renderPreset, renderItem, tipAction, more }: {
   index: number; plan: EvaluatedPlan; t: Translate; busy: boolean; askRef: Ref<HTMLHeadingElement>; go: (step: number) => void
-  renderPreset: (id: string) => ReactNode; renderItem: (id: string) => ReactNode
+  renderPreset: (preset: PresetEvaluation) => ReactNode; renderItem: (id: string) => ReactNode
   tipAction: (tip: Tip, onScreen: readonly string[]) => TipAction | undefined
   /** Leads to installed plugins the guide leaves out because they need a download or their own permission. */
   more?: () => void
 }) {
   const step = STEPS[index], items = editable(step, plan)
+  // Until DSH restarts after an update, the host may not offer the newest presets yet.
+  const presets = plan.presets.filter(p => step.presets.includes(p.preset.id))
   const tip = TIPS.find(entry => entry.id === step.tip)
-  const onScreen = [...items, ...plan.presets.flatMap(p => step.presets.includes(p.preset.id) ? p.preset.members : [])]
+  const onScreen = [...items, ...presets.flatMap(p => p.preset.members)]
   return <div className="ap-guide" data-atlas-guide={step.id}>
     <div className="ap-steps" role="group" aria-label={t('guideSteps')}>
       {STEPS.map(({ id, label }, i) => <button key={id} type="button" data-atlas-step={id}
@@ -53,7 +55,7 @@ export function GuideView({ index, plan, t, busy, askRef, go, renderPreset, rend
         <StandaloneLayoutPreview groupId={LAYOUT_GROUP} visibleItems={items.map(id => plan.items[id])} plan={plan} t={t} />
         {items.map(renderItem)}
       </div>}
-      {step.presets.length > 0 && <div className="ap-section ap-scenes"><div className="ap-scene-list">{step.presets.map(renderPreset)}</div></div>}
+      {presets.length > 0 && <div className="ap-section ap-scenes"><div className="ap-scene-list">{presets.map(renderPreset)}</div></div>}
       {tip && <TipBody tip={tip} action={tipAction(tip, onScreen)} t={t} busy={busy} />}
       {index === REVIEW_STEP && <>
         <p>{t(plan.changes.length ? 'reviewHint' : 'reviewEmpty')}</p>

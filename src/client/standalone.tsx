@@ -349,8 +349,7 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
     return <>
       {viewSwitch}
       <GuideView index={step} plan={plan} t={t} busy={busy} askRef={askRef} go={guide.go} tipAction={tipAction}
-        renderPreset={presetId => { const p = plan.presets.find(entry => entry.preset.id === presetId); return p && renderPreset(p) }}
-        renderItem={itemId => renderItem(plan.items[itemId])}
+        renderPreset={renderPreset} renderItem={itemId => renderItem(plan.items[itemId])}
         more={setupGroups.size ? () => {
           arrive.current = 'view'
           setOpenMap(prev => ({ ...prev, ...Object.fromEntries([...setupGroups].map(g => [`g:${g}`, true])) }))

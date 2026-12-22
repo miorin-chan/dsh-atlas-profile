@@ -1074,6 +1074,22 @@ test('the guide offers device preferences only while their plugin runs, and lead
   assert.equal(ui.find('group', '@miorin/dsh-atlas-profile#voice').props.open, true)
 })
 
+test('the guide leaves out the preset card when the host offers none for a step', async t => {
+  // After an update the page can load the new client while the host still runs the previous version.
+  const snap = buildBundledSnap([]), card = /"className":"ap-section ap-scenes"/
+  let presets = snap.presets
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ ...snap, presets }))
+  const ui = await mount(t, [], undefined, new Map())
+  await ui.step('window')
+  assert.match(ui.text(), card)
+
+  await ui.unmount()
+  presets = snap.presets.filter(p => p.id !== 'mobile')
+  await ui.open()
+  await ui.step('window')
+  assert.doesNotMatch(ui.text(), card)
+})
+
 test('tips draft a prompt without sending it, point at known plugins and stay plain text otherwise', async t => {
   t.mock.method(Math, 'random', () => 0)
   const mention = '@miorin/dsh-session-mention', rewind = '@miorin/dsh-session-rewind'
