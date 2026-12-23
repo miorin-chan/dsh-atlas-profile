@@ -109,12 +109,19 @@ export function SpotlightOverlay({ spotlight, t, locale }: { spotlight: Spotligh
   const pad = 6
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800
-  const cardW = Math.min(340, vw - 32)
-  const cardStyle = rect ? {
-    left: Math.max(16, Math.min(vw - cardW - 16, rect.right + 16 + cardW <= vw ? rect.right + 16 : rect.left - cardW - 16 >= 16 ? rect.left - cardW - 16 : rect.left)),
-    top: Math.max(16, Math.min(vh - 210, rect.top)),
-    width: cardW,
-  } : undefined
+  const cardW = Math.min(340, vw - 32), cardH = 190
+  const cardStyle = rect ? (() => {
+    const fitsRight = rect.right + 16 + cardW <= vw
+    const fitsLeft = rect.left - cardW - 16 >= 16
+    const left = Math.max(16, Math.min(vw - cardW - 16,
+      fitsRight ? rect.right + 16 : fitsLeft ? rect.left - cardW - 16 : rect.left))
+    const top = fitsRight || fitsLeft
+      ? Math.max(16, Math.min(vh - cardH - 20, rect.top))
+      : rect.bottom + 14 + cardH <= vh
+        ? rect.bottom + 14
+        : Math.max(16, rect.top - cardH - 14)
+    return { left, top, width: cardW }
+  })() : undefined
 
   return <div className="ap-spot-root" data-atlas-spotlight={stop.itemId} role="dialog" aria-modal="false" aria-label={stop.title}>
     <style>{SPOTLIGHT_CSS}</style>
@@ -133,10 +140,10 @@ export function SpotlightOverlay({ spotlight, t, locale }: { spotlight: Spotligh
       </div>}
       <div className="ap-spot-actions">
         <small>{t('spotlightEsc')}</small>
-        <Button variant="ghost" size="sm" data-action="spotlight-close" onClick={() => spotlight.close()}>{t('spotlightEnd')}</Button>
-        {hasMore
-          ? <Button variant="primary" size="sm" data-action="spotlight-next" onClick={() => spotlight.next()}>{t('spotlightNext')}</Button>
-          : <Button variant="primary" size="sm" data-action="spotlight-done" onClick={() => spotlight.close()}>{t('spotlightDone')}</Button>}
+        {hasMore ? <>
+          <Button variant="ghost" size="sm" data-action="spotlight-close" onClick={() => spotlight.close()}>{t('spotlightEnd')}</Button>
+          <Button variant="primary" size="sm" data-action="spotlight-next" onClick={() => spotlight.next()}>{t('spotlightNext')}</Button>
+        </> : <Button variant="primary" size="sm" data-action="spotlight-done" onClick={() => spotlight.close()}>{t('spotlightDone')}</Button>}
       </div>
     </div>
   </div>

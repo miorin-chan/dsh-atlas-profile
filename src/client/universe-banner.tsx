@@ -42,8 +42,8 @@ function errorKey(status: string, reason?: string): ProfileLabelKey {
   return 'universeFailed'
 }
 
-export function UniverseBanner({ show, dismissed, onDismiss, quietOnly, store, t, canInstall, locked, openUniverse, openPlugins }: {
-  show: boolean; dismissed?: boolean; onDismiss?: () => void; quietOnly?: boolean
+export function UniverseBanner({ show, variant = 'banner', onDismiss, store, t, canInstall, locked, openUniverse, openPlugins }: {
+  show: boolean; variant?: 'banner' | 'quiet'; onDismiss?: () => void
   store: Store; t: Translate; canInstall: boolean; locked: boolean
   openUniverse?: () => void; openPlugins?: () => void
 }) {
@@ -95,8 +95,8 @@ export function UniverseBanner({ show, dismissed, onDismiss, quietOnly, store, t
   }
 
   if (!show && !modalOpen) return null
-  const showCard = show && !dismissed && !quietOnly
-  const showQuiet = show && (dismissed || quietOnly)
+  const showCard = show && variant === 'banner'
+  const showQuiet = show && variant === 'quiet'
   return <>
     {showCard && <section className="ap-banner" data-atlas-companion-banner="universe" aria-label={t('universeBannerTitle')}>
       <div className="ap-banner-icon" aria-hidden="true"><UniverseIcon /></div>

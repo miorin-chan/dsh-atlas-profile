@@ -56,13 +56,6 @@ function stepSelectedCount(step: Step, plan: EvaluatedPlan, device: Platform | u
   return presets + items
 }
 
-/** Whether anything this step offers is on or about to change. */
-export function answered(index: number, plan: EvaluatedPlan, device: Platform | undefined): boolean {
-  const step = STEPS[index]
-  return offered(step, plan, device).some(p => p.previewState !== 'off' || p.pending)
-    || editable(step, plan).some(id => plan.items[id].pending || plan.items[id].previewOption?.target.enabled === true)
-}
-
 function assignPins(items: readonly { surfaces: readonly SurfaceId[] }[]): { pins: MapPin[]; pinOf: (surfaces: readonly SurfaceId[]) => number | undefined } {
   const map = new Map<SurfaceId, number>()
   const pins: MapPin[] = []
@@ -195,10 +188,10 @@ export function GuideView({
         })}
       </div>}
       <div className="ap-done-actions">
-        {tourable.length > 0 && <Button variant="primary" data-atlas-tour-all="" onClick={() => onTakeMeThere(tourable)}>
-          {tourable.length > 1 ? t('tourAll', { count: tourable.length }) : t('takeMeThere')}
+        {tourable.length > 1 && <Button variant="primary" data-atlas-tour-all="" onClick={() => onTakeMeThere(tourable)}>
+          {t('tourAll', { count: tourable.length })}
         </Button>}
-        <Button variant={tourable.length ? 'ghost' : 'primary'} data-action="done-all-settings" onClick={onFinishDone}>{t('doneLater')}</Button>
+        <Button variant={tourable.length > 1 ? 'ghost' : 'primary'} data-action="done-all-settings" onClick={onFinishDone}>{t('doneLater')}</Button>
         {onRestorePrevious && lastApplied?.baseline.length ? <span className="ap-restore-wrap">
           {t('restorePrefix')}{' '}
           <button type="button" className="ap-link-btn" data-atlas-restore-previous="" onClick={onRestorePrevious}>{t('restoreAction')}</button>

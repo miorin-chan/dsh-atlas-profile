@@ -36,5 +36,11 @@ export function point(page: Element, row: HTMLElement) {
   const color = 'color-mix(in srgb, var(--ap-accent) 18%, transparent)'
   // Only the latest match is lit, however fast the clicks come.
   lit?.cancel()
-  lit = row.animate([{ backgroundColor: color }, { backgroundColor: color, offset: .6 }, {}], { duration: 1800, pseudoElement: '::before' })
+  lit = row.querySelector(':scope > .ap-locate')
+    ? row.animate([{ backgroundColor: color }, { backgroundColor: color, offset: .6 }, {}], { duration: 1800, pseudoElement: '::before' })
+    : row.animate([
+      { backgroundColor: color, boxShadow: '0 0 0 2px var(--ap-accent)' },
+      { backgroundColor: color, boxShadow: '0 0 0 2px var(--ap-accent)', offset: .6 },
+      {},
+    ], { duration: 1800 })
 }

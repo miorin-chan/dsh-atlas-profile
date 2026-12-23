@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject, type SyntheticEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject, type SyntheticEvent } from 'react'
 import {
   Button, Checkbox, IconCheckCircleOutlineRegular, IconChevronUpOutlineRegular,
   IconCloseOutlineRegular, IconFlatListOutlineRegular, IconRightUpOutlineRegular, Modal, StateDot, Switch,
@@ -287,10 +287,33 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
   const id = useId(), [query, setQuery] = useState(''), inputRef = useRef<HTMLInputElement>(null)
   const [surfaceFilter, setSurfaceFilter] = useState<SurfaceId | undefined>(undefined)
   const [surfaceOpen, setSurfaceOpen] = useState(false)
+  const surfaceTriggerRef = useRef<HTMLButtonElement>(null), surfacePopRef = useRef<HTMLDivElement>(null)
   const [tweaksOnly, setTweaksOnly] = useState(false)
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({})
+  const sLabels = useMemo(() => surfaceLabels(locale), [locale])
   const { view: rawView, phase, step, tip, declined, visited, universeDismissed } = useSyncExternalStore(guide.subscribe, guide.snapshot)
   const view: ProfileView = allowGuide ? rawView : 'all'
+  useEffect(() => {
+    if (!surfaceOpen || view !== 'all' || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return
+    const onPointer = (e: MouseEvent) => {
+      const target = e.target as Node | null
+      if (!target || surfaceTriggerRef.current?.contains(target) || surfacePopRef.current?.contains(target)) return
+      setSurfaceOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      e.stopPropagation()
+      setSurfaceOpen(false)
+      surfaceTriggerRef.current?.focus({ preventScroll: true })
+    }
+    document.addEventListener('mousedown', onPointer)
+    document.addEventListener('keydown', onKey, true)
+    return () => {
+      document.removeEventListener('mousedown', onPointer)
+      document.removeEventListener('keydown', onKey, true)
+    }
+  }, [surfaceOpen, view])
   const askRef = useRef<HTMLHeadingElement>(null), viewRef = useRef<HTMLButtonElement>(null)
   // Leaving a control that goes away moves the focus to what replaces it.
   const arrive = useRef<'ask' | 'view' | undefined>(undefined)
@@ -300,11 +323,14 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
     target?.focus()
   }, [view, phase, step, query])
   const { mode, snapshot, plan, busy, refreshing } = state
-  const appliedInGuide = view === 'guide' && phase === 'steps' && state.notice?.status === 'applied' && (state.lastApplied?.appliedItemIds.length ?? 0) > 0
+  const handledNotice = useRef(state.notice)
   useEffect(() => {
-    if (appliedInGuide) guide.complete()
-    else if (view === 'guide' && state.notice?.status === 'applied') guide.remember()
-  }, [appliedInGuide, view, state.notice, guide])
+    if (state.notice === handledNotice.current) return
+    handledNotice.current = state.notice
+    if (view !== 'guide' || state.notice?.status !== 'applied') return
+    if (phase === 'steps' && (state.lastApplied?.appliedItemIds.length ?? 0) > 0) guide.complete()
+    else guide.remember()
+  }, [view, phase, state.notice, state.lastApplied, guide])
   const [target, setTarget] = useState<string>()
   const locate = useLink(mode === 'standalone' && plan ? service : undefined, close, (owner, turn) => {
     const entries = snapshot ? entriesOf(snapshot, owner) : []
@@ -460,7 +486,6 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
     { preset, previewState, pending, requiredItemIds, installOwners, sharedInstallOwners, additionalInstallOwners, surfaces }: PresetEvaluation,
     hover?: { onEnter: () => void; onLeave: () => void; onToggle?: () => void },
   ) {
-    const labels = surfaceLabels(locale)
     const primarySurface = surfaces.find(s => s !== 'none')
     const sharedSet = new Set(sharedInstallOwners)
     const installBadge = !installOwners.length ? undefined
@@ -488,7 +513,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
       </div>
       {(installBadge || primarySurface || meta) && <div className="ap-scene-foot">
         {installBadge && <span className={`ap-tag${previewState === 'on' ? ' ap-tag-accent' : ''}`}>{installBadge}</span>}
-        {primarySurface && <span className="ap-loc">{labels[primarySurface]}</span>}
+        {primarySurface && <span className="ap-loc">{sLabels[primarySurface]}</span>}
         {meta && <small className={pending ? 'ap-pending' : undefined}>{meta}</small>}
       </div>}
     </div>
@@ -558,7 +583,6 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
   }
 
   // ---- All Settings (unified 8-purpose groups + location filter + tweaks-only pill + bottom platform section) ----
-  const labels = surfaceLabels(locale)
   const filtering = searching || Boolean(surfaceFilter) || tweaksOnly
   const matchesSurface = (surfaces: readonly SurfaceId[] | undefined) => !surfaceFilter || (surfaces ?? ['none']).includes(surfaceFilter)
   const matchesItem = (i: SnapshotItem) => matched.itemIds.has(i.id) && matchesSurface(i.surface) && (!tweaksOnly || Boolean(i.tweak))
@@ -566,7 +590,6 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
   const surfaceCounts: Partial<Record<SurfaceId, number>> = {}
   for (const i of snapshot.items) {
     if (!matched.itemIds.has(i.id) || (tweaksOnly && !i.tweak)) continue
-    if (i.platform && i.platform !== 'mobile') continue
     for (const s of i.surface ?? ['none']) surfaceCounts[s] = (surfaceCounts[s] ?? 0) + 1
   }
 
@@ -592,7 +615,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
   })
 
   return <>
-    {!universeDismissed && <UniverseBanner show={showUniverseBanner} dismissed={false} onDismiss={guide.dismissUniverse}
+    {!universeDismissed && <UniverseBanner show={showUniverseBanner} onDismiss={guide.dismissUniverse}
       store={store} t={t} canInstall={canInstall} locked={locked} openUniverse={openUniverse} openPlugins={open ? () => open() : undefined} />}
     {viewSwitch}
     <div className="ap-filter-bar">
@@ -603,9 +626,9 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
         {query && <button type="button" aria-label={t('clearSearch')} onClick={() => { setQuery(''); inputRef.current?.focus() }}>×</button>}
       </div>
       <div className="ap-filter-controls">
-        <button type="button" className={`ap-pill${surfaceFilter ? ' on' : ''}`} data-atlas-filter-surface=""
+        <button ref={surfaceTriggerRef} type="button" className={`ap-pill${surfaceFilter ? ' on' : ''}`} data-atlas-filter-surface=""
           aria-expanded={surfaceOpen} onClick={() => setSurfaceOpen(o => !o)}>
-          {surfaceFilter ? t('filterLocationActive', { name: labels[surfaceFilter] }) : t('filterLocation')} ▾
+          {surfaceFilter ? t('filterLocationActive', { name: sLabels[surfaceFilter] }) : t('filterLocation')} ▾
         </button>
         <button type="button" className={`ap-pill${tweaksOnly ? ' on' : ''}`} data-atlas-filter-tweaks=""
           aria-pressed={tweaksOnly} onClick={() => setTweaksOnly(v => !v)}>
@@ -613,15 +636,15 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
         </button>
       </div>
     </div>
-    {surfaceOpen && <div className="ap-surface-pop" data-atlas-surface-popover="">
-      <DshMap counts={surfaceCounts} selected={surfaceFilter} labels={labels} size="md" ariaLabel={t('filterLocation')}
+    {surfaceOpen && <div ref={surfacePopRef} className="ap-surface-pop" data-atlas-surface-popover="">
+      <DshMap counts={surfaceCounts} selected={surfaceFilter} labels={sLabels} size="md" ariaLabel={t('filterLocation')}
         onSelect={s => { setSurfaceFilter(prev => prev === s ? undefined : s); setSurfaceOpen(false) }} />
       <p className="ap-surface-hint">{t('filterLocationHint')}</p>
       <div className="ap-chips">
         {(['menu', ...NON_CANVAS_SURFACES] as const).map(s => <button key={s} type="button"
           className={`ap-chip ap-chip-btn${surfaceFilter === s ? ' on' : ''}`} data-surface-choice={s}
           onClick={() => { setSurfaceFilter(prev => prev === s ? undefined : s); setSurfaceOpen(false) }}>
-          {labels[s]}{surfaceCounts[s] ? ` ${surfaceCounts[s]}` : ''}
+          {sLabels[s]}{surfaceCounts[s] ? ` ${surfaceCounts[s]}` : ''}
         </button>)}
       </div>
       {surfaceFilter && <div className="ap-surface-foot">
@@ -676,7 +699,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
     </section>}
     <TipSection tip={TIPS[tip]} action={tipAction(TIPS[tip])} t={t} busy={busy} next={guide.nextTip} />
     <Suggestions tools={universe} t={t} busy={busy} close={close} />
-    {universeDismissed && <UniverseBanner show={showUniverseBanner} quietOnly
+    {universeDismissed && <UniverseBanner show={showUniverseBanner} variant="quiet"
       store={store} t={t} canInstall={canInstall} locked={locked} openUniverse={openUniverse} openPlugins={open ? () => open() : undefined} />}
     {platformSections.length > 0 && <section className="ap-more" data-atlas-platforms="">
       <div className="ap-tweaks-head">

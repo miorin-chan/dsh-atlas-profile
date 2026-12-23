@@ -1479,9 +1479,34 @@ test('unified purpose groups, location and tweaks-only filters, guide quick-comm
   assert.ok(!ui.values('atlas-item').includes('@miorin/dsh-session-title-history#enabled'))
   await act(async () => ui.find('atlas-filter-tweaks', '').props.onClick())
 
-  // Surface map filter narrows items to the selected region (e.g. menu -> session-title-history & archived-session-viewer).
+  // Surface map filter narrows items to the selected region, and closes on Escape (stopping propagation) or outside click.
+  const prevDoc = globalThis.document
+  const docListeners = new Map<string, Set<(e: any) => void>>()
+  ;(globalThis as any).document = {
+    addEventListener(type: string, fn: any) { (docListeners.get(type) ?? docListeners.set(type, new Set()).get(type)!).add(fn) },
+    removeEventListener(type: string, fn: any) { docListeners.get(type)?.delete(fn) },
+  }
+  t.after(() => { (globalThis as any).document = prevDoc })
   await act(async () => ui.find('atlas-filter-surface', '').props.onClick())
   assert.ok(ui.find('atlas-surface-popover', ''))
+  let prevented = false, stopped = false
+  await act(async () => {
+    for (const fn of docListeners.get('keydown') ?? []) {
+      fn({ key: 'Escape', preventDefault() { prevented = true }, stopPropagation() { stopped = true } })
+    }
+  })
+  assert.equal(prevented, true, 'Escape prevents default')
+  assert.equal(stopped, true, 'Escape stops propagation so Settings modal stays open')
+  assert.deepEqual(ui.values('atlas-surface-popover'), [])
+
+  await act(async () => ui.find('atlas-filter-surface', '').props.onClick())
+  assert.ok(ui.find('atlas-surface-popover', ''))
+  await act(async () => {
+    for (const fn of docListeners.get('mousedown') ?? []) fn({ target: {} })
+  })
+  assert.deepEqual(ui.values('atlas-surface-popover'), [], 'outside mousedown dismisses popover')
+
+  await act(async () => ui.find('atlas-filter-surface', '').props.onClick())
   await act(async () => ui.find('surface-choice', 'menu').props.onClick())
   assert.ok(ui.values('atlas-item').includes('@miorin/dsh-session-title-history#enabled'))
   assert.ok(!ui.values('atlas-item').includes('@miorin/dsh-plugin-search#enabled'))
@@ -1521,7 +1546,7 @@ test('settings for one platform wait at the bottom, and only that device sees th
     },
     extraItems: [{
       id: `${mac}#detail`, localId: 'detail', owner: mac, control: 'detail', title: '打开 macOS 外部应用', keywords: [], group: '@miorin/dsh-atlas-profile#workspace',
-      platform: 'macos', joins: [], options: [], preferences: [], scopes: { enabled: false, profile: false, device: false }, source: 'installed', profileSaved: {}, profileWritable: {},
+      platform: 'macos', surface: ['right'], joins: [], options: [], preferences: [], scopes: { enabled: false, profile: false, device: false }, source: 'installed', profileSaved: {}, profileWritable: {},
     }, {
       // A package name proves nothing. Without a declared platform this setting stays among the main sections.
       id: `${notes}#detail`, localId: 'detail', owner: notes, control: 'detail', title: '手机便笺', keywords: [], group: '@miorin/dsh-atlas-profile#shortcuts',
@@ -1564,6 +1589,17 @@ test('settings for one platform wait at the bottom, and only that device sees th
   assert.equal(ui.find('platform', 'mobile').props.open, true)
   assert.deepEqual(ui.values('atlas-item'), ['@miorin/dsh-swipe-back#enabled'])
   await ui.search('')
+
+  // Surface counts on the DSH map include non-mobile platform items (e.g. macOS window projection on `right`).
+  await act(async () => ui.find('atlas-filter-surface', '').props.onClick())
+  const rightCountBefore = ui.find('atlas-surface-popover', '')
+    .findByProps({ 'data-map-region': 'right' })
+    .findAllByType('text').flatMap(node => node.children).join('')
+  assert.equal(rightCountBefore, '右栏 3', 'counts aggressive-sidebar, preview-file-navigation, and macos-window-projection')
+  await act(async () => ui.find('atlas-surface-popover', '').findByProps({ 'data-map-region': 'right' }).props.onClick())
+  assert.ok(ui.values('atlas-item').includes(`${mac}#detail`))
+  await act(async () => ui.find('atlas-filter-surface', '').props.onClick())
+  await act(async () => ui.find('atlas-surface-popover', '').findByProps({ 'data-map-region': 'right' }).props.onClick())
 
   // Universe suggestions for another platform stay out of view.
   await act(async () => { ui.attach('atlasUniverse', {
@@ -1648,7 +1684,44 @@ test('SpotlightOverlay mounts on shell.overlay, highlights exact landmarks or fa
   t.after(() => act(() => { overlayTree.unmount() }))
   assert.equal(overlayTree!.toJSON(), null, 'renders nothing at idle')
 
-  // Apply both items via Guide to reach Done screen.
+  // 1. Apply a single tourable item first: Done screen keeps inline Take-me-there without a duplicate bottom tour button.
+  await act(async () => { ui.find('atlas-guide-start', '').props.onClick() })
+  await ui.show('all')
+  await act(async () => ui.find('atlas-item', '@miorin/dsh-activity-hub#surface').findByType('switch-stub' as any).props.onChange(true))
+  await ui.show('guide')
+  await ui.step('review')
+  await ui.click('apply')
+  assert.deepEqual(ui.values('atlas-guide'), ['done'])
+  assert.ok(ui.find('atlas-take-me', '@miorin/dsh-activity-hub#surface'))
+  assert.deepEqual(ui.values('atlas-tour-all'), [], 'single tourable item does not render duplicate bottom tour button')
+  assert.equal(ui.action('done-all-settings').props.variant, 'primary')
+
+  // Narrow viewport single-stop Spotlight: avoids covering target (below when top, above when bottom) and hides duplicate close button.
+  fakeWin.innerWidth = 390
+  fakeWin.innerHeight = 844
+  landmarkEl = { getBoundingClientRect: () => ({ left: 80, top: 12, right: 310, bottom: 48, width: 230, height: 36 }) }
+  await act(async () => { ui.find('atlas-take-me', '@miorin/dsh-activity-hub#surface').props.onClick() })
+  assert.equal(overlayTree!.root.findAllByProps({ 'data-action': 'spotlight-close' }).length, 0, 'single stop hides duplicate close button')
+  assert.equal(overlayTree!.root.findAllByProps({ 'data-action': 'spotlight-done' }).length, 1)
+  const topCard = overlayTree!.root.findByProps({ className: 'ap-spot-card ' })
+  assert.ok(topCard.props.style.top >= 48 + 14, `expected card below top target, got top=${topCard.props.style.top}`)
+  await act(async () => { overlayTree!.root.findByProps({ 'data-action': 'spotlight-done' }).props.onClick() })
+
+  landmarkEl = { getBoundingClientRect: () => ({ left: 10, top: 740, right: 380, bottom: 800, width: 370, height: 60 }) }
+  await act(async () => { ui.find('atlas-take-me', '@miorin/dsh-activity-hub#surface').props.onClick() })
+  const bottomCard = overlayTree!.root.findByProps({ className: 'ap-spot-card ' })
+  assert.ok(bottomCard.props.style.top + 190 <= 740, `expected card above bottom target, got top=${bottomCard.props.style.top}`)
+  await act(async () => { overlayTree!.root.findByProps({ 'data-action': 'spotlight-done' }).props.onClick() })
+
+  // Restore desktop viewport and apply both items via Guide to test multi-stop tour.
+  fakeWin.innerWidth = 1280
+  fakeWin.innerHeight = 800
+  await ui.click('done-all-settings')
+  enabledSet.clear()
+  cur = makeSnap()
+  await ui.unmount()
+  await ui.open()
+  await ui.show('guide')
   await act(async () => { ui.find('atlas-guide-start', '').props.onClick() })
   await ui.show('all')
   await act(async () => ui.find('atlas-item', '@miorin/dsh-activity-hub#surface').findByType('switch-stub' as any).props.onChange(true))
@@ -1658,19 +1731,78 @@ test('SpotlightOverlay mounts on shell.overlay, highlights exact landmarks or fa
   await ui.click('apply')
   assert.deepEqual(ui.values('atlas-guide'), ['done'])
 
-  // 1. Exact DOM hit for activity-hub -> draws spotlight ring (no fallback map).
+  // 2. Exact DOM hit for activity-hub -> draws spotlight ring (no fallback map) and shows both End and Next on stop 1.
   landmarkEl = { getBoundingClientRect: () => ({ left: 10, top: 700, right: 230, bottom: 760, width: 220, height: 60 }) }
   await act(async () => { ui.find('atlas-tour-all', '').props.onClick() })
-  assert.equal(ui.close.mock.callCount(), 1, 'closes Settings modal when starting spotlight')
+  assert.equal(ui.close.mock.callCount(), 3, 'closes Settings modal when starting spotlight')
   assert.ok(overlayTree!.root.findAllByProps({ className: 'ap-spot-ring' }).length === 1, 'draws ring around live landmark')
   assert.equal(overlayTree!.root.findAllByProps({ 'data-atlas-map': '' }).length, 0, 'no fallback map when element is visible')
+  assert.equal(overlayTree!.root.findAllByProps({ 'data-action': 'spotlight-close' }).length, 1, 'multi-stop intermediate step keeps End button')
+  assert.equal(overlayTree!.root.findAllByProps({ 'data-action': 'spotlight-next' }).length, 1)
 
-  // 2. Advance to stop 2 (collapsed-sidebar-status not visible) -> renders graceful DSH Map fallback card.
+  // 3. Advance to stop 2 (collapsed-sidebar-status not visible) -> renders graceful DSH Map fallback card and hides End button.
   await act(async () => { overlayTree!.root.findByProps({ 'data-action': 'spotlight-next' }).props.onClick() })
   assert.equal(overlayTree!.root.findAllByProps({ className: 'ap-spot-ring' }).length, 0)
   assert.equal(overlayTree!.root.findAllByProps({ 'data-atlas-map': '' }).length, 1, 'renders DSH Map fallback when hidden')
+  assert.equal(overlayTree!.root.findAllByProps({ 'data-action': 'spotlight-close' }).length, 0, 'final stop hides duplicate End button')
+  assert.equal(overlayTree!.root.findAllByProps({ 'data-action': 'spotlight-done' }).length, 1)
 
-  // 3. Pressing Escape closes Spotlight cleanly.
+  // 4. Pressing Escape closes Spotlight cleanly.
   await act(async () => { for (const fn of keyListeners) fn({ key: 'Escape', preventDefault() {}, stopPropagation() {} }) })
   assert.equal(overlayTree!.toJSON(), null, 'Escape dismisses Spotlight')
+})
+
+test('preset locate highlight animates the row directly when two-way link is off, and ::before when it is on', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json(buildBundledSnap([])))
+  const animateCalls: Array<{ frames: unknown; options: Record<string, unknown> }> = []
+  let hasLocateChild = false
+  const mockRow = {
+    closest: () => null,
+    getBoundingClientRect: () => ({ top: 100, height: 80 }),
+    querySelector: (sel: string) => sel === ':scope > .ap-locate' && hasLocateChild ? {} : null,
+    animate: (frames: unknown, options: Record<string, unknown>) => {
+      animateCalls.push({ frames, options })
+      return { cancel() {} }
+    },
+  }
+  const mockPage = {
+    setAttribute() {}, removeAttribute() {}, closest: () => null,
+    querySelector: (sel: string) => sel === '[data-preset="focus"]' ? mockRow : null,
+    parentElement: null,
+  }
+  const stay = () => {}
+  let show: ((owner: string, turn: number) => unknown) | undefined
+  const listeners = new Set<() => void>()
+  let linked = false
+  const universe = {
+    refresh: async () => {}, getSnapshot: () => undefined, open() {}, openHome() {}, embeds: (close: unknown) => close === stay,
+    subscribe(notify: () => void) { listeners.add(notify); return () => { listeners.delete(notify) } },
+    linked: () => linked, locate() {},
+    follow(next: typeof show) { show = next; return () => { show = undefined } },
+  }
+  const ui = await mount(t, [], undefined, new Map())
+  await act(async () => { ui.attach('atlasUniverse', universe) })
+  await ui.unmount()
+  let copy: ReactTestRenderer
+  await act(async () => {
+    copy = create(ui.slots.get('settings.section').render({ close: stay, useRemoteAccess: () => true }), {
+      createNodeMock: el => el.props?.['data-atlas-profile'] !== undefined ? mockPage : null,
+    })
+  })
+  t.after(() => act(() => { copy.unmount() }))
+
+  // With two-way link OFF (normal starter-route jump), row has no .ap-locate so point() animates the row directly.
+  hasLocateChild = false
+  await act(async () => { show!('preset:focus', 0) })
+  assert.equal(animateCalls.length, 1)
+  assert.equal(animateCalls[0].options.pseudoElement, undefined)
+  assert.ok(String((animateCalls[0].frames as any)[0].boxShadow).includes('var(--ap-accent)'))
+
+  // With two-way link ON, row has .ap-locate so point() animates ::before.
+  hasLocateChild = true
+  linked = true
+  await act(async () => { for (const notify of [...listeners]) notify() })
+  await act(async () => { show!('preset:focus', 0) })
+  assert.equal(animateCalls.length, 2)
+  assert.equal(animateCalls[1].options.pseudoElement, '::before')
 })
