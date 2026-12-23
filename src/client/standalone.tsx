@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject, type SyntheticEvent } from 'react'
 import {
-  Button, Checkbox, IconCheckCircleOutlineRegular, IconChevronUpOutlineRegular,
+  Button, Checkbox, IconCheckCircleOutlineRegular, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular,
   IconCloseOutlineRegular, IconFlatListOutlineRegular, IconRightUpOutlineRegular, Modal, StateDot, Switch,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { findMatchingOption } from '../lib/contract.js'
@@ -22,6 +22,7 @@ import { LAYOUT_PREVIEW_ITEMS, StandaloneLayoutPreview } from './preview.js'
 import type { Spotlight } from './spotlight.js'
 import { Suggestions } from './suggestions.js'
 import { TIPS, TipSection, type Tip, type TipAction } from './tips.js'
+import { UndoIcon } from './undo-icon.js'
 import { UniverseBanner } from './universe-banner.js'
 import { useLink, type UniverseActions } from './universe.js'
 
@@ -232,16 +233,13 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
               </span>
               {ch.explicit && <Button variant="ghost" size="sm" data-atlas-reset={ch.itemId} className="ap-icon" title={t('reset')}
                 aria-label={`${t('reset')} · ${ch.title}`} aria-describedby={valId} onClick={e => { if (e.detail === 0) focusRow.current = idx; store.revertItem(ch.itemId) }}>
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M5 3 2 6l3 3M2 6h8a3.5 3.5 0 0 1 0 7H7" />
-                </svg>
+                <UndoIcon />
               </Button>}
             </li>
           })}
         </ul>}
         <div className="ap-row ap-controls">
           {editing && nav && count > 0 && <Button variant="ghost" className="ap-back" data-action="review" onClick={nav.toReview}>{t('draftShortcut', { count })}</Button>}
-          {nav?.review && count > 0 && <span className="ap-count-label">{t('changes', { count })}</span>}
           {!editing && nav?.back && <Button variant="ghost" className="ap-back" data-action="back" onClick={nav.back}>{t('back')}</Button>}
           {count > 0 && !nav && <Button variant="ghost" ref={toggleRef} data-action="preview" data-atlas-details="" aria-expanded={expanded} aria-controls={listId} aria-description={blockedReason}
             onClick={e => { if (!expanded && e.detail === 0) focusRow.current = 0; setExpanded(!expanded) }}>
@@ -422,8 +420,8 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
             <span className="ap-copy">
               {item.imageUrl && <img className="ap-item-image" src={item.imageUrl} alt="" />}
               <span>
-                {item.title}{item.description && <small>{item.description}</small>}
-                {status && <small className={pending ? 'ap-pending' : undefined}>{status}</small>}
+                {item.title}{status && <span className={`ap-state${pending ? ' ap-pending' : ''}`}>{status}</span>}
+                {item.description && <small>{item.description}</small>}
                 {reqNames && <small>{t('requiresItems', { names: reqNames })}</small>}
                 {(stale || blocked) && <small className="ap-warning">{stale ? t('outdated') : blocked}</small>}
               </span>
@@ -453,7 +451,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
       <div className="ap-wide" data-atlas-device={item.scopes.device ? item.id : undefined} data-saved={saved?.state ?? (item.scopes.device ? 'unavailable' : undefined)}
         data-value={saved && 'value' in saved ? String(saved.value) : undefined} data-draft={explicitDraft?.optionId} data-error={itemErr}>
         <div className="ap-row ap-pref">
-          <span className="ap-copy">{item.imageUrl && <img className="ap-item-image" src={item.imageUrl} alt="" />}<span>{item.title}{pending && <small className="ap-pending">{t('pending')}</small>}</span></span>
+          <span className="ap-copy">{item.imageUrl && <img className="ap-item-image" src={item.imageUrl} alt="" />}<span>{item.title}{pending && <span className="ap-state ap-pending">{t('pending')}</span>}</span></span>
           <div className="ap-segments" role="group" aria-label={item.title}>
             {item.options.map(o => <button key={o.id} type="button" data-option={o.id} data-view-option={item.scopes.device ? o.id : undefined}
               aria-pressed={pressed === o.id} disabled={disabled} onClick={() => store.selectItem(item.id, o.id)}>{o.label}</button>)}
@@ -512,9 +510,9 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
         })}
       </div>
       {(installBadge || primarySurface || meta) && <div className="ap-scene-foot">
-        {installBadge && <span className={`ap-tag${previewState === 'on' ? ' ap-tag-accent' : ''}`}>{installBadge}</span>}
-        {primarySurface && <span className="ap-loc">{sLabels[primarySurface]}</span>}
-        {meta && <small className={pending ? 'ap-pending' : undefined}>{meta}</small>}
+        {installBadge && <span>{installBadge}</span>}
+        {primarySurface && <span>{t('filterLocationActive', { name: sLabels[primarySurface] })}</span>}
+        {meta && <span className={pending ? 'ap-pending' : undefined}>{meta}</span>}
       </div>}
     </div>
   }
@@ -615,9 +613,9 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
   })
 
   return <>
+    {viewSwitch}
     {!universeDismissed && <UniverseBanner show={showUniverseBanner} onDismiss={guide.dismissUniverse}
       store={store} t={t} canInstall={canInstall} locked={locked} openUniverse={openUniverse} openPlugins={open ? () => open() : undefined} />}
-    {viewSwitch}
     <div className="ap-filter-bar">
       <div className="ap-search">
         <input ref={inputRef} type="search" data-atlas-search="" value={query} onChange={e => setQuery(e.currentTarget.value)}
@@ -628,7 +626,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
       <div className="ap-filter-controls">
         <button ref={surfaceTriggerRef} type="button" className={`ap-pill${surfaceFilter ? ' on' : ''}`} data-atlas-filter-surface=""
           aria-expanded={surfaceOpen} onClick={() => setSurfaceOpen(o => !o)}>
-          {surfaceFilter ? t('filterLocationActive', { name: sLabels[surfaceFilter] }) : t('filterLocation')} ▾
+          {surfaceFilter ? t('filterLocationActive', { name: sLabels[surfaceFilter] }) : t('filterLocation')}<IconChevronDownOutlineRegular size={12} />
         </button>
         <button type="button" className={`ap-pill${tweaksOnly ? ' on' : ''}`} data-atlas-filter-tweaks=""
           aria-pressed={tweaksOnly} onClick={() => setTweaksOnly(v => !v)}>
@@ -637,23 +635,23 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
       </div>
     </div>
     {surfaceOpen && <div ref={surfacePopRef} className="ap-surface-pop" data-atlas-surface-popover="">
-      <DshMap counts={surfaceCounts} selected={surfaceFilter} labels={sLabels} size="md" ariaLabel={t('filterLocation')}
+      <DshMap counts={surfaceCounts} selected={surfaceFilter} labels={sLabels} size="lg" ariaLabel={t('filterLocation')}
         onSelect={s => { setSurfaceFilter(prev => prev === s ? undefined : s); setSurfaceOpen(false) }} />
-      <p className="ap-surface-hint">{t('filterLocationHint')}</p>
-      <div className="ap-chips">
-        {(['menu', ...NON_CANVAS_SURFACES] as const).map(s => <button key={s} type="button"
-          className={`ap-chip ap-chip-btn${surfaceFilter === s ? ' on' : ''}`} data-surface-choice={s}
-          onClick={() => { setSurfaceFilter(prev => prev === s ? undefined : s); setSurfaceOpen(false) }}>
-          {sLabels[s]}{surfaceCounts[s] ? ` ${surfaceCounts[s]}` : ''}
-        </button>)}
+      <div className="ap-surface-side">
+        <p>{t('filterLocationHint')}</p>
+        <div className="ap-chips">
+          {(['menu', ...NON_CANVAS_SURFACES] as const).map(s => <button key={s} type="button"
+            className={`ap-chip ap-chip-btn${surfaceFilter === s ? ' on' : ''}`} data-surface-choice={s}
+            onClick={() => { setSurfaceFilter(prev => prev === s ? undefined : s); setSurfaceOpen(false) }}>
+            {sLabels[s]}{surfaceCounts[s] ? ` ${surfaceCounts[s]}` : ''}
+          </button>)}
+        </div>
+        {surfaceFilter && <button type="button" className="ap-link-btn" onClick={() => { setSurfaceFilter(undefined); setSurfaceOpen(false) }}>{t('filterClear')}</button>}
       </div>
-      {surfaceFilter && <div className="ap-surface-foot">
-        <button type="button" className="ap-link-btn" onClick={() => { setSurfaceFilter(undefined); setSurfaceOpen(false) }}>{t('filterClear')}</button>
-      </div>}
     </div>}
     {!mainPresets.length && !sections.length && !platformSections.length && <p className="ap-message">{t('noMatches')}</p>}
-    {mainPresets.length > 0 && <section className="ap-section ap-scenes" data-atlas-presets="">
-      <h3>{t('workspaceHeading')}</h3>
+    {mainPresets.length > 0 && <section className="ap-scenes" data-atlas-presets="">
+      <h3 className="ap-heading">{t('workspaceHeading')}</h3>
       <div className="ap-scene-list">
         {mainPresets.map(p => renderPreset(p))}
       </div>
@@ -678,13 +676,13 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
             {triState ? <CompositeSummary state={triState} label={sec.title} describedBy={descId} disabled={toggleDisabled}
               onChange={all => store.toggleGroup(groupToggleIds, all, `group:${sec.id}`)}>
               <IconChevronUpOutlineRegular className="ap-chevron" size={14} />
-              <span>{sec.title}<small id={descId} className={pendingCount > 0 ? 'ap-pending' : undefined}>
-                {[countLabel, pendingCount > 0 && `${t('pending')} · ${pendingCount}`].filter(Boolean).join(' · ')}
+              <span>{sec.title}<small id={descId}>
+                {countLabel}{pendingCount > 0 && <>{' · '}<span className="ap-pending">{t('pendingCount', { count: pendingCount })}</span></>}
               </small></span>
             </CompositeSummary> : <summary>
               <IconChevronUpOutlineRegular className="ap-chevron" size={14} />
               <span>{sec.title}</span>
-              {pendingCount > 0 && <small className="ap-pending">{t('pending')} · {pendingCount}</small>}
+              {pendingCount > 0 && <small className="ap-pending">{t('pendingCount', { count: pendingCount })}</small>}
             </summary>}
             <StandaloneLayoutPreview groupId={sec.id} visibleItems={sec.items} plan={plan} t={t} />
             {sec.cols.map(renderCollection)}
@@ -709,7 +707,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
       <div className="ap-section">
         {platformSections.map(({ platform, presets, items }) => {
           const here = platform === device, pendingCount = items.filter(e => e.pending).length
-          const note = [here && t('thisDevice'), pendingCount > 0 && `${t('pending')} · ${pendingCount}`].filter(Boolean).join(' · ')
+          const note = [here && t('thisDevice'), pendingCount > 0 && t('pendingCount', { count: pendingCount })].filter(Boolean).join(' · ')
           return <details key={platform} className="ap-group ap-item" data-platform={platform} {...detailsProps(`p:${platform}`, filtering || here)}>
             <summary><IconChevronUpOutlineRegular className="ap-chevron" size={14} /><span>{t(PLATFORM_LABEL[platform])}</span>
               {note && <small className={pendingCount > 0 ? 'ap-pending' : undefined}>{note}</small>}</summary>

@@ -4,6 +4,12 @@
 
 - Share the partly-on group switch with Atlas Dev; its look and gestures stay the same.
 - Credit the native DSH controls that the switch follows in `THIRD-PARTY-NOTICES.md`.
+- Tidy the spacing, borders, type sizes and line breaks of the guide and All settings, on wide and narrow screens.
+  Regions of the DSH map carry their names inside, and numbered pins stay clear of its frame.
+- Quiet both views: plain text replaces the location pills, repeated counts and headings are gone,
+  and an uninstalled or pending plugin says so beside its title.
+- Mark a guide step as done only when it was answered.
+- Reword install counts and the welcome summary so that they read correctly for one item in every language.
 
 ## 0.2.0 — 2026-12-22
 

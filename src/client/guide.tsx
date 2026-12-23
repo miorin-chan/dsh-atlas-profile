@@ -1,4 +1,4 @@
-import { Button, IconCheckCircleOutlineRegular, IconCloseOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconCheckCircleOutlineRegular, IconCheckOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useState, type ReactNode, type Ref } from 'react'
 import type { EvaluatedPlan, PlannedChange, PresetEvaluation, StandaloneSnapshot } from '../lib/planner.js'
 import { presetPlatform, suits, type Platform } from '../lib/platform.js'
@@ -11,6 +11,7 @@ import { PRESET_ICONS } from './preset-icons.js'
 import { LAYOUT_GROUP, StandaloneLayoutPreview, WIDE_ITEM } from './preview.js'
 import type { SpotlightStop } from './spotlight.js'
 import { TIPS, TipBody, type Tip, type TipAction, type TipId } from './tips.js'
+import { UndoIcon } from './undo-icon.js'
 
 const LIST_VIEW_ITEM = '@miorin/dsh-session-list-toggle#default-view'
 
@@ -110,7 +111,6 @@ export function GuideView({
     return <div className="ap-guide ap-welcome" data-atlas-guide="welcome">
       <section className="ap-welcome-hero">
         <div className="ap-welcome-copy">
-          <div className="ap-eyebrow">{t('welcomeEyebrow')}</div>
           <h3 ref={askRef} tabIndex={-1}>{t('welcomeHeading')}</h3>
           <p>{t('welcomeDesc')}</p>
           {activePreset && activeCount > 0 && <p className="ap-already">
@@ -124,18 +124,15 @@ export function GuideView({
         </figure>
       </section>
       <div className="ap-paths">
-        <div className="ap-path ap-path-main">
-          <span className="ap-path-num" aria-hidden="true">1</span>
+        <div className="ap-path">
           <div className="ap-path-copy"><strong>{t('pathStart')}</strong><small>{t('pathStartDesc')}</small></div>
           <Button variant="primary" data-atlas-guide-start="" onClick={onStart}>{t('pathStartBtn')}</Button>
         </div>
         {onQuickCommon && <div className="ap-path">
-          <span className="ap-path-num" aria-hidden="true">2</span>
           <div className="ap-path-copy"><strong>{t('pathCommon')}</strong><small>{t('pathCommonDesc')}</small></div>
           <Button variant="outline" data-atlas-quick-select="" disabled={busy} onClick={onQuickCommon}>{t('pathCommonBtn')}</Button>
         </div>}
         <div className="ap-path">
-          <span className="ap-path-num" aria-hidden="true">{onQuickCommon ? 3 : 2}</span>
           <div className="ap-path-copy"><strong>{t('pathBrowse')}</strong><small>{t('pathBrowseDesc')}</small></div>
           <Button variant="ghost" data-atlas-guide-browse="" onClick={onBrowseAll}>{t('allSettings')}</Button>
         </div>
@@ -175,7 +172,7 @@ export function GuideView({
           const pin = pinOf(stop.surfaces), ev = plan.items[stop.itemId]
           const icon = ev ? iconDataUri(ev.item.owner) : undefined
           return <div key={stop.itemId} className="ap-done-row" data-atlas-done-item={stop.itemId}>
-            <span className="ap-pin-badge" aria-hidden="true">{pin ?? '·'}</span>
+            <span className="ap-pin-badge" data-empty={pin ? undefined : ''} aria-hidden="true">{pin}</span>
             {icon && <img className="ap-chip-icon" src={icon} alt="" />}
             <div className="ap-done-text">
               <strong>{stop.title}</strong>
@@ -219,14 +216,14 @@ export function GuideView({
     {STEPS.map((s, i) => {
       const selected = i < REVIEW_STEP ? stepSelectedCount(s, plan, device) : 0
       const isDeclined = i < REVIEW_STEP && Boolean(declined[s.id]) && selected === 0
-      const isDone = i < index || selected > 0 || isDeclined
+      const answered = selected > 0 || isDeclined
       const sub = i === REVIEW_STEP ? undefined
         : selected > 0 ? t('stepSelected', { count: selected })
         : isDeclined ? t('stepDeclined')
         : visited[s.id] && i !== index ? t('stepSkipped') : undefined
-      return <button key={s.id} type="button" data-atlas-step={s.id} data-done={isDone && i !== index ? '' : undefined}
+      return <button key={s.id} type="button" data-atlas-step={s.id} data-done={answered && i !== index ? '' : undefined}
         aria-current={i === index ? 'step' : undefined} onClick={() => go(i)}>
-        <span className="ap-step-num" aria-hidden="true">{isDone && i < index ? '✓' : i + 1}</span>
+        <span className="ap-step-num" aria-hidden="true">{answered && i !== index ? <IconCheckOutlineRegular size={12} /> : i + 1}</span>
         <span className="ap-step-lbl">{t(s.label)}{sub && <small>{sub}</small>}</span>
       </button>
     })}
@@ -234,16 +231,19 @@ export function GuideView({
 
   // ---- Review step ----
   if (index === REVIEW_STEP) {
-    const installList = plan.changes.filter(c => c.enableChange === 'install-and-enable')
-    const enableList = plan.changes.filter(c => c.enableChange === 'enable')
-    const disableList = plan.changes.filter(c => c.enableChange === 'disable')
-    const prefList = plan.changes.filter(c => !c.enableChange && (c.profilePrefs.length > 0 || c.devicePrefs.length > 0))
-    const changeSurfaces = plan.changes.map(c => ({ change: c, surfaces: plan.items[c.itemId]?.item.surface ?? (['none'] as const) }))
+    const groups = ([
+      { heading: 'statInstall', list: plan.changes.filter(c => c.enableChange === 'install-and-enable') },
+      { heading: 'statEnable', list: plan.changes.filter(c => c.enableChange === 'enable') },
+      { heading: 'statPref', list: plan.changes.filter(c => !c.enableChange && (c.profilePrefs.length > 0 || c.devicePrefs.length > 0)) },
+      { heading: 'statDisable', list: plan.changes.filter(c => c.enableChange === 'disable') },
+    ] satisfies { heading: ProfileLabelKey; list: PlannedChange[] }[]).filter(g => g.list.length > 0)
+    // Numbered in the order the groups list them.
+    const changeSurfaces = groups.flatMap(g => g.list).map(c => ({ change: c, surfaces: plan.items[c.itemId]?.item.surface ?? (['none'] as const) }))
     const { pins, pinOf } = assignPins(changeSurfaces)
     const activeSurfaces = [...new Set(changeSurfaces.flatMap(x => x.surfaces).filter(s => s !== 'none'))]
 
-    const renderGroup = (heading: string, list: readonly PlannedChange[]) => list.length > 0 && <div className="ap-rv-group">
-      <div className="ap-rv-head">{heading} · {list.length}</div>
+    const renderGroup = ({ heading, list }: typeof groups[number]) => <div key={heading} className="ap-rv-group">
+      <div className="ap-rv-head">{t(heading)}</div>
       {list.map(ch => {
         const ev = plan.items[ch.itemId], surfaces = ev?.item.surface ?? ['none']
         const pin = pinOf(surfaces), primary = surfaces[0], icon = iconDataUri(ch.owner)
@@ -257,10 +257,10 @@ export function GuideView({
             {presetNames && <small>{presetNames}</small>}
           </div>
           {prefVal && <span className="ap-rv-val">{prefVal}</span>}
-          {primary && primary !== 'none' && <span className="ap-loc">{pin ? `${pin} ` : ''}{labels[primary]}</span>}
+          {primary && primary !== 'none' && <span className="ap-loc">{pin && <span className="ap-pin-badge" aria-hidden="true">{pin}</span>}{labels[primary]}</span>}
           {ch.explicit && <Button variant="ghost" size="sm" className="ap-icon" data-atlas-reset={ch.itemId}
             title={t('reset')} aria-label={`${t('reset')} · ${ch.title}`} onClick={() => onRevertItem(ch.itemId)}>
-            <IconCloseOutlineRegular size={14} />
+            <UndoIcon />
           </Button>}
         </div>
       })}
@@ -274,18 +274,12 @@ export function GuideView({
             <h3 ref={askRef} tabIndex={-1}>{t('reviewHeading')}</h3>
             <p>{t(plan.changes.length ? 'reviewSub' : 'reviewEmpty')}</p>
             {plan.changes.length > 0 && <div className="ap-stats">
-              <div><strong>{installList.length}</strong><small>{t('statInstall')}</small></div>
-              {enableList.length > 0 && <div><strong>{enableList.length}</strong><small>{t('statEnable')}</small></div>}
-              {prefList.length > 0 && <div><strong>{prefList.length}</strong><small>{t('statPref')}</small></div>}
-              <div className={!disableList.length ? 'ap-stat-muted' : undefined}><strong>{disableList.length}</strong><small>{t('statDisable')}</small></div>
+              {groups.map(({ heading, list }) => <div key={heading}><strong>{list.length}</strong><small>{t(heading)}</small></div>)}
             </div>}
           </div>
           <DshMap active={activeSurfaces} pins={pins} labels={labels} size="sm" ariaLabel={t('reviewHeading')} />
         </section>
-        {renderGroup(t('statInstall'), installList)}
-        {renderGroup(t('statEnable'), enableList)}
-        {renderGroup(t('statPref'), prefList)}
-        {renderGroup(t('statDisable'), disableList)}
+        {groups.map(renderGroup)}
         {plan.changes.length > 0 && <p className="ap-assure">{t('reviewReassure')}</p>}
         {more && <div className="ap-row ap-item ap-tip" data-atlas-more="">
           <span>{t('needsSetup')}</span>
@@ -314,8 +308,10 @@ export function GuideView({
     ...items.filter(id => plan.items[id]?.pending || plan.items[id]?.previewOption?.target.enabled === true).flatMap(id => plan.items[id]?.item.surface ?? []),
   ].filter(s => s !== 'none'))]
 
-  const allStepSurfaces = [...presets.map(p => ({ surfaces: p.surfaces })), ...items.map(id => ({ surfaces: plan.items[id]?.item.surface ?? ['none'] as const }))]
-  const { pins } = assignPins(allStepSurfaces)
+  const places = (surfaces: readonly SurfaceId[]) => surfaces.map(s => labels[s]).join(' · ')
+  const hoveredPlaces = hoveredSurfaces.filter(s => s !== 'none' && !selectedSurfaces.includes(s))
+  const selectedText = selectedSurfaces.length ? t('mapSelected', { places: places(selectedSurfaces) })
+    : stepSelectedCount(step, plan, device) ? t('mapSelected', { places: t('mapNoSpot') }) : t('mapEmpty')
 
   return <div className="ap-guide" data-atlas-guide={step.id}>
     {stepper}
@@ -339,7 +335,7 @@ export function GuideView({
           </div>}
           <button type="button" className="ap-none-card" data-atlas-step-none={step.id} aria-pressed={noneSelected}
             disabled={busy} onClick={() => onDeclineStep(step.id, [...new Set(activeStepItemIds)])}>
-            <span className={`ap-none-dot ${noneSelected ? 'on' : ''}`} aria-hidden="true">{noneSelected ? '✓' : ''}</span>
+            <span className="ap-none-box" aria-hidden="true">{noneSelected && <IconCheckOutlineRegular size={12} />}</span>
             <span className="ap-none-copy">
               <strong>{t(step.noneLabel)}</strong>
               <small>{noneActive ? t('noneKeepDesc') : t('noneDisableDesc', { names: activeItemNames.join(' · ') })}</small>
@@ -347,13 +343,10 @@ export function GuideView({
           </button>
         </div>
         <aside className="ap-qmap">
-          <DshMap active={selectedSurfaces} hovered={hoveredSurfaces} pins={pins} labels={labels} size="md"
-            ariaLabel={selectedSurfaces.length ? selectedSurfaces.map(s => labels[s]).join(' · ') : t('mapNoSpot')} />
+          <DshMap active={selectedSurfaces} hovered={hoveredSurfaces} labels={labels} size="md" ariaLabel={selectedText} />
           <ul className="ap-legend">
-            <li><span className="ap-sw on" />{t('mapSelected')}：{selectedSurfaces.length ? selectedSurfaces.map(s => labels[s]).join(' · ') : t('mapNoSpot')}</li>
-            {hoveredSurfaces.filter(s => s !== 'none').length > 0 && <li>
-              <span className="ap-sw hint" />{t('mapHovered')}：{hoveredSurfaces.filter(s => s !== 'none').map(s => labels[s]).join(' · ')}
-            </li>}
+            <li>{selectedSurfaces.length > 0 && <span className="ap-sw on" />}{selectedText}</li>
+            {hoveredPlaces.length > 0 && <li><span className="ap-sw hint" />{t('mapHovered', { places: places(hoveredPlaces) })}</li>}
           </ul>
           {tip && <div className="ap-tip-aside"><TipBody tip={tip} action={tipAction(tip, onScreen)} t={t} busy={busy} /></div>}
         </aside>

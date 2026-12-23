@@ -29,7 +29,7 @@ const primitives = {
   Button: 'button', StateDot: 'span', Switch: 'switch-stub', Checkbox: 'checkbox-stub',
   Modal: ({ children, footer }: { children: React.ReactNode; footer: React.ReactNode }) =>
     React.createElement('dialog', {}, children, footer),
-  IconCheckCircleOutlineRegular: 'svg', IconRefreshOutlineRegular: 'svg', IconChevronUpOutlineRegular: 'svg',
+  IconCheckCircleOutlineRegular: 'svg', IconCheckOutlineRegular: 'svg', IconChevronDownOutlineRegular: 'svg', IconRefreshOutlineRegular: 'svg', IconChevronUpOutlineRegular: 'svg',
   IconRightUpOutlineRegular: 'svg', IconCloseOutlineRegular: 'svg', IconFlatListOutlineRegular: 'svg',
 }
 const plugin = registration!.factory(id => {
@@ -1596,7 +1596,7 @@ test('settings for one platform wait at the bottom, and only that device sees th
   assert.deepEqual(ui.values('atlas-change').filter(id => phoneItems.includes(id)), [])
   await act(async () => ui.find('atlas-item', phoneItems[3]).findByType('switch-stub' as any).props.onChange(true))
   assert.ok(ui.values('atlas-change').includes(phoneItems[3]))
-  assert.equal(note(ui, 'mobile'), '待应用 · 1')
+  assert.equal(note(ui, 'mobile'), '1 项待应用')
   await ui.click('cancel')
 
   // Search still reaches every platform and unfolds the match.
@@ -1648,7 +1648,7 @@ test('on a phone the guide offers the phone preset and the phone section leads t
   assert.deepEqual(ui.values('platform'), ['mobile'])
   assert.equal(ui.find('platform', 'mobile').props.open, true)
   // Quick-common staged the three members of the phone preset.
-  assert.equal(note(ui, 'mobile'), '本设备 · 待应用 · 3')
+  assert.equal(note(ui, 'mobile'), '本设备 · 3 项待应用')
 })
 
 test('SpotlightOverlay mounts on shell.overlay, highlights exact landmarks or falls back to DSH Map, advances and closes on Esc', async t => {
