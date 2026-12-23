@@ -6,10 +6,10 @@ import test from 'node:test'
 import { atlasSettings } from '../index.js'
 import {
   buildApplyCommand, evaluatePlan, parseInstallPreviewResponse, parsePreviewInstallsCommand,
-  searchPlan, selectAllPresetsDraft, selectItemDraft, togglePresetDraft, toggleTweakGroupDraft,
+  restoreBaselineDraft, searchPlan, selectAllPresetsDraft, selectItemDraft, toggleGroupDraft, togglePresetDraft,
   type StandaloneSnapshot,
 } from '../lib/planner.js'
-import { BUNDLED_PACKAGE_FALLBACKS, bundledTweakGroups, fallbackPlatformOf } from '../lib/presets.js'
+import { BUNDLED_PACKAGE_FALLBACKS, fallbackPlatformOf, isTweakOwner, standardGroups } from '../lib/presets.js'
 import { createStandaloneStore } from '../lib/standalone-store.js'
 
 function makeHostFixture(opts: {
@@ -102,16 +102,15 @@ function makeHostFixture(opts: {
   }
 }
 
-test('bundled catalog covers 50 plugins (16 core + 34 DSH tweaks) with zero overlap between presets and tweak groups', () => {
+test('bundled catalog covers 50 plugins (16 core + 34 DSH tweaks) across unified 8 purpose groups', () => {
   assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 50)
-  const groups = bundledTweakGroups('zh')
-  assert.equal(groups.length, 6)
-  // The two phone composer tweaks live with the other platform settings, out of reach of group switches.
-  const tweakSwitchIds = groups.flatMap(g => g.members)
-  assert.equal(tweakSwitchIds.length, 32)
-  assert.equal(new Set(tweakSwitchIds).size, 32)
-  assert.deepEqual(groups.flatMap(g => [...g.members, ...g.extras ?? []]).filter(id => fallbackPlatformOf(id)), [])
-  assert.ok(groups.some(g => g.id === 'session' && g.extras?.includes('@miorin/dsh-watched-sessions#default-view')))
+  const groups = standardGroups('zh')
+  assert.equal(groups.length, 8)
+  const tweakOwners = Object.keys(BUNDLED_PACKAGE_FALLBACKS).filter(isTweakOwner)
+  assert.equal(tweakOwners.length, 34)
+  // Phone composer tweaks declare mobile platform so group switches never pull them in.
+  assert.equal(fallbackPlatformOf('@miorin/dsh-mobile-composer-collapse#enabled'), 'mobile')
+  assert.equal(fallbackPlatformOf('@miorin/dsh-mobile-composer-focus#enabled'), 'mobile')
 })
 
 test('previewInstalls resolves DSH release-line versions, issues per-owner tickets, and directly enables legacy and default-disabled bundles', async t => {
@@ -265,26 +264,39 @@ test('previewInstalls rejects registry drift before installing and single-pass s
   assert.ok(progressSeen.some(p => p.current === 2 && p.total === 2 && p.phase === 'applying'))
 })
 
-test('tweak group toggle, search matching and selectAllPresetsDraft work cleanly on a fresh snapshot', async t => {
+test('unified group toggle, incremental preset installs, restoreBaselineDraft and selectAllPresetsDraft work cleanly', async t => {
   const host = makeHostFixture()
   t.after(() => host.close())
   const snap: StandaloneSnapshot = await host.svc.snapshot('zh')
 
-  // Toggling the notify tweak group pulls in whale-post's required Activity hub automatically!
-  const notifyDraft = toggleTweakGroupDraft(snap, {}, {}, 'notify', true)
-  const notifyPlan = evaluatePlan(snap, {}, notifyDraft)
-  assert.equal(notifyPlan.canApply, true)
-  assert.deepEqual(notifyPlan.installs.map(i => i.owner).sort(), [
-    '@miorin/dsh-activity-hub',
-    '@miorin/dsh-session-sounds',
-    '@miorin/dsh-session-unread',
-    '@miorin/dsh-whale-post',
-  ])
-  assert.equal(notifyPlan.tweakGroups.find(g => g.group.id === 'notify')?.previewState, 'on')
+  // Toggling lightweight switches in the activity group pulls in whale-post's required Activity hub automatically.
+  const activityTweaks = snap.items
+    .filter(i => i.group === '@miorin/dsh-atlas-profile#activity' && i.tweak && !i.platform && i.control === 'switch')
+    .map(i => i.id)
+  const activityDraft = toggleGroupDraft(snap, {}, {}, activityTweaks, true)
+  const activityPlan = evaluatePlan(snap, {}, activityDraft)
+  assert.equal(activityPlan.canApply, true)
+  assert.ok(activityPlan.installs.some(i => i.owner === '@miorin/dsh-activity-hub'))
+  assert.ok(activityPlan.installs.some(i => i.owner === '@miorin/dsh-whale-post'))
 
-  // Search matches tweak group titles and member titles.
-  assert.ok(searchPlan(snap, '插件页增强').tweakGroupIds.has('plugins'))
-  assert.ok(searchPlan(snap, '浮鲸传信').tweakGroupIds.has('notify'))
+  // Search matches unified group titles and member titles.
+  assert.ok(searchPlan(snap, '插件管理').itemIds.has('@miorin/dsh-plugin-search#enabled'))
+  assert.ok(searchPlan(snap, '浮鲸传信').itemIds.has('@miorin/dsh-whale-post#enabled'))
+
+  // Incremental preset install accounting deduplicates shared dependencies (activity-hub + background-jobs-sidebar).
+  const inboxDraft = togglePresetDraft(snap, {}, {}, 'sidebar-inbox', true)
+  const afterInbox = evaluatePlan(snap, {}, inboxDraft)
+  const inboxEval = afterInbox.presets.find(p => p.preset.id === 'sidebar-inbox')!
+  const bgEval = afterInbox.presets.find(p => p.preset.id === 'background')!
+  assert.equal(inboxEval.installOwners.length, 4)
+  assert.equal(bgEval.sharedInstallOwners.length, 2)
+  assert.equal(bgEval.additionalInstallOwners.length, 1)
+  assert.deepEqual(bgEval.additionalInstallOwners, ['@miorin/dsh-collapsed-sidebar-status'])
+
+  // restoreBaselineDraft stages old values into draft without mutating host state.
+  const restored = restoreBaselineDraft(snap, {}, [{ itemId: '@miorin/dsh-session-title-history#enabled', optionId: 'on' }])
+  assert.equal(Object.keys(restored).length, 1)
+  assert.equal(restored['@miorin/dsh-session-title-history#enabled'].source, 'restore')
 
   // Away from a phone, quick-select stages the five presets for every device (12 packages including the hub).
   const desktopPlan = evaluatePlan(snap, {}, selectAllPresetsDraft(snap, {}, {}, 'macos'))

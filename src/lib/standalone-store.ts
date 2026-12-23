@@ -3,8 +3,8 @@ import { createClientPreferences } from './client-preferences.js'
 import {
   PROFILE_ROUTE, buildApplyCommandForChanges, evaluatePlan, parseApplyResponse,
   parseInstallPreviewResponse, parseSnapshotResponse, parseUniverseInstallResponse,
-  parseUniversePreviewResponse, revertItemDraft, selectAllPresetsDraft, selectItemDraft,
-  toggleCollectionDraft, togglePresetDraft, toggleTweakGroupDraft,
+  parseUniversePreviewResponse, restoreBaselineDraft, revertItemDraft, selectAllPresetsDraft, selectItemDraft,
+  toggleCollectionDraft, toggleGroupDraft, togglePresetDraft,
   type ApplyCommand, type ApplyResponse, type ClientPreferencesMap, type DraftState,
   type EvaluatedPlan, type InstallPreviewResponse, type ItemApplyOutcome, type PlannedChange,
   type StandaloneSnapshot, type UniverseInstallResponse, type UniversePreviewResponse,
@@ -19,6 +19,15 @@ export interface ApplyingProgress {
   phase: 'installing' | 'applying'
 }
 
+export interface AppliedSummary {
+  /** Pre-apply options for items that succeeded, so they can be placed back into an editable draft. */
+  baseline: { itemId: string; optionId: string }[]
+  /** Items enabled or updated in the last apply (excluding disable-only changes). */
+  appliedItemIds: string[]
+  /** Presets newly enabled/completed in the last apply, for related recommendations. */
+  appliedPresetIds: string[]
+}
+
 export interface StandaloneStoreState {
   mode: 'loading' | 'standalone' | 'failed'
   snapshot?: StandaloneSnapshot; devicePrefs: ClientPreferencesMap
@@ -27,6 +36,7 @@ export interface StandaloneStoreState {
   applyingProgress?: ApplyingProgress
   outcomes?: ItemApplyOutcome[]
   notice?: { count: number; status: ApplyResponse['status'] }
+  lastApplied?: AppliedSummary
   dismissedNotice?: boolean; error?: 'load-failed' | 'stale' | 'unverified'
 }
 
@@ -163,6 +173,15 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
   ): Promise<void> {
     if (disposed || state.busy || !state.snapshot || !state.plan?.canApply || state.error === 'unverified') return
     const { snapshot, plan } = state, turn = ++sequence
+    const preBaseline = new Map<string, string>()
+    const enabledOrUpdated = new Set<string>()
+    for (const ch of plan.changes) {
+      const ev = plan.items[ch.itemId]
+      const prevOpt = ev?.actualOption?.id ?? (ch.enableChange === 'install-and-enable' || ch.enableChange === 'enable' ? 'off' : undefined)
+      if (prevOpt && ev?.item.options.some(o => o.id === prevOpt)) preBaseline.set(ch.itemId, prevOpt)
+      if (ch.enableChange !== 'disable') enabledOrUpdated.add(ch.itemId)
+    }
+    const targetPresets = plan.presets.filter(p => p.previewState === 'on' && p.actualState !== 'on').map(p => p.preset.id)
     const hostChanges = plan.changes.filter(c => Boolean(c.enableChange) || c.profilePrefs.length > 0)
     const devChanges = plan.changes.filter(c => c.devicePrefs.length > 0)
     // Group host changes by owner in topological order so large batches progress one package at a time.
@@ -292,9 +311,15 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
     }
     await prefs.refreshAll()
     if (disposed || turn !== sequence) return
+    const appliedOk = new Set(outcomes.filter(o => o.status === 'applied').map(o => o.itemId))
+    const appliedItemIds = [...enabledOrUpdated].filter(id => appliedOk.has(id))
+    const baseline = [...preBaseline.entries()].filter(([id]) => appliedOk.has(id)).map(([itemId, optionId]) => ({ itemId, optionId }))
+    const lastApplied: AppliedSummary | undefined = appliedOk.size > 0
+      ? { baseline, appliedItemIds, appliedPresetIds: status === 'applied' ? targetPresets : [] }
+      : state.lastApplied
     recompute({
       mode: 'standalone', snapshot: latest, draft, busy: false, applyingPhase: undefined, applyingProgress: undefined, outcomes,
-      notice: { count: appliedCount, status }, dismissedNotice: false,
+      notice: { count: appliedCount, status }, lastApplied, dismissedNotice: false,
       error: lockUnverified ? 'unverified' : status === 'stale' ? 'stale' : undefined,
     })
   }
@@ -335,8 +360,12 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
     selectItem: (id: string, opt: string) => editDraft((s, d, dr) => selectItemDraft(s, d, dr, id, opt)),
     togglePreset: (id: string, on: boolean) => editDraft((s, d, dr) => togglePresetDraft(s, d, dr, id, on)),
     selectRecommended: (device?: Platform) => editDraft((s, d, dr) => selectAllPresetsDraft(s, d, dr, device)),
-    toggleTweakGroup: (id: string, on: boolean) => editDraft((s, d, dr) => toggleTweakGroupDraft(s, d, dr, id, on)),
+    toggleGroup: (ids: readonly string[], on: boolean, source?: string) => editDraft((s, d, dr) => toggleGroupDraft(s, d, dr, ids, on, source)),
     toggleCollection: (id: string, on: boolean) => editDraft((s, d, dr) => toggleCollectionDraft(s, d, dr, id, on)),
+    restoreLastApplied() {
+      if (disposed || state.busy || state.refreshing || !state.snapshot || !state.lastApplied?.baseline.length || state.error === 'unverified') return
+      recompute({ draft: restoreBaselineDraft(state.snapshot, prefs.snapshot(), state.lastApplied.baseline), notice: undefined, outcomes: undefined, dismissedNotice: false })
+    },
     revertItem(id: string) { if (!disposed && !state.busy) { prefs.clearError(id); recompute({ draft: revertItemDraft(state.draft, id), notice: undefined, outcomes: undefined, dismissedNotice: false }) } },
     async cancel() { if (!disposed && !state.busy) { prefs.clearError(); recompute({ draft: {}, refreshing: true, notice: undefined, outcomes: undefined, dismissedNotice: false, error: undefined }); await refresh() } },
     dismissNotice() { if (!disposed) publish({ ...state, dismissedNotice: true }) },

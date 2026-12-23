@@ -6,7 +6,8 @@ import {
   type PreferenceValue, type SavedPreference, type SettingOption,
 } from './contract.js'
 import { presetPlatform, suits, type Platform } from './platform.js'
-import type { PackageInstallInfo, PresetSpec, TweakGroupSpec } from './presets.js'
+import type { PackageInstallInfo, PresetSpec } from './presets.js'
+import type { SurfaceId } from './surfaces.js'
 
 export const PROFILE_ROUTE = '/api/dsh-atlas-profile'
 export const ASSET_ROUTE = '/api/dsh-atlas-profile/asset'
@@ -23,13 +24,13 @@ export interface BundleStatus {
 export interface SnapshotItem extends ParsedSettingItem {
   source: 'installed' | 'preset-fallback'
   profileSaved: Record<string, SavedPreference>; profileWritable: Record<string, boolean>
-  imageUrl?: string; problem?: string
+  imageUrl?: string; problem?: string; tweak?: boolean
 }
 export interface StandaloneSnapshot {
   version: 1; locale: string
   registries: { expected?: string }
   bundles: Record<string, BundleStatus>; installInfo: Record<string, PackageInstallInfo>
-  groups: GroupSpec[]; collections: CollectionSpec[]; presets: PresetSpec[]; tweakGroups?: TweakGroupSpec[]
+  groups: GroupSpec[]; collections: CollectionSpec[]; presets: PresetSpec[]
   items: SnapshotItem[]; problems: { owner: string; title: string; reason: string }[]
 }
 
@@ -76,15 +77,20 @@ export interface PlannedChange {
 export interface PresetEvaluation {
   preset: PresetSpec; actualState: GroupToggleState; previewState: GroupToggleState
   missingMembers: string[]; pending: boolean
+  /** Members and transitive dependencies needed when enabling this preset. */
+  requiredItemIds: string[]
+  /** Deduplicated uninstalled package owners needed for this preset (including transitive deps). */
+  installOwners: string[]
+  /** Subset of `installOwners` already staged to be installed by other draft edits. */
+  sharedInstallOwners: string[]
+  /** Subset of `installOwners` that enabling this preset would newly add to installs. */
+  additionalInstallOwners: string[]
+  /** Visual DSH surfaces touched by this preset (falls back to `['none']` when none). */
+  surfaces: SurfaceId[]
 }
 export interface CollectionEvaluation {
   collection: CollectionSpec; members: SnapshotItem[]
   actualState: GroupToggleState; previewState: GroupToggleState; pending: boolean
-}
-export interface TweakGroupEvaluation {
-  group: TweakGroupSpec; members: SnapshotItem[]; extras: SnapshotItem[]
-  actualState: GroupToggleState; previewState: GroupToggleState
-  missingMembers: string[]; pending: boolean
 }
 export interface ItemEvaluation {
   item: SnapshotItem; bundle: BundleStatus; actualOption?: SettingOption; previewOption?: SettingOption
@@ -94,7 +100,6 @@ export interface ItemEvaluation {
 }
 export interface EvaluatedPlan {
   items: Record<string, ItemEvaluation>; presets: PresetEvaluation[]; collections: CollectionEvaluation[]
-  tweakGroups: TweakGroupEvaluation[]
   changes: PlannedChange[]; installs: PlannedInstall[]; conflicts: PlanConflict[]
   hasHostChanges: boolean; hasDeviceChanges: boolean; canApply: boolean
 }
@@ -229,9 +234,19 @@ export function selectAllPresetsDraft(snapshot: StandaloneSnapshot, prefs: Clien
   return snapshot.presets.filter(p => suits(presetPlatform(p.members, platformOf), device)).reduce((d, preset) => togglePresetDraft(snapshot, prefs, d, preset.id, true), draft)
 }
 
-export function toggleTweakGroupDraft(snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap, draft: DraftState, groupId: string, enable: boolean): DraftState {
-  const group = snapshot.tweakGroups?.find(g => g.id === groupId)
-  return group ? group.members.reduce((d, id) => selectItemDraft(snapshot, prefs, d, id, enable ? 'on' : 'off', `tweak:${groupId}`), draft) : draft
+export function toggleGroupDraft(
+  snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap, draft: DraftState,
+  itemIds: readonly string[], enable: boolean, source = 'group',
+): DraftState {
+  return itemIds.reduce((d, id) => selectItemDraft(snapshot, prefs, d, id, enable ? 'on' : 'off', source), draft)
+}
+
+/** Populate an editable draft from a pre-apply baseline without writing anything. */
+export function restoreBaselineDraft(
+  snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap,
+  entries: readonly { itemId: string; optionId: string }[],
+): DraftState {
+  return entries.reduce((d, e) => selectItemDraft(snapshot, prefs, d, e.itemId, e.optionId, 'restore'), {} as DraftState)
 }
 
 export function toggleCollectionDraft(snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap, draft: DraftState, colId: string, enable: boolean): DraftState {
@@ -349,26 +364,50 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
     }
   }
 
+  const collectRequired = (memberIds: readonly string[]): string[] => {
+    const out: string[] = [], seen = new Set<string>()
+    const visit = (id: string) => {
+      if (seen.has(id)) return
+      seen.add(id)
+      const c = ctx.get(id), on = c?.item.options.find(o => o.id === 'on')
+      if (on) for (const r of on.requires) visit(r.item)
+      out.push(id)
+    }
+    for (const id of memberIds) visit(id)
+    return out
+  }
+  const stagedOwners = new Set<string>()
+  for (const id of new Set([...explicit.keys(), ...implied.keys()])) {
+    const c = ctx.get(id), opt = explicit.get(id)?.opt ?? implied.get(id)?.opt
+    if (c && opt?.target.enabled === true && !c.bundle.installed) stagedOwners.add(c.item.owner)
+  }
   const presets: PresetEvaluation[] = snapshot.presets.map(preset => {
     const missingMembers = preset.members.filter(id => !(ctx.get(id)?.bundle.installed))
     const { actual, preview } = groupState(preset.members, missingMembers)
-    return { preset, actualState: actual, previewState: preview, missingMembers, pending: preset.members.some(id => explicit.has(id) || implied.has(id)) }
+    const requiredItemIds = collectRequired(preset.members)
+    const installOwners: string[] = [], seenOwners = new Set<string>()
+    const surfaces: SurfaceId[] = [], seenSurfaces = new Set<SurfaceId>()
+    for (const id of requiredItemIds) {
+      const c = ctx.get(id)
+      if (!c) continue
+      if (!c.bundle.installed && !seenOwners.has(c.item.owner)) { seenOwners.add(c.item.owner); installOwners.push(c.item.owner) }
+      for (const s of c.item.surface ?? ['none']) if (!seenSurfaces.has(s)) { seenSurfaces.add(s); surfaces.push(s) }
+    }
+    const visualSurfaces = surfaces.filter(s => s !== 'none')
+    const sharedInstallOwners = preview === 'on' ? [] : installOwners.filter(owner => stagedOwners.has(owner))
+    const additionalInstallOwners = installOwners.filter(owner => !sharedInstallOwners.includes(owner))
+    return {
+      preset, actualState: actual, previewState: preview, missingMembers,
+      pending: preset.members.some(id => explicit.has(id) || implied.has(id)),
+      requiredItemIds, installOwners, sharedInstallOwners, additionalInstallOwners,
+      surfaces: visualSurfaces.length ? visualSurfaces : ['none'],
+    }
   })
   const collections: CollectionEvaluation[] = snapshot.collections.map(collection => {
     const members = snapshot.items.filter(i => i.source === 'installed' && i.control === 'switch' && !i.problem && i.joins.includes(collection.id)).sort((a, b) => a.id.localeCompare(b.id))
     const ids = members.map(m => m.id)
     const { actual, preview } = groupState(ids, [])
     return { collection, members, actualState: actual, previewState: preview, pending: ids.some(id => explicit.has(id) || implied.has(id)) }
-  })
-  const tweakGroups: TweakGroupEvaluation[] = (snapshot.tweakGroups ?? []).flatMap(group => {
-    const members = group.members.map(id => ctx.get(id)?.item).filter((i): i is SnapshotItem => Boolean(i))
-    const extras = (group.extras ?? []).map(id => ctx.get(id)?.item).filter((i): i is SnapshotItem => Boolean(i))
-    if (!members.length && !extras.length) return []
-    const ids = members.map(m => m.id)
-    const missingMembers = ids.filter(id => !(ctx.get(id)?.bundle.installed))
-    const { actual, preview } = groupState(ids, missingMembers)
-    const allIds = [...ids, ...extras.map(e => e.id)]
-    return [{ group, members, extras, actualState: actual, previewState: preview, missingMembers, pending: allIds.some(id => explicit.has(id) || implied.has(id)) }]
   })
 
   const ownerWillBeActive = (owner: string): boolean => {
@@ -465,7 +504,7 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
   }
   const installs = [...installsMap.values()]
   return {
-    items, presets, collections, tweakGroups, changes, installs, conflicts,
+    items, presets, collections, changes, installs, conflicts,
     hasHostChanges: changes.some(c => Boolean(c.enableChange) || c.profilePrefs.length > 0),
     hasDeviceChanges: changes.some(c => c.devicePrefs.length > 0),
     canApply: changes.length > 0 && conflicts.length === 0 && changes.every(c => !c.stale && !c.blocked),
@@ -480,12 +519,10 @@ export function searchPlan(
   extraTerms?: Readonly<Record<string, readonly string[]>>,
 ) {
   const q = norm(query)
-  const tweaks = snapshot.tweakGroups ?? []
   if (!q) {
     return {
       presetIds: new Set(snapshot.presets.map(p => p.id)),
       collectionIds: new Set(snapshot.collections.map(c => c.id)),
-      tweakGroupIds: new Set(tweaks.map(g => g.id)),
       itemIds: new Set(snapshot.items.map(i => i.id)),
     }
   }
@@ -499,16 +536,7 @@ export function searchPlan(
   }).map(i => i.id))
   const presetIds = new Set(snapshot.presets.filter(p => p.members.some(id => itemIds.has(id)) || norm([p.title, p.description, p.id, ...p.members.map(id => titles.get(id) ?? id)].join(' ')).includes(q)).map(p => p.id))
   const collectionIds = new Set(snapshot.collections.filter(c => snapshot.items.some(i => i.joins.includes(c.id) && itemIds.has(i.id)) || norm([c.title, c.description, c.id].filter(Boolean).join(' ')).includes(q)).map(c => c.id))
-  const tweakGroupIds = new Set(tweaks.filter(g => {
-    const all = [...g.members, ...(g.extras ?? [])]
-    if (all.some(id => itemIds.has(id))) return true
-    if (norm([g.title, g.id].join(' ')).includes(q)) {
-      for (const id of all) itemIds.add(id)
-      return true
-    }
-    return false
-  }).map(g => g.id))
-  return { presetIds, collectionIds, tweakGroupIds, itemIds }
+  return { presetIds, collectionIds, itemIds }
 }
 
 export function buildApplyCommandForChanges(

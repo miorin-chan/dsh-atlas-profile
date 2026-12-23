@@ -86,6 +86,31 @@ test('parses generic switches, choices, details, preferences, keywords, group, i
   assert.deepEqual(detail.scopes, { enabled: false, profile: false, device: false })
 })
 
+test('parses surface and landmark declarations, degrades unknown surfaces to none, and rejects bad shapes', () => {
+  const doc = {
+    version: 1, owner,
+    items: [{
+      id: 'enabled', control: 'switch', title: enZh('Demo', '示例'),
+      surface: ['sidebar-bottom', 'future-spot', 'sidebar-bottom'],
+      landmark: { text: enZh('Bottom of sidebar', '侧栏底部'), anchor: 'demo-hub', when: enZh('When open', '展开后可见') },
+      options: [onOpt, offOpt],
+    }],
+  }
+  const parsed = parseDeclaration(doc, owner, 'zh', { strict: true })
+  assert.deepEqual(parsed.items[0].surface, ['sidebar-bottom', 'none'])
+  assert.deepEqual(parsed.items[0].landmark, { text: '侧栏底部', anchor: 'demo-hub', when: '展开后可见' })
+
+  const base = { id: 'enabled', control: 'switch', title: enZh('S', 'S'), options: [onOpt, offOpt] }
+  for (const bad of [
+    { ...base, surface: [] },
+    { ...base, surface: [''] },
+    { ...base, landmark: { anchor: 'only-anchor' } },
+    { ...base, landmark: { text: enZh('Hi', '你好'), anchor: 'Bad Anchor!' } },
+  ]) {
+    assert.throws(() => parseDeclaration({ version: 1, owner, items: [bad] }, owner, 'en', { strict: true }))
+  }
+})
+
 test('rejects invalid contracts, ambiguous choice targets, self-references and contradictory requires/conflicts', () => {
   const pref = { id: 'mode', scope: 'profile', values: ['a', 'b'] }
   const goodSwitch = { id: 'enabled', control: 'switch', title: enZh('S', 'S'), options: [onOpt, offOpt] }

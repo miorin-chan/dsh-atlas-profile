@@ -15,6 +15,7 @@ import { createGuide } from './guide-state.js'
 import { LABELS } from './labels.js'
 import type { ProfileLabelKey, Translate } from './messages.js'
 import { openSettings } from './open-settings.js'
+import { createSpotlight, SpotlightOverlay } from './spotlight.js'
 import { StandaloneProfile } from './standalone.js'
 import { CSS } from './styles.js'
 import { TIPS } from './tips.js'
@@ -24,12 +25,16 @@ const PACKAGE = '@miorin/dsh-atlas-profile'
 const NS = 'dsh-atlas-profile'
 const SECTION_SLOT = 'settings.section'
 const ICON_SLOT = 'settings.section.icon'
+const OVERLAY_SLOT = 'shell.overlay'
 const section = { id: 'atlas-profile', order: 5 }
 export const inject = ['locale', 'slots']
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
     'dsh-atlas-profile': ProfileLabelKey
+  }
+  interface SlotMap {
+    'shell.overlay': { kind: 'list'; scope: 'root' }
   }
 }
 
@@ -52,6 +57,7 @@ export function apply(ctx: ClientContext): void {
   const standalone = createStandaloneStore((serviceKey, install) => ctx.inject([serviceKey], install))
   const suggestionQueue = createSuggestionQueue()
   const guide = createGuide(TIPS.length)
+  const spotlight = createSpotlight()
   const device = devicePlatform(globalThis.navigator)
   // Universe suggests packages. Profile knows the platforms of those it has settings for, installed or bundled.
   const suitsDevice = (name: string) => packageSuits(standalone.snapshot().snapshot, name, device)
@@ -88,6 +94,7 @@ export function apply(ctx: ClientContext): void {
     const language = useSyncExternalStore(subscribeLocale, currentLocale)
     const universeSvc = useSyncExternalStore(subscribeUniverse, () => universe)
     const standaloneState = useSyncExternalStore(standalone.subscribe, standalone.snapshot)
+    const guideState = useSyncExternalStore(guide.subscribe, guide.snapshot)
     const tools = useUniverse(
       canRead && standaloneState.mode === 'standalone' ? universeSvc : undefined,
       ctx.locale.getSnapshot().active,
@@ -100,6 +107,8 @@ export function apply(ctx: ClientContext): void {
     }, [canRead, language])
     const nav = ctx.get?.('pluginNavigation')
     const home = universeLink(universeSvc, close)
+    const allowGuide = !home?.inside
+    const inGuide = allowGuide && guideState.view === 'guide'
     const open = nav?.openBundle && nav.openList ? (owner?: string) => {
       if (owner && home?.unfold?.(owner)) return
       close()
@@ -114,8 +123,9 @@ export function apply(ctx: ClientContext): void {
       workspace.startSession?.(undefined, { prompt, whenDraftExists: 'append' })
     } : undefined
     const openUniverse = home && !home.inside ? () => glide(page.current, () => { close(); home.open() }) : undefined
-    // Settings and Universe lead to each other. Without Universe the way out is the native plugin list.
-    const link: { to: 'openSettings' | 'openUniverse' | 'pluginList'; go: () => void } | undefined = home?.inside
+    // Guide stays focused with no jump link to Universe or Plugins; side-by-side and All settings keep their link.
+    const link: { to: 'openSettings' | 'openUniverse' | 'pluginList'; go: () => void } | undefined = inGuide ? undefined
+      : home?.inside
       ? { to: 'openSettings', go: () => glide(page.current, () => {
           if (!openSettings(ctx.slots, section.id)) nav?.openBundle?.(PACKAGE)
         }) }
@@ -137,11 +147,16 @@ export function apply(ctx: ClientContext): void {
     return <section ref={page} data-atlas-profile="" data-standalone="" aria-labelledby={headingId}
       aria-busy={Boolean(standaloneState.busy || standaloneState.refreshing)}>
       {heading}
-      <StandaloneProfile store={standalone} state={standaloneState} t={t}
+      <StandaloneProfile store={standalone} state={standaloneState} t={t} locale={ctx.locale.getSnapshot().active}
         canToggle={canToggle} canInstall={canInstall} open={open} openUniverse={openUniverse} inList={Boolean(home?.unfold)} close={close} universe={tools}
         page={page} service={universeSvc}
-        guide={guide} startDraft={startDraft} device={device} />
+        guide={guide} allowGuide={allowGuide} spotlight={spotlight} startDraft={startDraft} device={device} />
     </section>
+  }
+
+  function AtlasSpotlight() {
+    useSyncExternalStore(subscribeLocale, currentLocale)
+    return <SpotlightOverlay spotlight={spotlight} t={t} locale={ctx.locale.getSnapshot().active} />
   }
 
   ctx.effect(() => {
@@ -150,9 +165,14 @@ export function apply(ctx: ClientContext): void {
       name: SECTION_SLOT, ...section, label: () => t('nav'), locale: NS,
     }, (props: SectionProps) => <><style>{CSS}</style><AtlasProfileSection {...props} /></>))
     const disposeIcon = ctx.slots.inject(ICON_SLOT, () => ctx.slots.register({ name: ICON_SLOT, ...section }, AtlasSectionIcon))
+    const disposeOverlay = ctx.slots.inject(OVERLAY_SLOT, () => ctx.slots.register({
+      name: OVERLAY_SLOT, id: section.id, locale: NS,
+    }, AtlasSpotlight))
     return () => {
       disposed = true
+      spotlight.close()
       standalone.dispose()
+      disposeOverlay()
       disposeIcon()
       disposeSection()
       disposeLocale()

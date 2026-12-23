@@ -21,8 +21,9 @@ import {
 } from '../lib/planner.js'
 import {
   BUNDLED_PACKAGE_FALLBACKS, builtinCollections, bundledFallbackItems, bundledInstallInfo,
-  bundledPresets, bundledTweakGroups, fallbackGroupOf, fallbackPlatformOf, standardGroups,
+  bundledPresets, fallbackGroupOf, fallbackPlatformOf, isTweakOwner, standardGroups,
 } from '../lib/presets.js'
+import { canonicalGroup, fallbackLandmarkOf, fallbackSurfacesOf } from '../lib/surfaces.js'
 
 export const name = '@miorin/dsh-atlas-profile'
 export const inject = ['pluginManager', 'profileContext']
@@ -152,7 +153,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
   }
   type Inv = Awaited<ReturnType<typeof loadInventory>>
 
-  async function collectInstalled(inv: Inv) {
+  async function collectInstalled(inv: Inv, locale = 'en') {
     const items: SnapshotItem[] = [], problems: { owner: string; title: string; reason: string }[] = []
     const perBundle = await Promise.all(inv.installed.map(async b => {
       const owner = b.name, status = inv.statusByOwner.get(owner)!
@@ -165,11 +166,15 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
           const { saved, writable } = await inv.readProfilePrefs(item, status)
           const problem = item.control !== 'detail' && (item.scopes.enabled || item.scopes.profile)
             && ['multi-row', 'ambiguous', 'unverified'].includes(status.rowState) ? (status.problem ?? status.rowState) : undefined
-          // Installed versions that predate the platform field keep the platform Profile bundles for them.
+          // Installed versions that predate platform/surface/landmark keep the fallback Profile bundles for them.
           const platform = item.platform ?? fallbackPlatformOf(item.id)
+          const surface = item.surface ?? fallbackSurfacesOf(owner)
+          const landmark = item.landmark ?? fallbackLandmarkOf(item.id, locale)
+          const group = canonicalGroup(item.group ?? fallbackGroupOf(owner), owner)
           resolved.push({
-            ...item, description: item.description ?? (idx === 0 ? status.metaDescription : undefined), group: item.group ?? fallbackGroupOf(owner),
-            ...(platform ? { platform } : {}),
+            ...item, description: item.description ?? (idx === 0 ? status.metaDescription : undefined), group,
+            ...(platform ? { platform } : {}), surface, ...(landmark ? { landmark } : {}),
+            ...(isTweakOwner(owner) ? { tweak: true } : {}),
             ...(okImg ? { image: item.image, imageUrl } : { image: undefined }),
             source: 'installed', profileSaved: saved, profileWritable: writable, ...(problem ? { problem } : {}),
           })
@@ -210,7 +215,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
 
   async function snapshot(locale = 'en', knownBundles?: BundleInfo[], freshRegistry = false): Promise<StandaloneSnapshot> {
     const inv = await loadInventory(locale, knownBundles)
-    const { items: installedItems, problems } = await collectInstalled(inv)
+    const { items: installedItems, problems } = await collectInstalled(inv, locale)
     const bundles: Record<string, BundleStatus> = Object.fromEntries(inv.statusByOwner)
     const carrier = universeCarrier(inv.bundles)
     if (carrier && !bundles[UNIVERSE_OWNER]) {
@@ -220,7 +225,9 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     for (const owner of Object.keys(BUNDLED_PACKAGE_FALLBACKS)) {
       if (inv.statusByOwner.has(owner)) continue
       bundles[owner] = { owner, installed: false, enabled: false, rowState: 'absent', metaTitle: installInfo[owner]?.title ?? owner, metaDescription: installInfo[owner]?.description }
-      for (const item of bundledFallbackItems(owner, locale)) items.push({ ...item, source: 'preset-fallback', profileSaved: {}, profileWritable: {} })
+      for (const item of bundledFallbackItems(owner, locale)) {
+        items.push({ ...item, ...(isTweakOwner(owner) ? { tweak: true } : {}), source: 'preset-fallback', profileSaved: {}, profileWritable: {} })
+      }
     }
     const cols = new Map<string, CollectionSpec>(builtinCollections(locale).map(c => [c.id, c]))
     for (const item of items) {
@@ -231,7 +238,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     return {
       version: 1, locale, registries: expected ? { expected } : {}, bundles, installInfo,
       groups: standardGroups(locale), collections: [...cols.values()].sort((a, b) => a.id.localeCompare(b.id)),
-      presets: bundledPresets(locale), tweakGroups: bundledTweakGroups(locale), items, problems,
+      presets: bundledPresets(locale), items, problems,
     }
   }
 

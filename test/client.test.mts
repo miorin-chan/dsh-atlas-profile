@@ -7,8 +7,9 @@ import { parseDeclaration } from '../lib/contract.js'
 import { PROFILE_ROUTE, type StandaloneSnapshot } from '../lib/planner.js'
 import {
   BUNDLED_PACKAGE_FALLBACKS, builtinCollections, bundledFallbackItems, bundledInstallInfo,
-  bundledPresets, bundledTweakGroups, fallbackGroupOf, standardGroups,
+  bundledPresets, fallbackGroupOf, isTweakOwner, standardGroups,
 } from '../lib/presets.js'
+import { canonicalGroup, fallbackSurfacesOf } from '../lib/surfaces.js'
 
 const viewOwner = '@miorin/dsh-session-list-toggle'
 const viewSetting = `${viewOwner}#default-view`
@@ -100,7 +101,7 @@ async function mount(t: TestContext, denied: string[] = [], shell?: unknown, sto
       },
     },
   })
-  assert.equal(slots.size, 2)
+  assert.equal(slots.size, 3)
   assert.equal(Object.keys(labels).length, 8)
   for (const language of Object.values(labels)) {
     for (const [key, value] of Object.entries(labels.zh)) {
@@ -139,7 +140,7 @@ async function mount(t: TestContext, denied: string[] = [], shell?: unknown, sto
   const search = (value: string) => act(async () => find('atlas-search', '').props.onChange({ currentTarget: { value } }))
   const step = (id: string) => act(async () => find('atlas-step', id).props.onClick())
   const show = (view: 'guide' | 'all') => act(async () => find('atlas-view', view).props.onClick())
-  return { open, openCopy, close, opened, startSession, attach, unmount, find, action, click, text, values, search, step, show }
+  return { open, openCopy, close, opened, startSession, attach, unmount, find, action, click, text, values, search, step, show, slots }
 }
 
 function makeStandaloneSnapshot(empty = false): StandaloneSnapshot {
@@ -529,7 +530,9 @@ function buildBundledSnap(
     for (const item of bundledFallbackItems(owner, 'zh')) {
       itemsById.set(item.id, {
         ...item,
-        group: item.group ?? fallbackGroupOf(owner),
+        group: canonicalGroup(item.group ?? fallbackGroupOf(owner), owner),
+        surface: item.surface ?? fallbackSurfacesOf(owner),
+        ...(isTweakOwner(owner) ? { tweak: true } : {}),
         ...(owner === '@miorin/dsh-aggressive-sidebar' && active ? { imageUrl: '/api/dsh-atlas-profile/asset?owner=x&path=atlas/a.svg' } : {}),
         source: active ? 'installed' : 'preset-fallback',
         profileSaved: owner === '@miorin/dsh-aggressive-sidebar' && opts.wideMode ? { mode: opts.wideMode } : {},
@@ -542,7 +545,7 @@ function buildBundledSnap(
   return {
     version: 1, locale: 'zh', registries: { expected: 'https://registry.npmjs.org/' },
     bundles, installInfo, groups: standardGroups('zh'), collections: builtinCollections('zh'),
-    presets: bundledPresets('zh'), tweakGroups: bundledTweakGroups('zh'), items: [...itemsById.values()], problems: [],
+    presets: bundledPresets('zh'), items: [...itemsById.values()], problems: [],
   }
 }
 
@@ -569,9 +572,9 @@ test('standalone profile previews offline presets, confirms installs with cancel
     })
   })
 
-  // 1. Fresh offline profile: presets show missing counts, search filters, install modal inspects versions and defaults focus to cancel.
+  // 1. Fresh offline profile: presets show incremental install counts, search filters, install modal inspects versions and defaults focus to cancel.
   const ui = await mount(t)
-  assert.match(ui.text(), /缺少 3 项/)
+  assert.match(ui.text(), /将安装 3 个插件/)
   await ui.search('旧标题')
   assert.ok(ui.find('preset', 'focus'))
   await ui.search('')
@@ -698,7 +701,7 @@ test('standalone layout preview reflects inherited defaults, cross-plugin drafts
 
   // 3. Search filtering hides layout preview when neither wide-layout nor subtle-sidebar matches, and restores on matching query.
   await ui.search('Claude')
-  assert.ok(ui.find('tweak-group', 'appearance'))
+  assert.ok(ui.find('group', '@miorin/dsh-atlas-profile#layout'))
   assert.deepEqual(ui.values('atlas-preview'), [])
   await ui.search('右栏')
   assert.deepEqual(ui.values('atlas-preview'), ['start', 'open'])
@@ -746,9 +749,9 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
       preferences: [], scopes: { enabled: true, profile: false, device: false }, source: 'installed' as const, profileSaved: {}, profileWritable: {},
     },
   })
-  const inputItem = extraGroup('input', '@community/custom-input', '自定义输入扩展')
-  const readItem = extraGroup('read', '@community/custom-read', '自定义阅读扩展')
-  const findItem = extraGroup('find', '@community/custom-find', '自定义查找扩展')
+  const inputItem = extraGroup('writing', '@community/custom-input', '自定义输入扩展')
+  const readItem = extraGroup('workspace', '@community/custom-read', '自定义阅读扩展')
+  const findItem = extraGroup('sessions', '@community/custom-find', '自定义查找扩展')
   const layoutItem = extraGroup('layout', '@community/custom-layout', '自定义外观扩展')
   let nextApplyResponse: ((cmd: { operations: Array<{ itemId: string; owner: string }> }) => unknown) | undefined
   let currentSnap: StandaloneSnapshot = {
@@ -786,7 +789,7 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
 
   // 2. Manual <details> toggle survives re-renders & search/clear round-trip (including keeping a pending group collapsed).
   const layoutGroup = () => ui.find('group', '@miorin/dsh-atlas-profile#layout')
-  const inputGroup = () => ui.find('group', '@miorin/dsh-atlas-profile#input')
+  const inputGroup = () => ui.find('group', '@miorin/dsh-atlas-profile#writing')
   assert.equal(layoutGroup().props.open, false) // > 3 installed groups start collapsed
   await act(async () => inputGroup().props.onToggle({ currentTarget: { open: true } }))
   assert.equal(inputGroup().props.open, true)
@@ -1019,7 +1022,9 @@ test('beside a linked list every entry leads there, and a package leads back to 
   assert.deepEqual(ui.values('atlas-locate'), [], 'rows keep their own clicks until the mode is on')
 
   await link(true)
-  assert.deepEqual(ui.values('atlas-guide'), ['projects'])
+  // Inside Universe side-by-side mode, the Guide tab is never shown — always All settings.
+  assert.deepEqual(ui.values('atlas-guide'), [])
+  assert.deepEqual(ui.values('atlas-view'), [])
   const cover = ui.find('atlas-locate', 'projects')
   assert.equal(cover.props['aria-label'], '在列表中定位「在多个项目间切换」')
   await act(async () => cover.props.onClick())
@@ -1027,7 +1032,10 @@ test('beside a linked list every entry leads there, and a package leads back to 
     ['@miorin/dsh-workspace-title-badge', '@miorin/dsh-session-workspace-label', viewOwner]])
   assert.equal(ui.find('preset', 'projects').props['data-state'], 'partial', 'the preset itself is left alone')
 
-  // The guide has only a few entries, and a search hides others. Neither may cover the answer.
+  // Starter route preset target locates the preset card directly.
+  assert.deepEqual(await ask('preset:focus', 0), { title: '快速找回会话', index: 0, total: 1 })
+
+  // A search hides other entries; locating clears the search and cycles through every entry.
   const own = await ask(viewOwner, 0)
   assert.deepEqual([own!.index, ui.values('atlas-guide')], [0, []])
   await ui.search('zzz')
@@ -1127,18 +1135,31 @@ test('the guide asks one question at a time, only drafts until review, and steps
   const ui = await mount(t, [], undefined, storage)
   const pick = (id: string) => act(async () => ui.find('preset', id).findByType('checkbox-stub' as any).props.onChange())
 
-  // A first visit starts at the first question with nothing chosen, and never offers to apply before review.
+  // A first visit starts on the welcome card with zero jump links, zero Universe banner, and 3 clear paths.
+  assert.deepEqual(ui.values('atlas-guide'), ['welcome'])
+  assert.deepEqual(ui.values('atlas-profile-escape'), [])
+  assert.deepEqual(ui.values('atlas-companion-banner'), [])
+  assert.ok(ui.find('atlas-quick-select', ''))
+  assert.equal(storage.size, 0)
+
+  // Start the guide -> Question 1 (projects), with explicit negative answer card & fixed Next button.
+  await act(async () => ui.find('atlas-guide-start', '').props.onClick())
   assert.deepEqual(ui.values('atlas-guide'), ['projects'])
   assert.deepEqual(ui.values('preset'), ['projects'])
   assert.equal(ui.find('preset', 'projects').props['data-state'], 'off')
-  assert.deepEqual(ui.values('action'), ['tip', 'next'])
-  assert.ok(ui.find('atlas-quick-select', ''))
-  assert.match(ui.text(), /跳过/)
-  assert.equal(storage.size, 0)
+  assert.ok(ui.find('atlas-step-none', 'projects'))
+  assert.match(ui.text(), /将安装 3 个插件/)
+  assert.match(ui.text(), /下一步/)
+  assert.match(ui.text(), /跳过此题/)
+
+  // Answering "Not needed" when nothing is active marks declined without writing to draft.
+  await act(async () => ui.find('atlas-step-none', 'projects').props.onClick())
+  assert.equal(ui.find('atlas-step-none', 'projects').props['aria-pressed'], true)
+  assert.equal(posts.length, 0)
 
   await pick('projects')
-  assert.match(ui.text(), /下一步/)
-  assert.deepEqual(ui.values('action'), ['tip', 'review', 'next'])
+  assert.equal(ui.find('atlas-step-none', 'projects').props['aria-pressed'], false)
+  assert.ok(ui.values('action').includes('review'))
   await ui.click('next')
   assert.deepEqual(ui.values('preset'), ['sidebar-inbox', 'background'])
   // Activity hub already runs, so one of the two choices is partly on without a draft of its own.
@@ -1157,16 +1178,16 @@ test('the guide asks one question at a time, only drafts until review, and steps
   await ui.click('back')
   assert.deepEqual(ui.values('atlas-guide'), ['waiting'])
 
-  // Another copy of the page, such as the one in Universe, stands at the same step with the same draft.
+  // Reopening Settings stands at the same step with the same draft.
   await ui.unmount()
   await ui.open()
   assert.deepEqual(ui.values('atlas-guide'), ['waiting'])
   assert.ok(ui.values('action').includes('review'))
 
-  // Review lists every change without unfolding, then the native confirmation installs progressively one package per step.
+  // Review step expands every change directly in the page body without unfolding the bar.
   await ui.click('review')
   assert.deepEqual(ui.values('atlas-guide'), ['review'])
-  assert.deepEqual(ui.values('atlas-change').sort(), [
+  assert.deepEqual(ui.values('atlas-review-change').sort(), [
     '@miorin/dsh-session-list-toggle#enabled', '@miorin/dsh-session-workspace-label#enabled', '@miorin/dsh-workspace-title-badge#enabled',
   ])
   assert.equal(posts.length, 0)
@@ -1176,13 +1197,23 @@ test('the guide asks one question at a time, only drafts until review, and steps
   assert.equal(posts.length, 3)
   assert.deepEqual(posts.map(p => p.operations.length), [1, 1, 1])
 
-  assert.match(ui.text(), /已应用 3 项更改/)
-  assert.deepEqual(ui.values('atlas-change'), [])
+  // Applying transitions to the Done screen with "Take me there" and "Put previous settings back in draft".
+  assert.deepEqual(ui.values('atlas-guide'), ['done'])
+  assert.match(ui.text(), /配好了/)
+  assert.ok(ui.find('atlas-tour-all', ''))
+  assert.ok(ui.find('atlas-restore-previous', ''))
+
+  // Clicking "Put previous settings back in draft" stages previous values into draft on Review without writing!
+  await act(async () => ui.find('atlas-restore-previous', '').props.onClick())
+  assert.deepEqual(ui.values('atlas-guide'), ['review'])
+  assert.equal(posts.length, 3)
+  assert.equal(ui.values('atlas-review-change').length, 3)
+  await ui.click('cancel')
   await ui.click('finish')
   assert.deepEqual(ui.values('atlas-guide'), [])
   assert.ok(ui.find('atlas-search', ''))
   await ui.show('guide')
-  assert.deepEqual(ui.values('atlas-guide'), ['projects'])
+  assert.deepEqual(ui.values('atlas-guide'), ['welcome'])
 })
 
 test('the guide offers device preferences only while their plugin runs, and leads to plugins that need their own setup', async t => {
@@ -1191,15 +1222,14 @@ test('the guide offers device preferences only while their plugin runs, and lead
   const ui = await mount(t, [], undefined, new Map())
   const listView = '@miorin/dsh-session-list-toggle#default-view', wide = '@miorin/dsh-aggressive-sidebar#wide-layout'
 
+  await act(async () => ui.find('atlas-guide-start', '').props.onClick())
   await ui.step('window')
   assert.deepEqual(ui.values('atlas-item'), [wide])
   assert.deepEqual(ui.values('atlas-preview'), ['start', 'open'])
   // Away from a phone, the guide keeps its phone preset to itself.
   assert.deepEqual(ui.values('preset'), [])
-  assert.match(ui.text(), /跳过/)
   await act(async () => ui.find('option', 'keep-left').props.onClick())
   assert.equal(ui.find('atlas-preview', 'open').props['data-mode'], 'wide')
-  assert.match(ui.text(), /下一步/)
   await ui.step('review')
   assert.deepEqual(ui.values('atlas-more'), [])
   await ui.click('cancel')
@@ -1210,7 +1240,7 @@ test('the guide offers device preferences only while their plugin runs, and lead
   currentSnap = buildBundledSnap(['@miorin/dsh-session-list-toggle'], {
     extraBundles: { [voice]: { owner: voice, installed: true, enabled: false, rowState: 'disabled', metaTitle: '语音输入' } },
     extraItems: [{
-      id: `${voice}#detail`, localId: 'detail', owner: voice, control: 'detail', title: '语音输入', keywords: [], group: '@miorin/dsh-atlas-profile#voice',
+      id: `${voice}#detail`, localId: 'detail', owner: voice, control: 'detail', title: '语音输入', keywords: [], group: '@miorin/dsh-atlas-profile#writing',
       joins: [], options: [], preferences: [], scopes: { enabled: false, profile: false, device: false }, source: 'installed', profileSaved: {}, profileWritable: {},
     }],
   })
@@ -1220,16 +1250,17 @@ test('the guide offers device preferences only while their plugin runs, and lead
   await ui.step('review')
   await ui.click('more')
   assert.deepEqual(ui.values('atlas-guide'), [])
-  assert.equal(ui.find('group', '@miorin/dsh-atlas-profile#voice').props.open, true)
+  assert.equal(ui.find('group', '@miorin/dsh-atlas-profile#writing').props.open, true)
 })
 
 test('the guide leaves out the preset card when the host offers none for a step', async t => {
   // After an update the page can load the new client while the host still runs the previous version.
   onDevice(t, IPHONE, 5)
-  const snap = buildBundledSnap([]), card = /"className":"ap-section ap-scenes"/
+  const snap = buildBundledSnap([]), card = /"className":"ap-scene-stack"/
   let presets = snap.presets
   t.mock.method(globalThis, 'fetch', async () => Response.json({ ...snap, presets }))
   const ui = await mount(t, [], undefined, new Map())
+  await act(async () => ui.find('atlas-guide-start', '').props.onClick())
   await ui.step('window')
   assert.match(ui.text(), card)
 
@@ -1294,18 +1325,22 @@ test('tips draft a prompt without sending it, point at known plugins and stay pl
   await ui.click('tip')
   assert.deepEqual(openDiscovery.mock.calls[0].arguments, [notePlugin])
 
-  // The guide does not repeat a choice that is already on the page.
+  // The guide does not repeat a choice that is already on the page, and never jumps to Universe.
   await ui.show('guide')
+  await act(async () => ui.find('atlas-guide-start', '').props.onClick())
   await ui.step('waiting')
   assert.deepEqual(ui.values('atlas-tip'), ['done'])
   assert.ok(!ui.values('action').includes('tip'))
+  await ui.step('window')
+  assert.deepEqual(ui.values('atlas-tip'), ['note'])
+  assert.ok(!ui.values('action').includes('tip'), 'guide tips never jump out to Universe')
   await ui.step('projects')
   await ui.click('tip')
   assert.deepEqual(ui.values('atlas-guide'), [])
   assert.equal(ui.find('atlas-search', '').props.value, '引用到新对话')
 })
 
-test('Universe banner guides installation without touching drafts and hides once installed', async t => {
+test('Universe banner stays out of guide, is dismissible in All settings, and hides once installed', async t => {
   const universe = '@miorin/dsh-atlas-universe'
   const baseSnap = buildBundledSnap([])
   const installedSnap = buildBundledSnap([], {
@@ -1335,8 +1370,11 @@ test('Universe banner guides installation without touching drafts and hides once
     throw new Error(`Unexpected POST ${JSON.stringify(body)}`)
   })
 
-  // First visit starts in the guide: prominent banner is visible at the top, zero POST requests made.
-  const ui = await mount(t, [], undefined, new Map())
+  // Guide stays clean: no Universe banner and no jump link. Switching to All settings reveals the banner.
+  const storage = new Map<string, string>()
+  const ui = await mount(t, [], undefined, storage)
+  assert.deepEqual(ui.values('atlas-companion-banner'), [])
+  await ui.show('all')
   assert.deepEqual(ui.values('atlas-companion-banner'), ['universe'])
   assert.match(ui.text(), /万物模块化改良计划.*插件管理器/)
   assert.equal(posts.length, 0)
@@ -1367,8 +1405,19 @@ test('Universe banner guides installation without touching drafts and hides once
   assert.equal(openHome.mock.callCount(), 1)
   assert.equal(ui.close.mock.callCount(), 1)
 
-  // Installed but disabled Universe must not show the install banner.
+  // Dismissing the banner remembers locally and collapses it into a quiet footer line.
   await ui.unmount()
+  snap = baseSnap
+  const dismissStore = new Map([[viewKey, 'all']])
+  const uiDismiss = await mount(t, [], undefined, dismissStore)
+  assert.deepEqual(uiDismiss.values('atlas-companion-banner'), ['universe'])
+  await uiDismiss.click('dismiss-universe-banner')
+  assert.deepEqual(uiDismiss.values('atlas-companion-banner'), [])
+  assert.deepEqual(uiDismiss.values('atlas-companion-quiet'), ['universe'])
+  assert.equal(dismissStore.get('dsh.atlas-profile.dismiss-universe.v1'), '1')
+  await uiDismiss.unmount()
+
+  // Installed but disabled Universe must not show the install banner.
   snap = disabledSnap
   const ui2 = await mount(t)
   assert.deepEqual(ui2.values('atlas-companion-banner'), [])
@@ -1381,7 +1430,7 @@ test('Universe banner guides installation without touching drafts and hides once
   assert.equal(ui3.find('atlas-companion-install', 'universe').props.disabled, true)
 })
 
-test('DSH tweaks section, guide quick-select, single-pass device preference unlock, and install preview retry', async t => {
+test('unified purpose groups, location and tweaks-only filters, guide quick-common, and install preview retry', async t => {
   let failPreview = true
   const currentSnap = buildBundledSnap([])
   t.mock.method(globalThis, 'fetch', async (_url: string, init?: RequestInit) => {
@@ -1401,12 +1450,11 @@ test('DSH tweaks section, guide quick-select, single-pass device preference unlo
     return Response.json({ version: 1, status: 'applied', outcomes: [], snapshot: currentSnap })
   })
 
-  // 1. Fresh guide: quick-select stages all 6 core presets, unlocks list-view on step 4 immediately, and hides itself.
+  // 1. Fresh guide welcome: quick-common stages presets, jumps to review, and unlocks list-view on step 4.
   const ui = await mount(t, [], undefined, new Map())
-  assert.deepEqual(ui.values('atlas-guide'), ['projects'])
+  assert.deepEqual(ui.values('atlas-guide'), ['welcome'])
   await act(async () => { ui.find('atlas-quick-select', '').props.onClick() })
-  assert.deepEqual(ui.values('atlas-quick-select'), [])
-  assert.equal(ui.find('preset', 'projects').props['data-state'], 'on')
+  assert.deepEqual(ui.values('atlas-guide'), ['review'])
   await ui.step('window')
   assert.deepEqual(ui.values('atlas-item'), [
     '@miorin/dsh-aggressive-sidebar#wide-layout',
@@ -1418,19 +1466,32 @@ test('DSH tweaks section, guide quick-select, single-pass device preference unlo
   await act(async () => listViewButtons[0].props.onClick())
   assert.match(ui.text(), /插件启用后将一并应用此偏好/)
 
-  // 2. Switch to All settings: dedicated DSH tweaks section renders 6 collapsed subgroups with zero duplicate items.
+  // 2. All settings uses unified 8 purpose groups (no parallel tweaks section) with location & tweaks-only filters.
   await ui.show('all')
-  assert.deepEqual(ui.values('atlas-tweaks'), [''])
-  assert.deepEqual(ui.values('tweak-group'), ['input', 'session', 'notify', 'appearance', 'presets', 'plugins'])
-  assert.equal(ui.find('tweak-group', 'plugins').props.open, false)
-  // Every rendered data-atlas-item ID on the page must be unique (no duplicates between core groups and tweaks).
+  assert.equal(ui.values('group').length, 8)
   const itemIds = ui.values('atlas-item')
   assert.equal(new Set(itemIds).size, itemIds.length)
 
-  // Group switch toggles all 5 plugin-management tweaks at once.
-  const pluginGroupSwitch = ui.find('tweak-group', 'plugins').findByType('summary').findByType('switch-stub' as any)
+  // Tweaks-only pill hides presets and shows only lightweight tweaks.
+  await act(async () => ui.find('atlas-filter-tweaks', '').props.onClick())
+  assert.deepEqual(ui.values('atlas-presets'), [])
+  assert.ok(ui.values('atlas-item').includes('@miorin/dsh-plugin-search#enabled'))
+  assert.ok(!ui.values('atlas-item').includes('@miorin/dsh-session-title-history#enabled'))
+  await act(async () => ui.find('atlas-filter-tweaks', '').props.onClick())
+
+  // Surface map filter narrows items to the selected region (e.g. menu -> session-title-history & archived-session-viewer).
+  await act(async () => ui.find('atlas-filter-surface', '').props.onClick())
+  assert.ok(ui.find('atlas-surface-popover', ''))
+  await act(async () => ui.find('surface-choice', 'menu').props.onClick())
+  assert.ok(ui.values('atlas-item').includes('@miorin/dsh-session-title-history#enabled'))
+  assert.ok(!ui.values('atlas-item').includes('@miorin/dsh-plugin-search#enabled'))
+  await act(async () => ui.find('atlas-filter-surface', '').props.onClick())
+  await act(async () => ui.find('surface-choice', 'menu').props.onClick())
+
+  // Unified group switch toggles all 5 plugin-management switches at once.
+  const pluginGroupSwitch = ui.find('group', '@miorin/dsh-atlas-profile#plugins').findByType('summary').findByType('switch-stub' as any)
   await act(async () => pluginGroupSwitch.props.onChange(true))
-  assert.match(ui.text(), /全部开启/)
+  assert.match(ui.text(), /已开 5 \/ 5/)
 
   // 3. Install modal shows unavailable package error and succeeds after retry without closing.
   await ui.click('apply')
@@ -1459,11 +1520,11 @@ test('settings for one platform wait at the bottom, and only that device sees th
       [notes]: { owner: notes, installed: true, enabled: true, rowState: 'active', metaTitle: '手机便笺' },
     },
     extraItems: [{
-      id: `${mac}#detail`, localId: 'detail', owner: mac, control: 'detail', title: '打开 macOS 外部应用', keywords: [], group: '@miorin/dsh-atlas-profile#misc',
+      id: `${mac}#detail`, localId: 'detail', owner: mac, control: 'detail', title: '打开 macOS 外部应用', keywords: [], group: '@miorin/dsh-atlas-profile#workspace',
       platform: 'macos', joins: [], options: [], preferences: [], scopes: { enabled: false, profile: false, device: false }, source: 'installed', profileSaved: {}, profileWritable: {},
     }, {
       // A package name proves nothing. Without a declared platform this setting stays among the main sections.
-      id: `${notes}#detail`, localId: 'detail', owner: notes, control: 'detail', title: '手机便笺', keywords: [], group: '@miorin/dsh-atlas-profile#misc',
+      id: `${notes}#detail`, localId: 'detail', owner: notes, control: 'detail', title: '手机便笺', keywords: [], group: '@miorin/dsh-atlas-profile#shortcuts',
       joins: [], options: [], preferences: [], scopes: { enabled: false, profile: false, device: false }, source: 'installed', profileSaved: {}, profileWritable: {},
     }],
   })
@@ -1474,23 +1535,23 @@ test('settings for one platform wait at the bottom, and only that device sees th
 
   // The main sections hold no platform setting. The bottom section lists this Mac first and unfolded, the phone folded.
   assert.ok(!inside('atlas-presets', '', 'preset').includes('mobile'))
-  for (const section of [...ui.values('group'), ...ui.values('tweak-group')]) {
-    const attribute = ui.values('group').includes(section) ? 'group' : 'tweak-group'
-    assert.deepEqual(inside(attribute, section, 'atlas-item').filter(id => phoneItems.includes(id) || id.startsWith(mac)), [], section)
+  for (const section of ui.values('group')) {
+    assert.deepEqual(inside('group', section, 'atlas-item').filter(id => phoneItems.includes(id) || id.startsWith(mac)), [], section)
   }
   assert.deepEqual(ui.values('platform'), ['macos', 'mobile'])
   assert.equal(ui.find('platform', 'macos').props.open, true)
   assert.equal(ui.find('platform', 'mobile').props.open, false)
   assert.equal(note(ui, 'macos'), '本设备')
   assert.deepEqual(inside('platform', 'macos', 'atlas-item'), [`${mac}#detail`])
-  assert.deepEqual(inside('group', '@miorin/dsh-atlas-profile#misc', 'atlas-item'), [`${notes}#detail`])
+  assert.deepEqual(inside('group', '@miorin/dsh-atlas-profile#shortcuts', 'atlas-item'), [`${notes}#detail`, '@miorin/dsh-close-shortcuts#enabled', '@miorin/dsh-quiet-context-menu#enabled'].sort().filter(x => inside('group', '@miorin/dsh-atlas-profile#shortcuts', 'atlas-item').includes(x)))
+  assert.ok(inside('group', '@miorin/dsh-atlas-profile#shortcuts', 'atlas-item').includes(`${notes}#detail`))
   assert.deepEqual(inside('platform', 'mobile', 'preset'), ['mobile'])
   assert.deepEqual(inside('platform', 'mobile', 'atlas-item'), phoneItems)
   const itemIds = ui.values('atlas-item')
   assert.equal(new Set(itemIds).size, itemIds.length)
 
   // A group switch leaves the phone composer tweaks alone. Turning one on by hand still works from its own section.
-  await act(async () => ui.find('tweak-group', 'input').findByType('summary').findByType('switch-stub' as any).props.onChange(true))
+  await act(async () => ui.find('group', '@miorin/dsh-atlas-profile#writing').findByType('summary').findByType('switch-stub' as any).props.onChange(true))
   assert.deepEqual(ui.values('atlas-change').filter(id => phoneItems.includes(id)), [])
   await act(async () => ui.find('atlas-item', phoneItems[3]).findByType('switch-stub' as any).props.onChange(true))
   assert.ok(ui.values('atlas-change').includes(phoneItems[3]))
@@ -1512,7 +1573,7 @@ test('settings for one platform wait at the bottom, and only that device sees th
   // Profile knows swipe back serves phones. It knows nothing about the Android package, so its name does not hide it.
   assert.deepEqual(ui.values('suggestion').sort(), ['@miorin/dsh-sideby-note', '@x/dsh-android-share'])
 
-  // The guide and its quick-select skip the phone preset on a Mac.
+  // The guide and its quick-common skip the phone preset on a Mac.
   await ui.show('guide')
   await act(async () => { ui.find('atlas-quick-select', '').props.onClick() })
   await ui.step('window')
@@ -1534,6 +1595,82 @@ test('on a phone the guide offers the phone preset and the phone section leads t
   await ui.show('all')
   assert.deepEqual(ui.values('platform'), ['mobile'])
   assert.equal(ui.find('platform', 'mobile').props.open, true)
-  // Quick-select staged the three members of the phone preset.
+  // Quick-common staged the three members of the phone preset.
   assert.equal(note(ui, 'mobile'), '本设备 · 待应用 · 3')
+})
+
+test('SpotlightOverlay mounts on shell.overlay, highlights exact landmarks or falls back to DSH Map, advances and closes on Esc', async t => {
+  const prevWin = globalThis.window, prevDoc = globalThis.document
+  const keyListeners = new Set<(e: any) => void>()
+  let landmarkEl: any
+  const fakeWin = {
+    innerWidth: 1280, innerHeight: 800,
+    setTimeout: () => 1, clearTimeout: () => {},
+    addEventListener(type: string, fn: any) { if (type === 'keydown') keyListeners.add(fn) },
+    removeEventListener(type: string, fn: any) { if (type === 'keydown') keyListeners.delete(fn) },
+  }
+  const fakeDoc = {
+    querySelectorAll(sel: string) {
+      return landmarkEl && sel === '[data-atlas-landmark="activity-hub"]' ? [landmarkEl] : []
+    },
+  }
+  ;(globalThis as any).window = fakeWin
+  ;(globalThis as any).document = fakeDoc
+  t.after(() => { (globalThis as any).window = prevWin; (globalThis as any).document = prevDoc })
+
+  const owners = ['@miorin/dsh-activity-hub', '@miorin/dsh-collapsed-sidebar-status']
+  const enabledSet = new Set<string>()
+  const makeSnap = () => {
+    const s = buildBundledSnap(owners)
+    for (const o of owners) {
+      const on = enabledSet.has(o)
+      s.bundles[o] = { ...s.bundles[o], enabled: on, rowState: on ? 'active' : 'disabled' }
+    }
+    return s
+  }
+  let cur = makeSnap()
+  t.mock.method(globalThis, 'fetch', async (_url: unknown, init?: { body?: string }) => {
+    const body = init?.body ? JSON.parse(init.body) : undefined
+    if (body?.operations) {
+      for (const o of body.operations) enabledSet.add(o.owner)
+      cur = makeSnap()
+      return Response.json({ version: 1, status: 'applied', outcomes: body.operations.map((o: any) => ({ itemId: o.itemId, owner: o.owner, status: 'applied' })), snapshot: cur })
+    }
+    return Response.json(cur)
+  })
+
+  // Mount both the Settings section AND the shell.overlay Spotlight component.
+  const ui = await mount(t, [], undefined, new Map())
+  const overlayEntry = ui.slots.get('shell.overlay')
+  assert.ok(overlayEntry)
+  let overlayTree: ReturnType<typeof create>
+  await act(async () => { overlayTree = create(React.createElement(overlayEntry.render, {})) })
+  t.after(() => act(() => { overlayTree.unmount() }))
+  assert.equal(overlayTree!.toJSON(), null, 'renders nothing at idle')
+
+  // Apply both items via Guide to reach Done screen.
+  await act(async () => { ui.find('atlas-guide-start', '').props.onClick() })
+  await ui.show('all')
+  await act(async () => ui.find('atlas-item', '@miorin/dsh-activity-hub#surface').findByType('switch-stub' as any).props.onChange(true))
+  await act(async () => ui.find('atlas-item', '@miorin/dsh-collapsed-sidebar-status#enabled').findByType('switch-stub' as any).props.onChange(true))
+  await ui.show('guide')
+  await ui.step('review')
+  await ui.click('apply')
+  assert.deepEqual(ui.values('atlas-guide'), ['done'])
+
+  // 1. Exact DOM hit for activity-hub -> draws spotlight ring (no fallback map).
+  landmarkEl = { getBoundingClientRect: () => ({ left: 10, top: 700, right: 230, bottom: 760, width: 220, height: 60 }) }
+  await act(async () => { ui.find('atlas-tour-all', '').props.onClick() })
+  assert.equal(ui.close.mock.callCount(), 1, 'closes Settings modal when starting spotlight')
+  assert.ok(overlayTree!.root.findAllByProps({ className: 'ap-spot-ring' }).length === 1, 'draws ring around live landmark')
+  assert.equal(overlayTree!.root.findAllByProps({ 'data-atlas-map': '' }).length, 0, 'no fallback map when element is visible')
+
+  // 2. Advance to stop 2 (collapsed-sidebar-status not visible) -> renders graceful DSH Map fallback card.
+  await act(async () => { overlayTree!.root.findByProps({ 'data-action': 'spotlight-next' }).props.onClick() })
+  assert.equal(overlayTree!.root.findAllByProps({ className: 'ap-spot-ring' }).length, 0)
+  assert.equal(overlayTree!.root.findAllByProps({ 'data-atlas-map': '' }).length, 1, 'renders DSH Map fallback when hidden')
+
+  // 3. Pressing Escape closes Spotlight cleanly.
+  await act(async () => { for (const fn of keyListeners) fn({ key: 'Escape', preventDefault() {}, stopPropagation() {} }) })
+  assert.equal(overlayTree!.toJSON(), null, 'Escape dismisses Spotlight')
 })

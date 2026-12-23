@@ -42,8 +42,9 @@ function errorKey(status: string, reason?: string): ProfileLabelKey {
   return 'universeFailed'
 }
 
-export function UniverseBanner({ show, store, t, canInstall, locked, openUniverse, openPlugins }: {
-  show: boolean; store: Store; t: Translate; canInstall: boolean; locked: boolean
+export function UniverseBanner({ show, dismissed, onDismiss, quietOnly, store, t, canInstall, locked, openUniverse, openPlugins }: {
+  show: boolean; dismissed?: boolean; onDismiss?: () => void; quietOnly?: boolean
+  store: Store; t: Translate; canInstall: boolean; locked: boolean
   openUniverse?: () => void; openPlugins?: () => void
 }) {
   const [modalOpen, setModalOpen] = useState(false)
@@ -94,8 +95,10 @@ export function UniverseBanner({ show, store, t, canInstall, locked, openUnivers
   }
 
   if (!show && !modalOpen) return null
+  const showCard = show && !dismissed && !quietOnly
+  const showQuiet = show && (dismissed || quietOnly)
   return <>
-    {show && <section className="ap-banner" data-atlas-companion-banner="universe" aria-label={t('universeBannerTitle')}>
+    {showCard && <section className="ap-banner" data-atlas-companion-banner="universe" aria-label={t('universeBannerTitle')}>
       <div className="ap-banner-icon" aria-hidden="true"><UniverseIcon /></div>
       <div className="ap-banner-copy">
         <div className="ap-banner-head">
@@ -109,8 +112,18 @@ export function UniverseBanner({ show, store, t, canInstall, locked, openUnivers
           title={!canInstall ? t('noticeReadOnly') : undefined} onClick={openModal}>
           {t('universeBannerAction')}
         </Button>
+        {onDismiss && <Button variant="ghost" size="sm" data-action="dismiss-universe-banner" onClick={onDismiss}>
+          {t('dontShowAgain')}
+        </Button>}
       </div>
     </section>}
+    {showQuiet && <p className="ap-quiet-offer" data-atlas-companion-quiet="universe">
+      <span>{t('universeQuietHint')}</span>
+      <button type="button" className="ap-link-btn" data-atlas-companion-install="universe" disabled={locked || !canInstall}
+        title={!canInstall ? t('noticeReadOnly') : undefined} onClick={openModal}>
+        {t('universeQuietAction')}
+      </button>
+    </p>}
     {modalOpen && <Modal open onClose={closeModal} title={t('universeModalTitle')} closeLabel={t('cancel')}
       className="ap-install-dialog ap-universe-dialog" contentClassName="ap-install-content"
       footer={<div className="ap-actions">

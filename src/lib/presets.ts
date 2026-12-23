@@ -4,11 +4,11 @@ import {
   type CollectionSpec, type GroupSpec, type LocalizedText, type ParsedSettingItem,
 } from './contract.js'
 import type { Platform } from './platform.js'
-import { BUNDLED_TWEAK_GROUPS, BUNDLED_TWEAK_PACKAGES } from './tweaks-data.js'
+import { PURPOSE_GROUPS, canonicalGroup, fallbackLandmarkOf, fallbackSurfacesOf } from './surfaces.js'
+import { BUNDLED_TWEAK_PACKAGES } from './tweaks-data.js'
 
 export const PROFILE_OWNER = '@miorin/dsh-atlas-profile'
-export interface PresetSpec { id: string; title: string; description: string; members: string[] }
-export interface TweakGroupSpec { id: string; title: string; members: string[]; extras?: string[] }
+export interface PresetSpec { id: string; title: string; description: string; members: string[]; related?: string[] }
 export interface PackageInstallInfo { owner: string; version: string; dsh?: string; title: string; description: string }
 
 interface FallbackPkg {
@@ -76,21 +76,33 @@ const FALLBACKS: readonly FallbackPkg[] = [
 ]
 
 export const BUNDLED_PACKAGE_FALLBACKS: Readonly<Record<string, FallbackPkg>> = Object.fromEntries(FALLBACKS.map(p => [p.owner, p]))
-const GROUPS: readonly { id: string; title: LocalizedText; order: number }[] = [{"id":"find","title":{"en":"Find sessions and workspaces","zh":"找到会话与工作区","ja":"セッションとワークスペースを探す","de":"Sitzungen und Arbeitsbereiche finden","es":"Encontrar sesiones y espacios de trabajo","fr":"Retrouver des sessions et des espaces de travail","pt":"Encontrar sessões e espaços de trabalho","ru":"Поиск сеансов и рабочих областей"},"order":10},{"id":"notify","title":{"en":"Tasks and reminders","zh":"待办与提醒","ja":"タスクとリマインダー","de":"Aufgaben und Erinnerungen","es":"Tareas y recordatorios","fr":"Tâches et rappels","pt":"Pendências e lembretes","ru":"Задачи и напоминания"},"order":20},{"id":"input","title":{"en":"Typing and conversations","zh":"输入与对话","ja":"入力と会話","de":"Eingabe und Unterhaltungen","es":"Escritura y conversaciones","fr":"Saisie et conversations","pt":"Digitação e conversas","ru":"Ввод текста и общение"},"order":30},{"id":"continue","title":{"en":"Pick up where you left off","zh":"接着上次的工作","ja":"前回の続きから作業する","de":"Dort weiterarbeiten, wo Sie aufgehört haben","es":"Retomar el trabajo donde lo dejó","fr":"Reprendre le travail là où vous en étiez","pt":"Retomar o trabalho de onde parou","ru":"Продолжить с того места, где остановились"},"order":40},{"id":"read","title":{"en":"Files and reading","zh":"文件与阅读","ja":"ファイルと閲覧","de":"Dateien und Lesen","es":"Archivos y lectura","fr":"Fichiers et lecture","pt":"Arquivos e leitura","ru":"Файлы и чтение"},"order":50},{"id":"assistant","title":{"en":"Assistant and tools","zh":"助手与工具","ja":"アシスタントとツール","de":"Assistent und Werkzeuge","es":"Asistente y herramientas","fr":"Assistant et outils","pt":"Assistente e ferramentas","ru":"Помощник и инструменты"},"order":60},{"id":"voice","title":{"en":"Voice and proofreading","zh":"语音与草稿校对","ja":"音声入力と下書きの校正","de":"Spracheingabe und Korrektur","es":"Voz y corrección de textos","fr":"Voix et relecture","pt":"Voz e revisão de textos","ru":"Голосовой ввод и вычитка"},"order":70},{"id":"layout","title":{"en":"Appearance and layout","zh":"外观与布局","ja":"外観とレイアウト","de":"Darstellung und Layout","es":"Apariencia y diseño","fr":"Apparence et disposition","pt":"Aparência e layout","ru":"Внешний вид и расположение панелей"},"order":80},{"id":"plugin","title":{"en":"Use and manage plugins","zh":"使用和管理插件","ja":"プラグインの利用と管理","de":"Plugins nutzen und verwalten","es":"Uso y gestión de complementos","fr":"Utilisation et gestion des plugins","pt":"Usar e gerenciar plug-ins","ru":"Использование плагинов и управление ими"},"order":90},{"id":"misc","title":{"en":"Miscellaneous","zh":"杂项","ja":"その他","de":"Sonstiges","es":"Varios","fr":"Divers","pt":"Diversos","ru":"Разное"},"order":100}]
+const TWEAK_OWNERS = new Set(BUNDLED_TWEAK_PACKAGES.map(p => p.owner))
+export const isTweakOwner = (owner: string): boolean => TWEAK_OWNERS.has(owner)
+const PRESET_RELATED: Readonly<Record<string, readonly string[]>> = {
+  projects: ['@miorin/dsh-workspace-switcher', '@miorin/dsh-watched-sessions', '@miorin/dsh-workspace-default-preset'],
+  'sidebar-inbox': ['@miorin/dsh-whale-post', '@miorin/dsh-session-sounds', '@miorin/dsh-session-unread'],
+  background: ['@miorin/dsh-session-sounds', '@miorin/dsh-whale-post', '@miorin/dsh-session-unread'],
+  archive: ['@miorin/dsh-session-distill', '@miorin/dsh-session-rewind', '@miorin/dsh-session-caesura'],
+  focus: ['@miorin/dsh-session-draft', '@miorin/dsh-watched-sessions', '@miorin/dsh-auto-pin-session'],
+  mobile: ['@miorin/dsh-mobile-composer-collapse', '@miorin/dsh-mobile-composer-focus'],
+}
 const INBOX_TITLE: LocalizedText = {"en":"Handle pending tasks in the sidebar","zh":"在侧栏集中处理待办","ja":"サイドバーで未処理のタスクにまとめて対応","de":"Offene Aufgaben in der Seitenleiste bearbeiten","es":"Gestionar las tareas pendientes desde la barra lateral","fr":"Traiter les tâches en attente dans le volet gauche","pt":"Resolver pendências na barra lateral","ru":"Работать со всеми текущими задачами на боковой панели"}
 const INBOX_DESC: LocalizedText = {"en":"Review pending approvals, unanswered questions and background jobs together in Activity hub.","zh":"在侧栏中控台集中处理待审批、待答复和后台任务。","ja":"承認待ち・回答待ち・バックグラウンドタスクをアクティビティハブにまとめます。","de":"Freigaben, offene Fragen und Hintergrundaufgaben gesammelt in der Aktivitätszentrale anzeigen.","es":"Reúna aprobaciones, preguntas pendientes y tareas en segundo plano en el Centro de actividad.","fr":"Regroupez approbations, questions en attente et tâches en arrière-plan dans le Centre d’activité.","pt":"Reúna aprovações, perguntas pendentes e tarefas em segundo plano na Central de atividades.","ru":"Соберите запросы на одобрение, открытые вопросы и фоновые задачи в Центре активности."}
 const PRESETS: readonly { id: string; title: LocalizedText; description: LocalizedText; members: string[] }[] = [{"id":"projects","title":{"en":"Switch between projects","zh":"在多个项目间切换","ja":"複数のプロジェクトを行き来する","de":"Zwischen Projekten wechseln","es":"Cambiar de proyecto","fr":"Passer d’un projet à l’autre","pt":"Alternar entre projetos","ru":"Переключаться между проектами"},"description":{"en":"Identify workspaces by title badges and subtitles in the flat list. Switch session list views anytime.","zh":"在标题和列表中辨认工作区，按需切换列表视图。","ja":"タイトル横のバッジと単一リストのサブタイトルでワークスペースを見分け、セッション一覧の表示を切り替えられます。","de":"Arbeitsbereiche an der Beschriftung neben dem Titel und am Untertitel in der gemeinsamen Liste erkennen. Die Listenansicht lässt sich jederzeit wechseln.","es":"Identifique cada espacio de trabajo por la etiqueta junto al título y el subtítulo en la lista sin agrupar. Cambie de vista cuando quiera.","fr":"Repérez chaque espace de travail grâce au badge près du titre et au sous-titre dans la liste unique. Changez de vue à tout moment.","pt":"Identifique o espaço de trabalho pela etiqueta ao lado do título e pelo subtítulo na lista sem agrupamento. Alterne entre as visualizações da lista de sessões.","ru":"Узнавайте рабочую область по метке рядом с заголовком и подзаголовку в едином списке. Меняйте вид списка сеансов в любой момент."},"members":["@miorin/dsh-workspace-title-badge#enabled","@miorin/dsh-session-workspace-label#enabled","@miorin/dsh-session-list-toggle#enabled"]},{"id":"sidebar-inbox","title":{"en":"Handle pending tasks in the sidebar","zh":"在侧栏集中处理待办","ja":"サイドバーで未処理のタスクにまとめて対応","de":"Offene Aufgaben in der Seitenleiste bearbeiten","es":"Gestionar las tareas pendientes desde la barra lateral","fr":"Traiter les tâches en attente dans le volet gauche","pt":"Resolver pendências na barra lateral","ru":"Работать со всеми текущими задачами на боковой панели"},"description":{"en":"Review pending approvals, unanswered questions and background jobs together in Activity hub.","zh":"在侧栏中控台集中处理待审批、待答复和后台任务。","ja":"承認待ち・回答待ち・バックグラウンドタスクをアクティビティハブにまとめます。","de":"Freigaben, offene Fragen und Hintergrundaufgaben gesammelt in der Aktivitätszentrale anzeigen.","es":"Reúna aprobaciones, preguntas pendientes y tareas en segundo plano en el Centro de actividad.","fr":"Regroupez approbations, questions en attente et tâches en arrière-plan dans le Centre d’activité.","pt":"Reúna aprovações, perguntas pendentes e tarefas em segundo plano na Central de atividades.","ru":"Соберите запросы на одобрение, открытые вопросы и фоновые задачи в Центре активности."},"members":["@miorin/dsh-approval-inbox#inbox","@miorin/dsh-question-inbox#inbox","@miorin/dsh-background-jobs-sidebar#inbox"]},{"id":"background","title":{"en":"Work in the background","zh":"让助手在后台工作","ja":"バックグラウンドで作業を任せる","de":"Assistenten im Hintergrund arbeiten lassen","es":"Dejar que el asistente trabaje en segundo plano","fr":"Laisser l’assistant travailler en arrière-plan","pt":"Deixar o assistente trabalhar em segundo plano","ru":"Дать помощнику работать в фоне"},"description":{"en":"Check background jobs in the sidebar’s Activity hub and see how many sessions need attention.","zh":"在侧栏中控台查看后台任务，跟进待处理的会话。","ja":"サイドバーのアクティビティハブでバックグラウンドタスクを確認し、対応待ちのセッション数を把握できます。","de":"Hintergrundaufgaben in der Aktivitätszentrale der Seitenleiste prüfen und sehen, wie viele Sitzungen auf Sie warten.","es":"Consulte las tareas en segundo plano en el Centro de actividad de la barra lateral y compruebe cuántas sesiones están pendientes.","fr":"Consultez les tâches en arrière-plan dans le Centre d’activité du volet gauche et voyez combien de sessions vous attendent.","pt":"Veja as tarefas em segundo plano na Central de atividades da barra lateral e confira quantas sessões estão pendentes.","ru":"Следите за фоновыми задачами в Центре активности на боковой панели и проверяйте, сколько сеансов ждут вашего ответа."},"members":["@miorin/dsh-background-jobs-sidebar#inbox","@miorin/dsh-activity-hub#surface","@miorin/dsh-collapsed-sidebar-status#enabled"]},{"id":"archive","title":{"en":"Archive and move on","zh":"归档后接着做","ja":"アーカイブして次に進む","de":"Archivieren und weitermachen","es":"Archivar y seguir trabajando","fr":"Archiver et passer à la suite","pt":"Arquivar e seguir em frente","ru":"Архивировать и работать дальше"},"description":{"en":"Archiving opens a new session in the same workspace. Archived sessions stay readable without restoring them.","zh":"归档后在原工作区打开新对话。需要时可以直接查看归档的会话。","ja":"アーカイブすると同じワークスペースで新しいセッションが開きます。アーカイブしたセッションは元に戻さずに読めます。","de":"Nach dem Archivieren öffnet sich eine neue Sitzung im selben Arbeitsbereich. Archivierte Sitzungen lassen sich lesen, ohne sie wiederherzustellen.","es":"Al archivar se abre una sesión nueva en el mismo espacio de trabajo. Las sesiones archivadas se pueden leer sin restaurarlas.","fr":"Après l’archivage, une nouvelle session s’ouvre dans le même espace de travail. Les sessions archivées restent lisibles sans être restaurées.","pt":"Ao arquivar, uma nova sessão se abre no mesmo espaço de trabalho. As sessões arquivadas podem ser lidas sem restaurá-las.","ru":"После архивации открывается новый сеанс в той же рабочей области. Архивные сеансы можно читать, не восстанавливая их."},"members":["@miorin/dsh-workspace-after-archive#enabled","@miorin/dsh-archived-session-viewer#enabled"]},{"id":"focus","title":{"en":"Find sessions quickly","zh":"快速找回会话","ja":"セッションをすばやく見つける","de":"Sitzungen schnell wiederfinden","es":"Encontrar sesiones rápidamente","fr":"Retrouver rapidement une session","pt":"Encontrar sessões rapidamente","ru":"Быстро находить сеансы"},"description":{"en":"Find sessions by previous titles with quick search. Check session counts by status.","zh":"用过去的标题搜索会话，并查看各状态的会话数量。","ja":"クイック検索で以前のタイトルからセッションを探し、状態別の件数を確認できます。","de":"Mit der Schnellsuche Sitzungen über frühere Titel finden und die Anzahl je Status prüfen.","es":"Use la búsqueda rápida para encontrar sesiones por títulos anteriores y consulte cuántas hay en cada estado.","fr":"Retrouvez vos sessions par leurs anciens titres avec la recherche rapide et consultez le nombre de sessions par état.","pt":"Use a busca rápida para encontrar sessões por títulos anteriores e confira quantas há em cada status.","ru":"Находите сеансы по прежним заголовкам через быстрый поиск и проверяйте число сеансов в каждом состоянии."},"members":["@miorin/dsh-workspace-switcher#enabled","@miorin/dsh-session-title-history#enabled","@miorin/dsh-collapsed-sidebar-status#enabled"]},{"id":"mobile","title":{"en":"Use DSH on a phone","zh":"在手机上使用","ja":"スマートフォンで使う","de":"Auf dem Smartphone nutzen","es":"Usar DSH en el móvil","fr":"Utiliser DSH sur téléphone","pt":"Usar o DSH no celular","ru":"Работать с телефона"},"description":{"en":"Full-width sidebar, swipe back, and room below the iOS status bar. Wide windows stay as they are.","zh":"侧栏铺满屏幕，从左边缘滑动返回，避开 iOS 顶部模糊带。宽屏窗口不受影响。","ja":"サイドバーを全幅で表示し、左端からのスワイプで戻り、iOSの上部のぼかしを避けます。幅の広いウィンドウは変わりません。","de":"Seitenleiste in voller Breite, Zurückwischen und Abstand zur iOS-Statusleiste. Breite Fenster bleiben unverändert.","es":"Barra lateral a todo el ancho, deslizar para volver y margen bajo la barra de estado de iOS. Las ventanas anchas no cambian.","fr":"Volet pleine largeur, balayage pour revenir et marge sous la barre d’état d’iOS. Les fenêtres larges ne changent pas.","pt":"Barra lateral em largura total, deslizar para voltar e espaço abaixo da barra de status do iOS. Janelas largas não mudam.","ru":"Боковая панель во всю ширину, возврат смахиванием и отступ под строкой состояния iOS. Широкие окна не меняются."},"members":["@miorin/dsh-mobile-full-sidebar#enabled","@miorin/dsh-swipe-back#enabled","@miorin/dsh-ios-top-clearance#enabled"]}]
 
 export const standardGroups = (locale: string): GroupSpec[] =>
-  GROUPS.map(g => ({ id: `${PROFILE_OWNER}#${g.id}`, owner: PROFILE_OWNER, title: pickText(g.title, locale), order: g.order }))
+  PURPOSE_GROUPS.map(g => ({ id: `${PROFILE_OWNER}#${g.id}`, owner: PROFILE_OWNER, title: pickText(g.title, locale), order: g.order }))
 
 export const builtinCollections = (locale: string): CollectionSpec[] => [{
   id: ACTIVITY_HUB_INBOX, owner: '@miorin/dsh-activity-hub',
-  title: pickText(INBOX_TITLE, locale), description: pickText(INBOX_DESC, locale), group: '@miorin/dsh-atlas-profile#notify',
+  title: pickText(INBOX_TITLE, locale), description: pickText(INBOX_DESC, locale), group: '@miorin/dsh-atlas-profile#activity',
 }]
 
 export const bundledPresets = (locale: string): PresetSpec[] =>
-  PRESETS.map(p => ({ id: p.id, title: pickText(p.title, locale), description: pickText(p.description, locale), members: [...p.members] }))
+  PRESETS.map(p => ({
+    id: p.id, title: pickText(p.title, locale), description: pickText(p.description, locale),
+    members: [...p.members], ...(PRESET_RELATED[p.id] ? { related: [...PRESET_RELATED[p.id]] } : {}),
+  }))
 
 let bundledPlatforms: ReadonlyMap<string, Platform> | undefined
 /** The platform a bundled setting declares. Installed versions that predate the field fall back to it. */
@@ -100,13 +112,6 @@ export function fallbackPlatformOf(itemId: string): Platform | undefined {
   return bundledPlatforms.get(itemId)
 }
 
-/** Platform-specific settings have their own section, so a group switch never reaches them. */
-export const bundledTweakGroups = (locale: string): TweakGroupSpec[] =>
-  BUNDLED_TWEAK_GROUPS.map(g => ({
-    id: g.id, title: pickText(g.title, locale), members: g.members.filter(id => !fallbackPlatformOf(id)),
-    ...(g.extras ? { extras: g.extras.filter(id => !fallbackPlatformOf(id)) } : {}),
-  }))
-
 export function bundledInstallInfo(locale: string): Record<string, PackageInstallInfo> {
   return Object.fromEntries(FALLBACKS.map(p => [p.owner, {
     owner: p.owner, version: p.version, ...(p.dsh ? { dsh: p.dsh } : {}),
@@ -114,12 +119,20 @@ export function bundledInstallInfo(locale: string): Record<string, PackageInstal
   }]))
 }
 
-export const fallbackGroupOf = (owner: string): string | undefined => BUNDLED_PACKAGE_FALLBACKS[owner]?.group
+export const fallbackGroupOf = (owner: string): string | undefined => canonicalGroup(BUNDLED_PACKAGE_FALLBACKS[owner]?.group, owner)
 
 export function bundledFallbackItems(owner: string, locale: string): ParsedSettingItem[] {
   const entry = BUNDLED_PACKAGE_FALLBACKS[owner]
   if (!entry) return []
   const description = pickText(entry.description, locale)
-  return parseDeclaration(entry.declaration(), owner, locale, { strict: true }).items
-    .map((item, idx) => ({ ...item, description: item.description ?? (idx === 0 ? description : undefined), group: item.group ?? entry.group }))
+  return parseDeclaration(entry.declaration(), owner, locale, { strict: true }).items.map((item, idx) => {
+    const landmark = item.landmark ?? fallbackLandmarkOf(item.id, locale)
+    return {
+      ...item,
+      description: item.description ?? (idx === 0 ? description : undefined),
+      group: canonicalGroup(item.group ?? entry.group, owner),
+      surface: item.surface ?? fallbackSurfacesOf(owner),
+      ...(landmark ? { landmark } : {}),
+    }
+  })
 }

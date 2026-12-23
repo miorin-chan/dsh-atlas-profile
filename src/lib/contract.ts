@@ -1,6 +1,7 @@
 /** Generic version 1 Atlas settings contract: pure types, strict parsing, and preference helpers. */
 
 import { isPlatform, type Platform } from './platform.js'
+import { normalizeSurfaces, type SurfaceId } from './surfaces.js'
 
 export const CONTRACT_VERSION = 1 as const
 export const MAX_DECLARATION_BYTES = 256 * 1024
@@ -28,11 +29,16 @@ export interface SettingOption {
 export interface GroupSpec { id: string; owner: string; title: string; order: number }
 export interface CollectionSpec { id: string; owner: string; title: string; description?: string; group?: string }
 export interface SettingScopes { enabled: boolean; profile: boolean; device: boolean }
+export interface ParsedLandmark { text: string; anchor?: string; when?: string }
 export interface ParsedSettingItem {
   id: string; localId: string; owner: string; control: SettingControl; title: string
   description?: string; keywords: string[]; group?: string; image?: string
   /** The only device or operating system this setting serves. Absent means every device. */
   platform?: Platform
+  /** DSH interface surfaces where this improvement appears; first is primary. Absent when undeclared. */
+  surface?: SurfaceId[]
+  /** Optional post-apply guidance text and stable UI anchor (`data-atlas-landmark`). */
+  landmark?: ParsedLandmark
   joins: string[]; options: SettingOption[]; preferences: PreferenceSpec[]; scopes: SettingScopes
 }
 export interface ParsedDeclaration {
@@ -175,11 +181,29 @@ function parseOption(raw: unknown, itemId: string, control: 'switch' | 'choice',
   return { id: opt.id, label, target, requires, conflicts }
 }
 
+function parseSurface(raw: unknown, path: string): SurfaceId[] {
+  if (!Array.isArray(raw) || !raw.length) throw Error(`Invalid ${path}`)
+  const values: string[] = []
+  for (const entry of raw) {
+    if (typeof entry !== 'string' || !entry.trim()) throw Error(`Invalid ${path}`)
+    values.push(entry.trim())
+  }
+  return normalizeSurfaces(values)
+}
+
+function parseLandmark(raw: unknown, path: string, locale: string): ParsedLandmark {
+  const obj = checkAllowedKeys(raw, path, ['text'], ['anchor', 'when'])
+  const text = pickText(obj.text, locale, `${path}.text`)
+  const anchor = obj.anchor !== undefined ? (isLocalId(obj.anchor) ? obj.anchor : (() => { throw Error(`Invalid ${path}.anchor`) })()) : undefined
+  const when = obj.when !== undefined ? pickText(obj.when, locale, `${path}.when`) : undefined
+  return { text, ...(anchor ? { anchor } : {}), ...(when ? { when } : {}) }
+}
+
 function parseItem(raw: unknown, owner: string, prefs: ReadonlyMap<string, PreferenceSpec>, locale: string): ParsedSettingItem {
   if (!isPlainObject(raw)) throw Error('Item must be an object')
   const control = raw.control
   if (control !== 'switch' && control !== 'choice' && control !== 'detail') throw Error(`Unsupported control: ${String(control)}`)
-  const optFields = ['description', 'keywords', 'group', 'image', 'platform']
+  const optFields = ['description', 'keywords', 'group', 'image', 'platform', 'surface', 'landmark']
   const item = control === 'detail'
     ? checkAllowedKeys(raw, 'detail item', ['id', 'control', 'title'], optFields)
     : checkAllowedKeys(raw, `${control} item`, ['id', 'control', 'title', 'options'], control === 'switch' ? [...optFields, 'joins'] : optFields)
@@ -191,9 +215,14 @@ function parseItem(raw: unknown, owner: string, prefs: ReadonlyMap<string, Prefe
   const group = item.group !== undefined ? (isQualifiedId(item.group) ? item.group : (() => { throw Error(`Invalid group on ${id}`) })()) : undefined
   const image = item.image !== undefined ? (isSafeRelativeAssetPath(item.image) ? item.image : (() => { throw Error(`Unsafe image on ${id}`) })()) : undefined
   const platform = item.platform !== undefined ? (isPlatform(item.platform) ? item.platform : (() => { throw Error(`Invalid platform on ${id}`) })()) : undefined
+  const surface = item.surface !== undefined ? parseSurface(item.surface, `${id}.surface`) : undefined
+  const landmark = item.landmark !== undefined ? parseLandmark(item.landmark, `${id}.landmark`, locale) : undefined
   if (control === 'detail') {
-    return { id, localId: item.id, owner, control, title, ...(description ? { description } : {}), keywords, ...(group ? { group } : {}), ...(image ? { image } : {}), ...(platform ? { platform } : {}),
-      joins: [], options: [], preferences: [], scopes: { enabled: false, profile: false, device: false } }
+    return {
+      id, localId: item.id, owner, control, title, ...(description ? { description } : {}), keywords, ...(group ? { group } : {}),
+      ...(image ? { image } : {}), ...(platform ? { platform } : {}), ...(surface ? { surface } : {}), ...(landmark ? { landmark } : {}),
+      joins: [], options: [], preferences: [], scopes: { enabled: false, profile: false, device: false },
+    }
   }
   const joins: string[] = []
   if (control === 'switch' && item.joins !== undefined) {
@@ -225,7 +254,8 @@ function parseItem(raw: unknown, owner: string, prefs: ReadonlyMap<string, Prefe
   for (const opt of options) for (const k of Object.keys(opt.target)) k === 'enabled' ? (enabled = true) : usedPrefs.add(k)
   const preferences = [...usedPrefs].map(k => prefs.get(k)!)
   return {
-    id, localId: item.id, owner, control, title, ...(description ? { description } : {}), keywords, ...(group ? { group } : {}), ...(image ? { image } : {}), ...(platform ? { platform } : {}),
+    id, localId: item.id, owner, control, title, ...(description ? { description } : {}), keywords, ...(group ? { group } : {}),
+    ...(image ? { image } : {}), ...(platform ? { platform } : {}), ...(surface ? { surface } : {}), ...(landmark ? { landmark } : {}),
     joins, options, preferences,
     scopes: { enabled, profile: preferences.some(p => p.scope === 'profile'), device: preferences.some(p => p.scope === 'device') },
   }
