@@ -125,7 +125,7 @@ const BASE_CSS = `
   font-size: 15px; line-height: 22px; font-weight: 600; color: var(--dsw-alias-label-primary);
 }
 [data-atlas-profile] .ap-banner-badge, .ap-universe-dialog .ap-banner-badge {
-  display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px;
+  display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; corner-shape: round;
   font-size: 11px; line-height: 16px; font-weight: 500;
   color: var(--ap-accent);
   background: color-mix(in srgb, var(--ap-accent) 14%, transparent);
@@ -441,7 +441,7 @@ const PAGE_EXTRA_CSS = `
 [data-atlas-profile] .ap-welcome-copy h3 { font-size: 18px; line-height: 1.35; margin: 0 0 8px; }
 [data-atlas-profile] .ap-welcome-copy p { margin: 0; font-size: 13px; color: var(--ap-secondary); line-height: 1.6; }
 [data-atlas-profile] .ap-already { display: flex; align-items: center; gap: 7px; margin-top: 10px !important; color: var(--dsw-alias-label-primary) !important; font-size: 12.5px !important; }
-[data-atlas-profile] .ap-dot-ok { width: 7px; height: 7px; border-radius: 50%; background: var(--dsw-alias-state-success-primary, #1f9d55); flex: none; }
+[data-atlas-profile] .ap-dot-ok { width: 7px; height: 7px; border-radius: 50%; corner-shape: round; background: var(--dsw-alias-state-success-primary, #1f9d55); flex: none; }
 [data-atlas-profile] .ap-welcome-map { margin: 0; }
 [data-atlas-profile] .ap-welcome-map figcaption { margin-top: 6px; font-size: 11.5px; color: var(--ap-secondary); line-height: 1.45; }
 [data-atlas-profile] .ap-paths { margin-top: 14px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-lg, 14px); overflow: hidden; }
@@ -449,7 +449,7 @@ const PAGE_EXTRA_CSS = `
 [data-atlas-profile] .ap-path:first-child { border-top: 0; }
 [data-atlas-profile] .ap-path-main { background: color-mix(in srgb, var(--ap-accent) 5%, transparent); }
 [data-atlas-profile] .ap-path-num {
-  width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--dsw-alias-border-l2);
+  width: 22px; height: 22px; border-radius: 50%; corner-shape: round; border: 1px solid var(--dsw-alias-border-l2);
   display: inline-flex; align-items: center; justify-content: center; font-size: 11.5px; color: var(--ap-secondary); flex: none;
 }
 [data-atlas-profile] .ap-path-main .ap-path-num { background: var(--ap-accent); border-color: var(--ap-accent); color: #fff; }
@@ -462,7 +462,7 @@ const PAGE_EXTRA_CSS = `
 [data-atlas-profile] .ap-step-why { margin: 0; font-size: 13px; color: var(--ap-secondary); }
 [data-atlas-profile] .ap-steps button { display: inline-flex; align-items: center; gap: 6px; text-align: start; }
 [data-atlas-profile] .ap-step-num {
-  width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--dsw-alias-border-l2);
+  width: 18px; height: 18px; border-radius: 50%; corner-shape: round; border: 1px solid var(--dsw-alias-border-l2);
   display: inline-flex; align-items: center; justify-content: center; font-size: 11px; flex: none;
 }
 [data-atlas-profile] .ap-steps button[aria-current="step"] .ap-step-num { border-color: var(--ap-accent); color: var(--ap-accent); font-weight: 600; }
@@ -529,7 +529,7 @@ const PAGE_EXTRA_CSS = `
 [data-atlas-profile] .ap-rv-val { font-size: 12px; color: var(--ap-secondary); }
 [data-atlas-profile] .ap-done-ok { display: inline-flex; align-items: center; gap: 6px; color: var(--dsw-alias-state-success-primary, #1f9d55); font-weight: 600; font-size: 12.5px; margin-bottom: 6px; }
 [data-atlas-profile] .ap-pin-badge {
-  width: 20px; height: 20px; border-radius: 50%; background: var(--ap-accent); color: #fff;
+  width: 20px; height: 20px; border-radius: 50%; corner-shape: round; background: var(--ap-accent); color: #fff;
   font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none;
 }
 [data-atlas-profile] .ap-done-when { font-size: 11.5px; color: var(--ap-secondary); white-space: nowrap; }
