@@ -32,7 +32,8 @@ function editable(step: Step, plan: EvaluatedPlan): string[] {
 
 /** Presets this step offers on this device. Until DSH restarts after an update, the host may not offer the newest presets yet. */
 function offered(step: Step, plan: EvaluatedPlan, device: Platform | undefined): PresetEvaluation[] {
-  return plan.presets.filter(p => step.presets.includes(p.preset.id) && suits(presetPlatform(p.preset.members), device))
+  const platformOf = (id: string) => plan.items[id]?.item.platform
+  return plan.presets.filter(p => step.presets.includes(p.preset.id) && suits(presetPlatform(p.preset.members, platformOf), device))
 }
 
 /** Whether anything this step offers is on or about to change. Otherwise moving on means skipping it. */

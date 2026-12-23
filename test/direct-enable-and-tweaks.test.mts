@@ -9,8 +9,7 @@ import {
   searchPlan, selectAllPresetsDraft, selectItemDraft, togglePresetDraft, toggleTweakGroupDraft,
   type StandaloneSnapshot,
 } from '../lib/planner.js'
-import { itemPlatform } from '../lib/platform.js'
-import { BUNDLED_PACKAGE_FALLBACKS, bundledTweakGroups } from '../lib/presets.js'
+import { BUNDLED_PACKAGE_FALLBACKS, bundledTweakGroups, fallbackPlatformOf } from '../lib/presets.js'
 import { createStandaloneStore } from '../lib/standalone-store.js'
 
 function makeHostFixture(opts: {
@@ -87,8 +86,17 @@ function makeHostFixture(opts: {
     },
   }
   const svc = atlasSettings(ctx, dirFor)
+  /** An installed, running package whose declaration went through `edit`, such as an older release. */
+  const seedInstalled = (owner: string, edit: (raw: any) => void) => {
+    const dir = dirFor(owner), raw = structuredClone(BUNDLED_PACKAGE_FALLBACKS[owner].declaration()) as any
+    edit(raw)
+    mkdirSync(join(dir, 'atlas'), { recursive: true })
+    writeFileSync(join(dir, 'atlas/settings.json'), JSON.stringify(raw))
+    bundles.set(owner, { installed: true, enabled: true, version: '0.1.0', rowId: `row-${owner}`, entryId: `entry-${owner}` })
+    plugins.set(owner, { enabled: true, fiberPhase: 'active' })
+  }
   return {
-    svc, inspected, installedCalls, writeRealDecl,
+    svc, inspected, installedCalls, writeRealDecl, seedInstalled,
     setRegistry: (next: string | null) => { registry = next },
     close: () => { cleanups.forEach(fn => fn()); rmSync(root, { recursive: true, force: true }) },
   }
@@ -102,7 +110,7 @@ test('bundled catalog covers 50 plugins (16 core + 34 DSH tweaks) with zero over
   const tweakSwitchIds = groups.flatMap(g => g.members)
   assert.equal(tweakSwitchIds.length, 32)
   assert.equal(new Set(tweakSwitchIds).size, 32)
-  assert.deepEqual(groups.flatMap(g => [...g.members, ...g.extras ?? []]).filter(id => itemPlatform(id)), [])
+  assert.deepEqual(groups.flatMap(g => [...g.members, ...g.extras ?? []]).filter(id => fallbackPlatformOf(id)), [])
   assert.ok(groups.some(g => g.id === 'session' && g.extras?.includes('@miorin/dsh-watched-sessions#default-view')))
 })
 
@@ -294,4 +302,24 @@ test('tweak group toggle, search matching and selectAllPresetsDraft work cleanly
   // Sanity: selecting a single preset still matches togglePresetDraft.
   const focusPlan = evaluatePlan(snap, {}, togglePresetDraft(snap, {}, {}, 'focus', true))
   assert.equal(focusPlan.installs.length, 3)
+})
+
+test('an installed declaration decides the platform, and one without the field keeps the bundled platform', async t => {
+  const host = makeHostFixture()
+  t.after(() => host.close())
+  const swipe = '@miorin/dsh-swipe-back', sidebar = '@miorin/dsh-mobile-full-sidebar'
+  // An older swipe back release lacks the field. A full-width sidebar build claims macOS instead of phones.
+  host.seedInstalled(swipe, raw => { for (const item of raw.items) delete item.platform })
+  host.seedInstalled(sidebar, raw => { raw.items[0].platform = 'macos' })
+  const snap: StandaloneSnapshot = await host.svc.snapshot('zh')
+  const platform = (id: string) => snap.items.find(i => i.id === id)
+  assert.equal(platform(`${swipe}#enabled`)?.source, 'installed')
+  assert.equal(platform(`${swipe}#enabled`)?.platform, 'mobile')
+  assert.equal(platform(`${sidebar}#enabled`)?.platform, 'macos')
+
+  // An invalid platform only takes down that package's settings.
+  host.seedInstalled(sidebar, raw => { raw.items[0].platform = 'ios' })
+  const broken: StandaloneSnapshot = await host.svc.snapshot('zh')
+  assert.equal(broken.items.some(i => i.id === `${sidebar}#enabled` && i.source === 'installed'), false)
+  assert.equal(broken.items.find(i => i.id === `${swipe}#enabled`)?.platform, 'mobile')
 })

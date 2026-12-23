@@ -1448,15 +1448,22 @@ const note = (ui: Awaited<ReturnType<typeof mount>>, platform: string) =>
 
 test('settings for one platform wait at the bottom, and only that device sees them in the guide', async t => {
   onDevice(t, MAC)
-  const mac = '@miorin/dsh-macos-window-projection'
+  const mac = '@miorin/dsh-macos-window-projection', notes = '@x/dsh-mobile-notes'
   const phoneItems = [
     '@miorin/dsh-mobile-full-sidebar#enabled', '@miorin/dsh-swipe-back#enabled', '@miorin/dsh-ios-top-clearance#enabled',
     '@miorin/dsh-mobile-composer-collapse#enabled', '@miorin/dsh-mobile-composer-focus#enabled',
   ]
   const snap = buildBundledSnap([], {
-    extraBundles: { [mac]: { owner: mac, installed: true, enabled: true, rowState: 'active', metaTitle: '打开 macOS 外部应用' } },
+    extraBundles: {
+      [mac]: { owner: mac, installed: true, enabled: true, rowState: 'active', metaTitle: '打开 macOS 外部应用' },
+      [notes]: { owner: notes, installed: true, enabled: true, rowState: 'active', metaTitle: '手机便笺' },
+    },
     extraItems: [{
       id: `${mac}#detail`, localId: 'detail', owner: mac, control: 'detail', title: '打开 macOS 外部应用', keywords: [], group: '@miorin/dsh-atlas-profile#misc',
+      platform: 'macos', joins: [], options: [], preferences: [], scopes: { enabled: false, profile: false, device: false }, source: 'installed', profileSaved: {}, profileWritable: {},
+    }, {
+      // A package name proves nothing. Without a declared platform this setting stays among the main sections.
+      id: `${notes}#detail`, localId: 'detail', owner: notes, control: 'detail', title: '手机便笺', keywords: [], group: '@miorin/dsh-atlas-profile#misc',
       joins: [], options: [], preferences: [], scopes: { enabled: false, profile: false, device: false }, source: 'installed', profileSaved: {}, profileWritable: {},
     }],
   })
@@ -1476,6 +1483,7 @@ test('settings for one platform wait at the bottom, and only that device sees th
   assert.equal(ui.find('platform', 'mobile').props.open, false)
   assert.equal(note(ui, 'macos'), '本设备')
   assert.deepEqual(inside('platform', 'macos', 'atlas-item'), [`${mac}#detail`])
+  assert.deepEqual(inside('group', '@miorin/dsh-atlas-profile#misc', 'atlas-item'), [`${notes}#detail`])
   assert.deepEqual(inside('platform', 'mobile', 'preset'), ['mobile'])
   assert.deepEqual(inside('platform', 'mobile', 'atlas-item'), phoneItems)
   const itemIds = ui.values('atlas-item')
@@ -1499,9 +1507,10 @@ test('settings for one platform wait at the bottom, and only that device sees th
   // Universe suggestions for another platform stay out of view.
   await act(async () => { ui.attach('atlasUniverse', {
     refresh: async () => {}, getSnapshot: () => ({ members: [] }), subscribe: () => () => {}, open: () => {}, openDiscovery: () => {},
-    suggestions: () => [{ name: '@miorin/dsh-android-share', text: '安卓分享' }, { name: '@miorin/dsh-sideby-note', text: '随手记笔记' }],
+    suggestions: () => [{ name: '@miorin/dsh-swipe-back', text: '侧滑返回' }, { name: '@x/dsh-android-share', text: '安卓分享' }, { name: '@miorin/dsh-sideby-note', text: '随手记笔记' }],
   }) })
-  assert.deepEqual(ui.values('suggestion'), ['@miorin/dsh-sideby-note'])
+  // Profile knows swipe back serves phones. It knows nothing about the Android package, so its name does not hide it.
+  assert.deepEqual(ui.values('suggestion').sort(), ['@miorin/dsh-sideby-note', '@x/dsh-android-share'])
 
   // The guide and its quick-select skip the phone preset on a Mac.
   await ui.show('guide')

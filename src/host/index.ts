@@ -21,7 +21,7 @@ import {
 } from '../lib/planner.js'
 import {
   BUNDLED_PACKAGE_FALLBACKS, builtinCollections, bundledFallbackItems, bundledInstallInfo,
-  bundledPresets, bundledTweakGroups, fallbackGroupOf, standardGroups,
+  bundledPresets, bundledTweakGroups, fallbackGroupOf, fallbackPlatformOf, standardGroups,
 } from '../lib/presets.js'
 
 export const name = '@miorin/dsh-atlas-profile'
@@ -165,8 +165,11 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
           const { saved, writable } = await inv.readProfilePrefs(item, status)
           const problem = item.control !== 'detail' && (item.scopes.enabled || item.scopes.profile)
             && ['multi-row', 'ambiguous', 'unverified'].includes(status.rowState) ? (status.problem ?? status.rowState) : undefined
+          // Installed versions that predate the platform field keep the platform Profile bundles for them.
+          const platform = item.platform ?? fallbackPlatformOf(item.id)
           resolved.push({
             ...item, description: item.description ?? (idx === 0 ? status.metaDescription : undefined), group: item.group ?? fallbackGroupOf(owner),
+            ...(platform ? { platform } : {}),
             ...(okImg ? { image: item.image, imageUrl } : { image: undefined }),
             source: 'installed', profileSaved: saved, profileWritable: writable, ...(problem ? { problem } : {}),
           })

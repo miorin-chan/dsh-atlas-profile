@@ -1,28 +1,12 @@
-/** Devices and operating systems that some settings serve exclusively. Settings without one apply everywhere. */
-import { splitQualifiedId } from './contract.js'
-
+/** Devices and operating systems that some settings serve exclusively. Settings declare it; without one they apply everywhere. */
 export type Platform = 'mobile' | 'macos' | 'windows' | 'linux'
 export const PLATFORMS: readonly Platform[] = ['mobile', 'macos', 'windows', 'linux']
 
-const NAME_TOKENS: Readonly<Record<string, Platform>> = {
-  mobile: 'mobile', phone: 'mobile', ios: 'mobile', iphone: 'mobile', android: 'mobile',
-  macos: 'macos', mac: 'macos', windows: 'windows', linux: 'linux',
-}
-/** Bundled packages that serve one platform without naming it. */
-const KNOWN_PLATFORMS: Readonly<Record<string, Platform>> = { '@miorin/dsh-swipe-back': 'mobile' }
+export const isPlatform = (value: unknown): value is Platform => (PLATFORMS as readonly unknown[]).includes(value)
 
-/** The platform a package serves, read from its name: `@miorin/dsh-mobile-full-sidebar` serves phones. */
-export function platformOf(owner: string): Platform | undefined {
-  if (Object.hasOwn(KNOWN_PLATFORMS, owner)) return KNOWN_PLATFORMS[owner]
-  const token = owner.slice(owner.lastIndexOf('/') + 1).toLowerCase().split(/[-_.]/u).find(part => Object.hasOwn(NAME_TOKENS, part))
-  return token ? NAME_TOKENS[token] : undefined
-}
-
-export const itemPlatform = (itemId: string): Platform | undefined => platformOf(splitQualifiedId(itemId).owner)
-
-/** A preset belongs to a platform when every member serves that same platform. */
-export function presetPlatform(members: readonly string[]): Platform | undefined {
-  const [first, ...rest] = members.map(itemPlatform)
+/** A preset belongs to a platform when every member declares that same platform. */
+export function presetPlatform(members: readonly string[], platformOf: (itemId: string) => Platform | undefined): Platform | undefined {
+  const [first, ...rest] = members.map(platformOf)
   return first && rest.every(p => p === first) ? first : undefined
 }
 

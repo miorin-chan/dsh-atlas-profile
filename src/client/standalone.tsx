@@ -4,9 +4,9 @@ import {
   IconCloseOutlineRegular, IconFlatListOutlineRegular, IconRightUpOutlineRegular, Modal, StateDot, Switch,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { findMatchingOption } from '../lib/contract.js'
-import { PLATFORMS, platformOf, presetPlatform, suits, type Platform } from '../lib/platform.js'
+import { PLATFORMS, presetPlatform, suits, type Platform } from '../lib/platform.js'
 import {
-  searchPlan, UNIVERSE_OWNER,
+  itemPlatforms, searchPlan, UNIVERSE_OWNER,
   type ApplyResponse, type CollectionEvaluation, type EvaluatedPlan, type InstallPreviewPackage,
   type ItemApplyOutcome, type ItemEvaluation, type PlannedInstall, type PresetEvaluation,
   type TweakGroupEvaluation,
@@ -329,6 +329,7 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
     },
   })
   const titlesById = new Map(snapshot.items.map(i => [i.id, i.title]))
+  const platformOf = itemPlatforms(snapshot)
   const presetsById = new Map(snapshot.presets.map(p => [p.id, p.title]))
   const visiblePresets = plan.presets.filter(p => matched.presetIds.has(p.preset.id))
   const visibleCollections = plan.collections.filter(c => c.members.length > 0 && matched.collectionIds.has(c.collection.id))
@@ -498,7 +499,7 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
   if (view === 'guide') {
     const go = (next: number) => { arrive.current = 'ask'; guide.go(next) }
     const setupGroups = new Set(snapshot.items.filter(i => i.source === 'installed' && i.control === 'detail' && i.group && SETUP_GROUPS.includes(i.group)).map(i => i.group!))
-    const canQuickSelect = !toggleDisabled && plan.presets.some(p => suits(presetPlatform(p.preset.members), device) && p.previewState !== 'on')
+    const canQuickSelect = !toggleDisabled && plan.presets.some(p => suits(presetPlatform(p.preset.members, platformOf), device) && p.previewState !== 'on')
     return <>
       {companionBanner}
       {viewSwitch}
@@ -518,25 +519,25 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
   }
 
   // Settings for one platform have their place at the bottom, never among the main sections.
-  const mainPresets = visiblePresets.filter(p => !presetPlatform(p.preset.members))
+  const mainPresets = visiblePresets.filter(p => !presetPlatform(p.preset.members, platformOf))
   const inTweaks = new Set(plan.tweakGroups.flatMap(g => [...g.members.map(m => m.id), ...g.extras.map(e => e.id)]))
   const visibleTweakGroups = plan.tweakGroups.filter(g => matched.tweakGroupIds.has(g.group.id))
   const knownGroups = new Set(snapshot.groups.map(g => g.id))
   const sections = snapshot.groups.flatMap(g => {
     const cols = visibleCollections.filter(c => c.collection.group === g.id)
-    const items = snapshot.items.filter(i => i.group === g.id && !platformOf(i.owner) && matched.itemIds.has(i.id) && !inCollection.has(i.id) && !inTweaks.has(i.id)).map(i => plan.items[i.id])
+    const items = snapshot.items.filter(i => i.group === g.id && !i.platform && matched.itemIds.has(i.id) && !inCollection.has(i.id) && !inTweaks.has(i.id)).map(i => plan.items[i.id])
     return cols.length || items.length ? [{ id: g.id, title: g.title, cols, items, hasInstalled: cols.length > 0 || items.some(e => e.item.source === 'installed') }] : []
   })
   const ungroupedCols = visibleCollections.filter(c => !c.collection.group || !knownGroups.has(c.collection.group))
-  const ungroupedItems = snapshot.items.filter(i => (!i.group || !knownGroups.has(i.group)) && !platformOf(i.owner) && matched.itemIds.has(i.id) && !inCollection.has(i.id) && !inTweaks.has(i.id)).map(i => plan.items[i.id])
+  const ungroupedItems = snapshot.items.filter(i => (!i.group || !knownGroups.has(i.group)) && !i.platform && matched.itemIds.has(i.id) && !inCollection.has(i.id) && !inTweaks.has(i.id)).map(i => plan.items[i.id])
   const visibleProblems = snapshot.problems.filter(p => !query.trim() || `${p.title} ${p.owner}`.toLowerCase().includes(query.trim().toLowerCase()))
   if (ungroupedCols.length || ungroupedItems.length || visibleProblems.length) {
     sections.push({ id: 'other', title: t('otherGroup'), cols: ungroupedCols, items: ungroupedItems, hasInstalled: true })
   }
   const installedSectionCount = sections.filter(s => s.hasInstalled).length
   const platformSections = [...PLATFORMS].sort((a, b) => Number(b === device) - Number(a === device)).flatMap(platform => {
-    const presets = visiblePresets.filter(p => presetPlatform(p.preset.members) === platform)
-    const items = snapshot.items.filter(i => platformOf(i.owner) === platform && matched.itemIds.has(i.id) && !inCollection.has(i.id)).map(i => plan.items[i.id])
+    const presets = visiblePresets.filter(p => presetPlatform(p.preset.members, platformOf) === platform)
+    const items = snapshot.items.filter(i => i.platform === platform && matched.itemIds.has(i.id) && !inCollection.has(i.id)).map(i => plan.items[i.id])
     return presets.length || items.length ? [{ platform, presets, items }] : []
   })
   const layoutGroupHasPreview = sections.some(s => s.id === '@miorin/dsh-atlas-profile#layout' && s.items.some(e => (LAYOUT_PREVIEW_ITEMS as readonly string[]).includes(e.item.id)))

@@ -7,7 +7,8 @@ import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { SettingsSectionIconOwnerProps } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { useEffect, useId, useRef, useSyncExternalStore } from 'react'
-import { devicePlatform, platformOf, suits } from '../lib/platform.js'
+import { devicePlatform } from '../lib/platform.js'
+import { packageSuits } from '../lib/planner.js'
 import { createStandaloneStore } from '../lib/standalone-store.js'
 import { glide } from './glide.js'
 import { createGuide } from './guide-state.js'
@@ -52,7 +53,8 @@ export function apply(ctx: ClientContext): void {
   const suggestionQueue = createSuggestionQueue()
   const guide = createGuide(TIPS.length)
   const device = devicePlatform(globalThis.navigator)
-  const suitsDevice = (name: string) => suits(platformOf(name), device)
+  // Universe suggests packages. Profile knows the platforms of those it has settings for, installed or bundled.
+  const suitsDevice = (name: string) => packageSuits(standalone.snapshot().snapshot, name, device)
   const universeListeners = new Set<() => void>()
   let universe: unknown
   let disposed = false

@@ -211,9 +211,22 @@ export function togglePresetDraft(snapshot: StandaloneSnapshot, prefs: ClientPre
   return preset ? preset.members.reduce((d, id) => selectItemDraft(snapshot, prefs, d, id, enable ? 'on' : 'off', `preset:${presetId}`), draft) : draft
 }
 
+/** Looks up the platform each setting declares. */
+export function itemPlatforms(snapshot: StandaloneSnapshot): (itemId: string) => Platform | undefined {
+  const byId = new Map(snapshot.items.map(i => [i.id, i.platform]))
+  return id => byId.get(id)
+}
+
+/** Whether a package suits this device. Packages Profile knows nothing about, or with settings for every device, do. */
+export function packageSuits(snapshot: StandaloneSnapshot | undefined, owner: string, device: Platform | undefined): boolean {
+  const items = snapshot?.items.filter(i => i.owner === owner) ?? []
+  return !items.length || items.some(i => suits(i.platform, device))
+}
+
 /** Stages every preset that suits this device. Presets for another platform stay as they are. */
 export function selectAllPresetsDraft(snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap, draft: DraftState, device?: Platform): DraftState {
-  return snapshot.presets.filter(p => suits(presetPlatform(p.members), device)).reduce((d, preset) => togglePresetDraft(snapshot, prefs, d, preset.id, true), draft)
+  const platformOf = itemPlatforms(snapshot)
+  return snapshot.presets.filter(p => suits(presetPlatform(p.members, platformOf), device)).reduce((d, preset) => togglePresetDraft(snapshot, prefs, d, preset.id, true), draft)
 }
 
 export function toggleTweakGroupDraft(snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap, draft: DraftState, groupId: string, enable: boolean): DraftState {

@@ -18,9 +18,9 @@ to configure independent DeepSeek Harness plugins by experience:
   Choosing **Review installation** checks compatible versions for the current DSH release line
   in a native confirmation dialog; choosing **Install and apply** installs and enables each package directly,
   saving staged device preferences in the same pass.
-- **Keep platform-specific settings out of the way**: settings that only serve phones
-  or carry an operating system in their package name, such as `mobile` or `macos`,
-  wait in **Platform-specific settings** at the bottom of the page, one folded section per platform.
+- **Keep platform-specific settings out of the way**: settings whose plugin declares a `platform`
+  in `atlas/settings.json`, such as `mobile` or `macos`, wait in **Platform-specific settings**
+  at the bottom of the page, one folded section per platform.
   The section for this device comes first and unfolds.
   On a computer, the guide and **Select common presets** leave out **Use DSH on a phone**.
 - **Discover settings from installed plugins automatically**: read `atlas/settings.json` directly

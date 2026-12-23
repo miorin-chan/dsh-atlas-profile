@@ -1,31 +1,40 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { devicePlatform, platformOf, presetPlatform, suits } from '../lib/platform.js'
-import { bundledPresets } from '../lib/presets.js'
+import { parseDeclaration } from '../lib/contract.js'
+import { devicePlatform, isPlatform, presetPlatform, suits } from '../lib/platform.js'
+import { bundledPresets, fallbackPlatformOf } from '../lib/presets.js'
 
-test('a package serves a platform only when a whole word of its name says so', () => {
-  assert.equal(platformOf('@miorin/dsh-mobile-full-sidebar'), 'mobile')
-  assert.equal(platformOf('@miorin/dsh-ios-top-clearance'), 'mobile')
-  assert.equal(platformOf('@someone/dsh-android_back'), 'mobile')
-  assert.equal(platformOf('@miorin/dsh-macos-window-projection'), 'macos')
-  assert.equal(platformOf('dsh-windows-terminal'), 'windows')
-  assert.equal(platformOf('@x/dsh.linux.tray'), 'linux')
-  // Swipe back serves phones without saying so, so Profile records it.
-  assert.equal(platformOf('@miorin/dsh-swipe-back'), 'mobile')
+const phoneItems = ['dsh-mobile-full-sidebar', 'dsh-swipe-back', 'dsh-ios-top-clearance', 'dsh-mobile-composer-collapse', 'dsh-mobile-composer-focus']
+  .map(name => `@miorin/${name}#enabled`)
+const title = { en: 'Fixture' }
+const declare = (owner: string, platform?: unknown) => parseDeclaration({
+  version: 1, owner, items: [{ id: 'detail', control: 'detail', title, ...(platform === undefined ? {} : { platform }) }],
+}, owner, 'en', { strict: true }).items[0]
 
-  // Words that merely contain a platform name, and the scope, do not count.
-  for (const owner of ['@miorin/dsh-session-list-toggle', '@x/dsh-macro-keys', '@x/dsh-iosevka-font', '@x/dsh-windowing',
-    '@x/dsh-automobile-log', '@mobile/dsh-notes', '@miorin/dsh-swipe-back-extra']) {
-    assert.equal(platformOf(owner), undefined, owner)
+test('a setting serves a platform only when it declares one, never because of its package name', () => {
+  assert.equal(declare('@x/plain', 'mobile').platform, 'mobile')
+  assert.equal(declare('@x/plain', 'macos').platform, 'macos')
+  assert.equal(declare('@x/dsh-mobile-notes').platform, undefined)
+  assert.equal(declare('@x/dsh-macos-tray').platform, undefined)
+  for (const bad of ['ios', 'Mobile', '', ['mobile'], true]) {
+    assert.throws(() => declare('@x/plain', bad), /Invalid platform on @x\/plain#detail/, String(bad))
   }
+  assert.ok(isPlatform('linux') && !isPlatform('android'))
 })
 
-test('a preset belongs to a platform only when all of its members serve it', () => {
-  assert.equal(presetPlatform(['@miorin/dsh-mobile-full-sidebar#enabled', '@miorin/dsh-swipe-back#enabled']), 'mobile')
-  assert.equal(presetPlatform(['@miorin/dsh-mobile-full-sidebar#enabled', '@miorin/dsh-session-list-toggle#enabled']), undefined)
-  assert.equal(presetPlatform(['@miorin/dsh-mobile-full-sidebar#enabled', '@miorin/dsh-macos-window-projection#detail']), undefined)
-  assert.equal(presetPlatform([]), undefined)
-  assert.deepEqual(bundledPresets('en').filter(p => presetPlatform(p.members)).map(p => p.id), ['mobile'])
+test('bundled declarations carry the platform for installed versions that predate the field', () => {
+  assert.deepEqual(phoneItems.map(fallbackPlatformOf), phoneItems.map(() => 'mobile'))
+  assert.equal(fallbackPlatformOf('@miorin/dsh-session-list-toggle#enabled'), undefined)
+  assert.equal(fallbackPlatformOf('@x/dsh-mobile-notes#enabled'), undefined)
+})
+
+test('a preset belongs to a platform only when all of its members declare it', () => {
+  const lookup = (id: string) => fallbackPlatformOf(id) ?? (id === '@x/tray#detail' ? 'macos' as const : undefined)
+  assert.equal(presetPlatform(phoneItems.slice(0, 2), lookup), 'mobile')
+  assert.equal(presetPlatform([phoneItems[0], '@miorin/dsh-session-list-toggle#enabled'], lookup), undefined)
+  assert.equal(presetPlatform([phoneItems[0], '@x/tray#detail'], lookup), undefined)
+  assert.equal(presetPlatform([], lookup), undefined)
+  assert.deepEqual(bundledPresets('en').filter(p => presetPlatform(p.members, lookup)).map(p => p.id), ['mobile'])
   assert.ok(suits(undefined, undefined) && suits(undefined, 'macos') && suits('mobile', 'mobile'))
   assert.ok(!suits('mobile', undefined) && !suits('mobile', 'macos'))
 })

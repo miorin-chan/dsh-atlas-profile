@@ -1,5 +1,7 @@
 /** Generic version 1 Atlas settings contract: pure types, strict parsing, and preference helpers. */
 
+import { isPlatform, type Platform } from './platform.js'
+
 export const CONTRACT_VERSION = 1 as const
 export const MAX_DECLARATION_BYTES = 256 * 1024
 export const MAX_SVG_BYTES = 256 * 1024
@@ -29,6 +31,8 @@ export interface SettingScopes { enabled: boolean; profile: boolean; device: boo
 export interface ParsedSettingItem {
   id: string; localId: string; owner: string; control: SettingControl; title: string
   description?: string; keywords: string[]; group?: string; image?: string
+  /** The only device or operating system this setting serves. Absent means every device. */
+  platform?: Platform
   joins: string[]; options: SettingOption[]; preferences: PreferenceSpec[]; scopes: SettingScopes
 }
 export interface ParsedDeclaration {
@@ -175,7 +179,7 @@ function parseItem(raw: unknown, owner: string, prefs: ReadonlyMap<string, Prefe
   if (!isPlainObject(raw)) throw Error('Item must be an object')
   const control = raw.control
   if (control !== 'switch' && control !== 'choice' && control !== 'detail') throw Error(`Unsupported control: ${String(control)}`)
-  const optFields = ['description', 'keywords', 'group', 'image']
+  const optFields = ['description', 'keywords', 'group', 'image', 'platform']
   const item = control === 'detail'
     ? checkAllowedKeys(raw, 'detail item', ['id', 'control', 'title'], optFields)
     : checkAllowedKeys(raw, `${control} item`, ['id', 'control', 'title', 'options'], control === 'switch' ? [...optFields, 'joins'] : optFields)
@@ -186,8 +190,9 @@ function parseItem(raw: unknown, owner: string, prefs: ReadonlyMap<string, Prefe
   const keywords = item.keywords !== undefined ? parseKeywords(item.keywords, `${id}.keywords`) : []
   const group = item.group !== undefined ? (isQualifiedId(item.group) ? item.group : (() => { throw Error(`Invalid group on ${id}`) })()) : undefined
   const image = item.image !== undefined ? (isSafeRelativeAssetPath(item.image) ? item.image : (() => { throw Error(`Unsafe image on ${id}`) })()) : undefined
+  const platform = item.platform !== undefined ? (isPlatform(item.platform) ? item.platform : (() => { throw Error(`Invalid platform on ${id}`) })()) : undefined
   if (control === 'detail') {
-    return { id, localId: item.id, owner, control, title, ...(description ? { description } : {}), keywords, ...(group ? { group } : {}), ...(image ? { image } : {}),
+    return { id, localId: item.id, owner, control, title, ...(description ? { description } : {}), keywords, ...(group ? { group } : {}), ...(image ? { image } : {}), ...(platform ? { platform } : {}),
       joins: [], options: [], preferences: [], scopes: { enabled: false, profile: false, device: false } }
   }
   const joins: string[] = []
@@ -220,7 +225,7 @@ function parseItem(raw: unknown, owner: string, prefs: ReadonlyMap<string, Prefe
   for (const opt of options) for (const k of Object.keys(opt.target)) k === 'enabled' ? (enabled = true) : usedPrefs.add(k)
   const preferences = [...usedPrefs].map(k => prefs.get(k)!)
   return {
-    id, localId: item.id, owner, control, title, ...(description ? { description } : {}), keywords, ...(group ? { group } : {}), ...(image ? { image } : {}),
+    id, localId: item.id, owner, control, title, ...(description ? { description } : {}), keywords, ...(group ? { group } : {}), ...(image ? { image } : {}), ...(platform ? { platform } : {}),
     joins, options, preferences,
     scopes: { enabled, profile: preferences.some(p => p.scope === 'profile'), device: preferences.some(p => p.scope === 'device') },
   }
