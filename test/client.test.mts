@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test, type TestContext } from 'node:test'
 import * as React from 'react'
 import * as jsx from 'react/jsx-runtime'
@@ -204,6 +205,13 @@ function deviceHost(t: TestContext, empty = false) {
 const incompatibleView = { name: viewOwner, compatibility: 'incompatible' }
 
 const ideas = Array.from({ length: 7 }, (_, i) => ({ name: `@test/idea-${i}`, text: `改良建议 ${i}` }))
+
+test('the browser bundle leaves the bundled preset data to the Host', async () => {
+  const bundle = await readFile(new URL('../client.js', import.meta.url), 'utf8')
+  const modules = [...bundle.matchAll(/^\s*\/\/ (src\/lib\/\S+)$/gm)].map(match => match[1])
+  assert.ok(modules.includes('src/lib/contract.ts'), 'esbuild names the modules it inlines')
+  assert.deepEqual(modules.filter(name => /\/(?:presets|tweaks-data)\.ts$/.test(name)), [])
+})
 
 test('standalone suggestions rotate locally, stay stable on notifications and keep the draft after navigation', async t => {
   const h = deviceHost(t), ui = await mount(t)

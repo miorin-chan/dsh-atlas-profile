@@ -1,13 +1,12 @@
 /** Compact bundled default groups, collections, fixed presets and offline fallback metadata. */
 import {
-  ACTIVITY_HUB_INBOX, ACTIVITY_HUB_SURFACE, parseDeclaration, pickText,
+  ACTIVITY_HUB_INBOX, ACTIVITY_HUB_SURFACE, PROFILE_OWNER, parseDeclaration, pickText,
   type CollectionSpec, type GroupSpec, type LocalizedText, type ParsedSettingItem,
 } from './contract.js'
 import type { Platform } from './platform.js'
 import { PURPOSE_GROUPS, canonicalGroup, fallbackLandmarkOf, fallbackSurfacesOf } from './surfaces.js'
 import { BUNDLED_TWEAK_PACKAGES } from './tweaks-data.js'
 
-export const PROFILE_OWNER = '@miorin/dsh-atlas-profile'
 export interface PresetSpec { id: string; title: string; description: string; members: string[]; related?: string[] }
 export interface PackageInstallInfo { owner: string; version: string; dsh?: string; title: string; description: string }
 

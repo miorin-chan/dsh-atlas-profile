@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
 import { KnobTriSwitch } from '@miorin/dsh-plugin-knobs-ui'
-import { PROFILE_OWNER } from '../lib/presets.js'
+import { PROFILE_OWNER } from '../lib/contract.js'
 
 interface Props {
   label: string

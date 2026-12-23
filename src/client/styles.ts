@@ -1,5 +1,5 @@
 import { knobTriSwitchCss } from '@miorin/dsh-plugin-knobs-ui'
-import { PROFILE_OWNER } from '../lib/presets.js'
+import { PROFILE_OWNER } from '../lib/contract.js'
 
 const BASE_CSS = `
 [data-atlas-profile] {

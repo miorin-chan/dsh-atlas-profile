@@ -4,6 +4,7 @@ import { isPlatform, type Platform } from './platform.js'
 import { normalizeSurfaces, type SurfaceId } from './surfaces.js'
 
 export const CONTRACT_VERSION = 1 as const
+export const PROFILE_OWNER = '@miorin/dsh-atlas-profile'
 export const MAX_DECLARATION_BYTES = 256 * 1024
 export const MAX_SVG_BYTES = 256 * 1024
 export const MAX_RASTER_BYTES = 1024 * 1024
