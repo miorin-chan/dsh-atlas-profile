@@ -169,7 +169,7 @@ export const fr: Messages = {
   welcomeAssure: 'La consultation et les choix restent locaux. Les versions ne sont vérifiées qu’au moment de contrôler l’installation.',
   whyProjects: 'Définit l’affichage des espaces de travail près des titres et dans la liste.',
   whyWaiting: 'Définit où apparaissent les tâches en attente et en arrière-plan. Choisissez-en un, plusieurs ou aucun.',
-  whyWrapUp: 'Définit la suite après archivage et la recherche d’anciennes sessions.',
+  whyWrapUp: 'Définit ce qui se passe après l’archivage et comment retrouver d’anciennes sessions.',
   whyWindow: 'Définit la disposition du panneau droit et la vue par défaut de la liste.',
   noneProjects: 'Pas besoin, je travaille en général sur un seul projet',
   noneWaiting: 'Pas besoin, je suis la conversation directement',

@@ -167,7 +167,7 @@ export const zh = {
   welcomeAssure: '浏览和选择都在本机完成。只有点「核对安装项」时，才会联网查询可安装的版本。',
   whyProjects: '决定是否在标题和列表中标出工作区。',
   whyWaiting: '决定待办和后台任务出现在哪里。可以多选，也可以都不要。',
-  whyWrapUp: '决定归档后怎样继续，以及如何找回旧会话。',
+  whyWrapUp: '决定会话归档后的衔接与翻阅，以及如何找回旧会话。',
   whyWindow: '决定宽屏右栏与会话列表的默认摆法。',
   noneProjects: '不需要，我通常只做一个项目',
   noneWaiting: '不需要，我会守着对话看',
