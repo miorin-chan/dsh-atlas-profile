@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject, type SyntheticEvent } from 'react'
 import {
   Button, Checkbox, IconCheckCircleOutlineRegular, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular,
-  IconCloseOutlineRegular, IconFlatListOutlineRegular, IconRightUpOutlineRegular, Modal, StateDot, Switch,
+  IconCloseOutlineRegular, IconFlatListOutlineRegular, IconRightUpOutlineRegular, IconSearchOutlineRegular, Modal, StateDot, Switch,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { findMatchingOption } from '../lib/contract.js'
 import { PLATFORMS, presetPlatform, suits, type Platform } from '../lib/platform.js'
@@ -287,6 +287,8 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
   const [surfaceOpen, setSurfaceOpen] = useState(false)
   const surfaceTriggerRef = useRef<HTMLButtonElement>(null), surfacePopRef = useRef<HTMLDivElement>(null)
   const [tweaksOnly, setTweaksOnly] = useState(false)
+  /** Whether the view switch shares the line of the search field, measured whenever a search begins. */
+  const [beside, setBeside] = useState(false)
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({})
   const sLabels = useMemo(() => surfaceLabels(locale), [locale])
   const { view: rawView, phase, step, tip, declined, visited, universeDismissed } = useSyncExternalStore(guide.subscribe, guide.snapshot)
@@ -540,7 +542,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
     const curStep = STEPS[step]
     const showBar = phase === 'steps'
     return <>
-      {viewSwitch}
+      <div className="ap-toolbar">{viewSwitch}</div>
       <GuideView phase={phase} index={step} snapshot={snapshot} plan={plan} device={device} t={t} locale={locale} busy={busy}
         declined={declined} visited={visited} lastApplied={state.lastApplied} askRef={askRef}
         onStart={() => { arrive.current = 'ask'; guide.start() }}
@@ -613,25 +615,33 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
   })
 
   return <>
-    {viewSwitch}
-    {!universeDismissed && <UniverseBanner show={showUniverseBanner} onDismiss={guide.dismissUniverse}
-      store={store} t={t} canInstall={canInstall} locked={locked} openUniverse={openUniverse} openPlugins={open ? () => open() : undefined} />}
-    <div className="ap-filter-bar">
-      <div className="ap-search">
-        <input ref={inputRef} type="search" data-atlas-search="" value={query} onChange={e => setQuery(e.currentTarget.value)}
-          onKeyDown={e => { if (e.key === 'Escape' && query) { e.stopPropagation(); e.preventDefault(); setQuery('') } }}
-          placeholder={t('searchSettings')} aria-label={t('searchSettings')} />
-        {query && <button type="button" aria-label={t('clearSearch')} onClick={() => { setQuery(''); inputRef.current?.focus() }}>×</button>}
-      </div>
-      <div className="ap-filter-controls">
-        <button ref={surfaceTriggerRef} type="button" className={`ap-pill${surfaceFilter ? ' on' : ''}`} data-atlas-filter-surface=""
-          aria-expanded={surfaceOpen} onClick={() => setSurfaceOpen(o => !o)}>
-          {surfaceFilter ? t('filterLocationActive', { name: sLabels[surfaceFilter] }) : t('filterLocation')}<IconChevronDownOutlineRegular size={12} />
-        </button>
-        <button type="button" className={`ap-pill${tweaksOnly ? ' on' : ''}`} data-atlas-filter-tweaks=""
-          aria-pressed={tweaksOnly} onClick={() => setTweaksOnly(v => !v)}>
-          {t('filterTweaksOnly')}
-        </button>
+    <div className="ap-toolbar" data-beside={beside ? '' : undefined}>
+      {viewSwitch}
+      <div className="ap-filter-bar">
+        <div className="ap-search">
+          <IconSearchOutlineRegular size={14} />
+          <input ref={inputRef} type="search" data-atlas-search="" value={query} onChange={e => setQuery(e.currentTarget.value)}
+            onFocus={e => {
+              const field = e.currentTarget.closest<HTMLElement>('.ap-filter-bar'), views = field?.previousElementSibling as HTMLElement | null | undefined
+              setBeside(Boolean(field && views && views.offsetTop === field.offsetTop))
+            }}
+            onKeyDown={e => { if (e.key === 'Escape' && query) { e.stopPropagation(); e.preventDefault(); setQuery('') } }}
+            placeholder={t('searchSettings')} aria-label={t('searchSettings')} />
+          {query && <button type="button" aria-label={t('clearSearch')} onClick={() => { setQuery(''); inputRef.current?.focus() }}>
+            <IconCloseOutlineRegular size={14} />
+          </button>}
+        </div>
+        <div className="ap-filter-controls">
+          <button ref={surfaceTriggerRef} type="button" className={`ap-pill${surfaceFilter ? ' on' : ''}`} data-atlas-filter-surface=""
+            aria-expanded={surfaceOpen} aria-label={surfaceFilter && t('filterLocationActive', { name: sLabels[surfaceFilter] })}
+            onClick={() => setSurfaceOpen(o => !o)}>
+            {surfaceFilter ? sLabels[surfaceFilter] : t('filterLocation')}<IconChevronDownOutlineRegular size={12} />
+          </button>
+          <button type="button" className={`ap-pill${tweaksOnly ? ' on' : ''}`} data-atlas-filter-tweaks=""
+            aria-pressed={tweaksOnly} onClick={() => setTweaksOnly(v => !v)}>
+            {t('filterTweaksOnly')}
+          </button>
+        </div>
       </div>
     </div>
     {surfaceOpen && <div ref={surfacePopRef} className="ap-surface-pop" data-atlas-surface-popover="">
@@ -649,6 +659,8 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
         {surfaceFilter && <button type="button" className="ap-link-btn" onClick={() => { setSurfaceFilter(undefined); setSurfaceOpen(false) }}>{t('filterClear')}</button>}
       </div>
     </div>}
+    {!universeDismissed && <UniverseBanner show={showUniverseBanner} onDismiss={guide.dismissUniverse}
+      store={store} t={t} canInstall={canInstall} locked={locked} openUniverse={openUniverse} openPlugins={open ? () => open() : undefined} />}
     {!mainPresets.length && !sections.length && !platformSections.length && <p className="ap-message">{t('noMatches')}</p>}
     {mainPresets.length > 0 && <section className="ap-scenes" data-atlas-presets="">
       <h3 className="ap-heading">{t('workspaceHeading')}</h3>

@@ -70,12 +70,6 @@ const BASE_CSS = `
 [data-atlas-profile] .ap-group > .ap-scene-list .ap-scene:not(:has(input:is(:checked,:indeterminate):enabled)) { border-color: transparent; }
 [data-atlas-profile] .ap-tweaks-head p { margin-top: 2px; }
 [data-atlas-profile] .ap-link { padding-block: 10px; flex-wrap: nowrap; }
-[data-atlas-profile] .ap-search { display: flex; align-items: center; gap: 6px; box-sizing: border-box; min-height: 36px; border-radius: var(--dsw-radius-md,12px);
-  padding: 0 10px; background: var(--dsw-alias-bg-module-platform); border: var(--ap-divider); }
-[data-atlas-profile] .ap-search:focus-within { outline: 1px solid var(--ap-accent); }
-[data-atlas-profile] .ap-search input { background: none; border: 0; padding: 6px 2px; font: inherit; color: inherit; min-width: 0; flex: 1; outline: none; }
-[data-atlas-profile] .ap-search input::-webkit-search-cancel-button { display: none; }
-[data-atlas-profile] .ap-search button { color: var(--ap-secondary); font: inherit; background: none; border: 0; cursor: pointer; font-size: 18px; width: 28px; height: 28px; }
 [data-atlas-profile] .ap-composite-switch { display: flex; flex: none; margin-inline-start: auto; }
 [data-atlas-profile] .ap-pref { gap: 8px; }
 [data-atlas-profile] .ap-wide { padding-block: 8px; }
@@ -125,7 +119,12 @@ const BASE_CSS = `
 .ap-universe-dialog .ap-message > :first-child { flex: none; }
 .ap-universe-dialog .ap-success { color: var(--dsw-alias-state-success-primary); }
 .ap-universe-dialog .ap-error { color: var(--dsw-alias-state-error-primary); }
-[data-atlas-profile] .ap-views { width: fit-content; max-width: 100%; margin-bottom: 20px; }
+[data-atlas-profile] .ap-views { flex: none; flex-wrap: nowrap; box-sizing: border-box; width: max-content; min-width: 0; max-width: 100%; overflow: clip; white-space: nowrap; }
+/* A search borrows the place of the view switch beside it. The switch stays in the tab order and returns when it gets the focus.
+   On a line of its own it stays, since leaving would move the results under the pointer. */
+[data-atlas-profile] .ap-toolbar[data-beside]:has(.ap-search input:is(:focus,:not(:placeholder-shown))) > .ap-views:not(:focus-within) {
+  width: 0; padding-inline: 0; margin-inline-end: -10px; opacity: 0;
+}
 /* The bar stays put between short steps. Review has its list inside the bar instead. */
 [data-atlas-profile] .ap-guide:not([data-atlas-guide="review"]) { min-height: 330px; }
 [data-atlas-profile] .ap-guide h3 { font-size: 16px; line-height: 24px; outline: none; text-wrap: pretty; scroll-margin-block: 96px 200px; }
@@ -301,7 +300,7 @@ const BASE_CSS = `
   [data-atlas-profile] { --ap-icon: 36px; }
   [data-atlas-profile] .ap-icon { height: 36px; }
   [data-atlas-profile] .ap-toggle { min-height: 44px; }
-  [data-atlas-profile] :is(.ap-segments,.ap-steps) button { min-height: 36px; }
+  [data-atlas-profile] :is(.ap-segments button,.ap-steps button,.ap-search,.ap-pill) { min-height: 36px; }
 }
 /* Folds slide both ways and arriving content fades, at the pace of the native dialogs. Removed content leaves at once. */
 @keyframes ap-fade { from { opacity: 0; } }
@@ -313,7 +312,8 @@ const BASE_CSS = `
   }
   [data-atlas-profile] .ap-chevron { transition: transform .16s ease; }
   [data-atlas-profile] :is(.ap-scene,.ap-segments button) { transition: background-color .12s ease, box-shadow .12s ease, color .12s ease; }
-  [data-atlas-profile] > :is(.ap-banner,.ap-filter-bar,.ap-surface-pop,.ap-scenes,.ap-more,.ap-message), :is([data-atlas-suggestions],[data-atlas-tips]) .ap-item, [data-atlas-profile] .ap-step,
+  [data-atlas-profile] .ap-views { transition: width var(--ap-motion), padding var(--ap-motion), margin var(--ap-motion), opacity var(--ap-motion); }
+  [data-atlas-profile] .ap-filter-bar, [data-atlas-profile] > :is(.ap-banner,.ap-surface-pop,.ap-scenes,.ap-more,.ap-message), :is([data-atlas-suggestions],[data-atlas-tips]) .ap-item, [data-atlas-profile] .ap-step,
   [data-atlas-profile] .ap-bar > :is(.ap-message,.ap-feedback,.ap-outcomes) { animation: ap-fade var(--ap-motion); }
   [data-atlas-profile] .ap-bar { animation: ap-rise var(--ap-motion); }
 
@@ -501,21 +501,37 @@ const PAGE_EXTRA_CSS = `
 [data-atlas-profile] .ap-quiet-offer {
   display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 16px; padding-top: 12px; border-top: var(--ap-divider);
 }
-[data-atlas-profile] .ap-filter-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 20px; }
-[data-atlas-profile] .ap-filter-bar .ap-search { flex: 1 1 180px; }
-[data-atlas-profile] .ap-filter-controls { display: flex; gap: 8px; flex-wrap: wrap; }
-[data-atlas-profile] .ap-pill {
-  display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; height: 36px; padding: 0 12px; border-radius: var(--dsw-radius-md, 12px);
-  border: .5px solid var(--dsw-alias-border-l3, var(--dsw-alias-border-l2)); background: none;
-  color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap;
+/* The view switch, then one search field that holds its filters. Without room beside the switch, the field takes the next line. */
+[data-atlas-profile] .ap-toolbar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; margin-bottom: 20px; }
+[data-atlas-profile] .ap-filter-bar {
+  display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 4px; box-sizing: border-box; min-width: 0; padding: 4px;
+  border-radius: var(--dsw-radius-md, 12px); background: var(--dsw-alias-interactive-bg-hover);
 }
+[data-atlas-profile] .ap-filter-bar:has(input:focus) { outline: 1px solid var(--ap-accent); }
+[data-atlas-profile] .ap-search { position: relative; display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-width: 0; min-height: 28px; padding-inline-start: 8px; }
+[data-atlas-profile] .ap-search > svg { flex: none; color: var(--ap-secondary); }
+[data-atlas-profile] .ap-search input { flex: 1 1 auto; box-sizing: border-box; width: 120px; min-width: 0; padding: 0; border: 0; outline: none; background: none; font: inherit; color: inherit; text-overflow: ellipsis; }
+[data-atlas-profile] .ap-search input::-webkit-search-cancel-button { display: none; }
+/* The clear button lies over the field, so that typing never moves the filters. */
+[data-atlas-profile] .ap-search input:not(:placeholder-shown) { padding-inline-end: 32px; }
+[data-atlas-profile] .ap-search button {
+  position: absolute; inset-inline-end: 0; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--dsw-radius-sm, 8px);
+  background: none; color: var(--ap-secondary); cursor: pointer;
+}
+[data-atlas-profile] .ap-filter-controls { display: flex; flex-wrap: wrap; gap: 2px; }
+[data-atlas-profile] .ap-pill {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--dsw-radius-sm, 8px);
+  background: none; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; cursor: pointer; white-space: nowrap;
+}
+[data-atlas-profile] .ap-pill[aria-expanded=true]:not(.on) { background: var(--dsw-alias-interactive-bg-active); }
 [data-atlas-profile] .ap-surface-pop {
   display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 12px 16px; align-items: center; margin: -8px 0 20px; padding: 14px;
 }
 [data-atlas-profile] .ap-surface-side { display: grid; gap: 10px; justify-items: start; min-width: 0; font-size: 12px; line-height: 18px; }
 [data-atlas-profile] .ap-surface-side .ap-chips { margin-top: 0; }
 @media (hover: hover) {
-  [data-atlas-profile] :is(.ap-pill,.ap-chip-btn):not(.on,:disabled):hover { background: var(--dsw-alias-interactive-bg-hover); }
+  [data-atlas-profile] .ap-chip-btn:not(.on,:disabled):hover { background: var(--dsw-alias-interactive-bg-hover); }
+  [data-atlas-profile] :is(.ap-pill:not(.on),.ap-search button):hover { background: var(--dsw-alias-interactive-bg-active); }
   [data-atlas-profile] .ap-link-btn:not(:disabled):hover { text-decoration: underline; text-underline-offset: 3px; }
 }
 @container atlas-profile (max-width: 480px) {

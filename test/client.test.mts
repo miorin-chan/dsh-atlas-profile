@@ -29,7 +29,7 @@ const primitives = {
   Button: 'button', StateDot: 'span', Switch: 'switch-stub', Checkbox: 'checkbox-stub',
   Modal: ({ children, footer }: { children: React.ReactNode; footer: React.ReactNode }) =>
     React.createElement('dialog', {}, children, footer),
-  IconCheckCircleOutlineRegular: 'svg', IconCheckOutlineRegular: 'svg', IconChevronDownOutlineRegular: 'svg', IconRefreshOutlineRegular: 'svg', IconChevronUpOutlineRegular: 'svg',
+  IconCheckCircleOutlineRegular: 'svg', IconCheckOutlineRegular: 'svg', IconChevronDownOutlineRegular: 'svg', IconSearchOutlineRegular: 'svg', IconRefreshOutlineRegular: 'svg', IconChevronUpOutlineRegular: 'svg',
   IconRightUpOutlineRegular: 'svg', IconCloseOutlineRegular: 'svg', IconFlatListOutlineRegular: 'svg',
 }
 const plugin = registration!.factory(id => {
@@ -1821,4 +1821,21 @@ test('preset locate highlight animates the row directly when two-way link is off
   await act(async () => { show!('preset:focus', 0) })
   assert.equal(animateCalls.length, 2)
   assert.equal(animateCalls[1].options.pseudoElement, '::before')
+})
+
+test('a search takes over the place of the view switch only when both share a line', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json(buildBundledSnap([])))
+  const ui = await mount(t), toolbar = () => ui.find('atlas-search', '').parent!.parent!.parent!
+  const focus = (views: { offsetTop: number } | null) => act(async () => ui.find('atlas-search', '').props.onFocus({
+    currentTarget: { closest: () => ({ offsetTop: 40, previousElementSibling: views }) },
+  }))
+  assert.equal(toolbar().props.className, 'ap-toolbar')
+  assert.equal(toolbar().props['data-beside'], undefined)
+  await focus({ offsetTop: 40 })
+  assert.equal(toolbar().props['data-beside'], '')
+  await focus({ offsetTop: 0 })
+  assert.equal(toolbar().props['data-beside'], undefined, 'a switch on its own line stays')
+  await focus({ offsetTop: 40 })
+  await focus(null)
+  assert.equal(toolbar().props['data-beside'], undefined, 'Universe shows the settings without a switch')
 })

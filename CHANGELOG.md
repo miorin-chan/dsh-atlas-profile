@@ -9,6 +9,8 @@
 - Quiet both views: plain text replaces the location pills, repeated counts and headings are gone,
   and an uninstalled or pending plugin says so beside its title.
 - Stack the workspace presets in one column at every width.
+- Put the view switch and the search field on one line, with both filters inside the field.
+  The switch makes room while a search is under way.
 - Mark a guide step as done only when it was answered.
 - Reword install counts and the welcome summary so that they read correctly for one item in every language.
 
