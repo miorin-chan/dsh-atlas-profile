@@ -51,7 +51,8 @@
   重入设置页刷新期间置 `refreshing` 锁，避免基于旧快照触发应用。
 - **独立设置页**（[index.tsx](../src/client/index.tsx) 与 [standalone.tsx](../src/client/standalone.tsx)）：
   注册 `settings.section` 与 `settings.section.icon`，统一渲染搜索框（支持 `Escape` 清空及「布局示意」定位）、
-  固定预设卡片、开放组合三态开关（[composite-switch.tsx](../src/client/composite-switch.tsx)）、
+  固定预设卡片、开放组合三态开关（[composite-switch.tsx](../src/client/composite-switch.tsx)，
+  部分开启时使用 `@miorin/dsh-plugin-knobs-ui` 的 `KnobTriSwitch`，构建时内联）、
   保留用户手动开合状态的分组与组合、分组内 `switch` / `choice` / `detail`、
   万物兼容提示与建议（[universe.ts](../src/client/universe.ts) 与 [suggestions.tsx](../src/client/suggestions.tsx)），
   以及吸底变更栏、逐项应用结果展示与逐项还原。

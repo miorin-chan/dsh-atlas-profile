@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Share the partly-on group switch with Atlas Dev; its look and gestures stay the same.
+- Credit the native DSH controls that the switch follows in `THIRD-PARTY-NOTICES.md`.
+
 ## 0.2.0 — 2026-12-22
 
 - Replace the legacy `@miorin/dsh-atlas-atlas` managed path with standalone Atlas settings discovery,

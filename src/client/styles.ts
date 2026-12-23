@@ -1,3 +1,6 @@
+import { knobTriSwitchCss } from '@miorin/dsh-plugin-knobs-ui'
+import { PROFILE_OWNER } from '../lib/presets.js'
+
 const BASE_CSS = `
 [data-atlas-profile] {
   --ap-accent: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary));
@@ -70,28 +73,6 @@ const BASE_CSS = `
 [data-atlas-profile] .ap-search input::-webkit-search-cancel-button { display: none; }
 [data-atlas-profile] .ap-search button { color: var(--ap-secondary); font: inherit; background: none; border: 0; cursor: pointer; font-size: 18px; width: 28px; height: 28px; }
 [data-atlas-profile] .ap-composite-switch { display: flex; flex: none; margin-inline-start: auto; }
-/* Atlas Dev CollectionSwitch, mixed only. Match Switch.module.css in dsh-client-ui-primitives 0.3.0-rc.4. */
-[data-atlas-profile] .ap-tri {
-  box-sizing: border-box; position: relative; display: block; width: 52px; height: 20px; margin: 0; padding: 0; border: 0;
-  border-radius: 999px; corner-shape: round; background: var(--dsw-alias-border-l3); cursor: pointer;
-  touch-action: pan-y; user-select: none; -webkit-user-select: none;
-}
-[data-atlas-profile] .ap-tri::before {
-  content: ''; position: absolute; inset: 0 auto 0 0; border-radius: inherit; corner-shape: round; pointer-events: none;
-  width: calc(20px + 32px * var(--ap-pos)); background: var(--dsw-alias-brand-primary); opacity: clamp(0, var(--ap-pos) * 6, 1);
-}
-[data-atlas-profile] .ap-tri > span {
-  position: absolute; top: 2px; left: calc(2px + 32px * var(--ap-pos)); width: 16px; height: 16px;
-  border-radius: 50%; corner-shape: round; background: var(--dsw-alias-label-primary-foreground); pointer-events: none;
-}
-[data-atlas-profile] .ap-tri > span::after {
-  content: ''; position: absolute; inset: 7px 5px; border-radius: 1px; background: var(--dsw-alias-brand-primary);
-}
-[data-atlas-profile] .ap-tri[data-dragging] { cursor: grabbing; }
-[data-atlas-profile] .ap-tri:focus-visible {
-  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--ap-accent)); outline-offset: 2px;
-}
-[data-atlas-profile] .ap-tri:disabled { opacity: .5; cursor: default; }
 [data-atlas-profile] .ap-pref { gap: 8px; margin-inline-start: 14px; font-size: 13px; padding: 5px 0 10px; }
 [data-atlas-profile] .ap-wide { padding-block: 8px; }
 [data-atlas-profile] .ap-device-status { margin-top: 10px; padding-top: 8px; border-top: var(--ap-divider); }
@@ -338,8 +319,6 @@ const BASE_CSS = `
     --ap-motion: var(--ds-transition-duration, .2s) var(--ds-ease-in-out, cubic-bezier(.4,0,.2,1));
     interpolate-size: allow-keywords;
   }
-  [data-atlas-profile] .ap-tri:not([data-dragging]) span { transition: left .14s ease; }
-  [data-atlas-profile] .ap-tri:not([data-dragging])::before { transition: width .14s ease, opacity .14s ease; }
   [data-atlas-profile] .ap-chevron { transition: transform .16s ease; }
   [data-atlas-profile] :is(.ap-scene,.ap-segments button) { transition: background-color .12s ease, box-shadow .12s ease, color .12s ease; }
   [data-atlas-profile] > :is(.ap-banner,.ap-search,.ap-section,.ap-more,.ap-message), :is([data-atlas-suggestions],[data-atlas-tips]) .ap-item, [data-atlas-profile] .ap-step,
@@ -566,4 +545,4 @@ const PAGE_EXTRA_CSS = `
   [data-atlas-profile] .ap-rv-top, [data-atlas-profile] .ap-done-hero { flex-direction: column; align-items: stretch; }
 }
 `
-export const CSS = BASE_CSS + SPOTLIGHT_CSS + PAGE_EXTRA_CSS
+export const CSS = BASE_CSS + knobTriSwitchCss(PROFILE_OWNER) + SPOTLIGHT_CSS + PAGE_EXTRA_CSS

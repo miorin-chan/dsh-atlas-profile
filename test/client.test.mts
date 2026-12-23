@@ -476,8 +476,16 @@ test('mixed collection switch follows the clicked half, keyboard keys and suppre
   await act(async () => mixed().onKeyDown({ key: 'Home', preventDefault() {} }))
   assert.equal(checked(), false)
   await toggleQuestion(true)
+  assert.equal(mixed().autoFocus, false)
+  await act(async () => summary().props.onFocus())
   await act(async () => mixed().onKeyDown({ key: 'End', preventDefault() {} }))
   assert.equal(checked(), true)
+  assert.equal(summary().findByType('switch-stub' as any).props.autoFocus, true, 'the native switch takes over focus')
+  await toggleQuestion(false)
+  assert.equal(mixed().autoFocus, true, 'and hands it back')
+  await act(async () => summary().props.onBlur())
+  await toggleQuestion(true)
+  assert.equal(summary().findByType('switch-stub' as any).props.autoFocus, false)
 })
 
 test('the settings section loads under a desktop transport object without fetch', async t => {
@@ -879,14 +887,14 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
   assert.equal(ui.action('apply').props.disabled, true)
   await ui.click('cancel')
 
-  // 5. CompositeSummary propagates disabled in read-only mode (both Switch and MixedSwitch).
+  // 5. CompositeSummary propagates disabled in read-only mode (both Switch and KnobTriSwitch).
   await ui.unmount()
   const ro = await mount(t, ['pluginManager/setBundleEnabled'])
   const inboxSwitch = ro.find('collection', '@miorin/dsh-activity-hub#inbox')
     .findByProps({ className: 'ap-composite-switch' }).findByType('switch-stub' as any)
   assert.equal(inboxSwitch.props.disabled, true)
   await ro.unmount()
-  // Add a second installed disabled inbox member so collection renders MixedSwitch ('some') and stays disabled in read-only mode.
+  // Add a second installed disabled inbox member so collection renders KnobTriSwitch ('some') and stays disabled in read-only mode.
   currentSnap = {
     ...currentSnap,
     bundles: {
