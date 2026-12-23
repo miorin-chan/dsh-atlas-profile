@@ -66,7 +66,7 @@ const BASE_CSS = `
 [data-atlas-profile] .ap-composite > summary { padding-block: 10px; }
 [data-atlas-profile] .ap-tweaks-head { margin-bottom: 10px; }
 /* A platform's own presets read like the rows beside them, one per line. */
-[data-atlas-profile] .ap-group > .ap-scene-list { grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0 -8px 8px 8px; }
+[data-atlas-profile] .ap-group > .ap-scene-list { gap: 4px; margin: 0 -8px 8px 8px; }
 [data-atlas-profile] .ap-group > .ap-scene-list .ap-scene:not(:has(input:is(:checked,:indeterminate):enabled)) { border-color: transparent; }
 [data-atlas-profile] .ap-tweaks-head p { margin-top: 2px; }
 [data-atlas-profile] .ap-link { padding-block: 10px; flex-wrap: nowrap; }
@@ -139,7 +139,7 @@ const BASE_CSS = `
 }
 [data-atlas-profile] .ap-chevron { color: var(--ap-secondary); flex: none; }
 [data-atlas-profile] [aria-expanded=true] > .ap-chevron { transform: rotate(180deg); }
-[data-atlas-profile] .ap-scene-list { display: grid; gap: 8px; }
+[data-atlas-profile] .ap-scene-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 /* Presets and the "not needed" answer are the same kind of card. */
 [data-atlas-profile] :is(.ap-scene,.ap-none-card) {
   box-sizing: border-box; padding: 12px 14px; border: var(--ap-card-border); border-radius: var(--dsw-radius-md, 12px);
@@ -151,8 +151,7 @@ const BASE_CSS = `
 [data-atlas-profile] .ap-scene > :is(small,.ap-chips,.ap-scene-foot) { margin-inline-start: var(--ap-check-indent); }
 [data-atlas-profile] .ap-scene > small { margin-top: 2px; text-wrap: pretty; }
 [data-atlas-profile] .ap-scene:has(input:disabled) > small { color: var(--dsw-alias-label-tertiary); }
-/* One quiet line, level across the cards of a row. */
-[data-atlas-profile] .ap-scene-foot { margin-top: auto; padding-top: 8px; font-size: 12px; line-height: 18px; color: var(--ap-secondary); }
+[data-atlas-profile] .ap-scene-foot { margin-top: 8px; font-size: 12px; line-height: 18px; color: var(--ap-secondary); }
 [data-atlas-profile] .ap-scene-foot > :not(:last-child)::after { content: '\\00a0· '; color: var(--ap-secondary); }
 /* The state moves to the next line whole. */
 [data-atlas-profile] .ap-scene-foot > :last-child { display: inline-block; max-width: 100%; }
@@ -271,7 +270,6 @@ const BASE_CSS = `
   [data-atlas-profile] .ap-steps button:hover { background: var(--dsw-alias-interactive-bg-hover); }
 }
 @container atlas-profile (min-width: 520px) {
-  [data-atlas-profile] .ap-scene-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   [data-atlas-profile] .ap-feedback .ap-message { font-size: 14px; }
   [data-atlas-profile] .ap-manage { font-size: 13px; }
 }
