@@ -38,6 +38,15 @@ const plugin = registration!.factory(id => {
 })
 
 const viewKey = 'dsh.atlas-profile.view.v1'
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'
+const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+
+/** Profile reads the device once, when the plugin starts. Call this before `mount`. */
+function onDevice(t: TestContext, userAgent: string, maxTouchPoints = 0) {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent, platform: '', maxTouchPoints } })
+  t.after(() => { previous ? Object.defineProperty(globalThis, 'navigator', previous) : delete globals.navigator })
+}
 
 /** Most tests cover all settings. Pass an empty store to start like a first visit, in the guide. */
 async function mount(t: TestContext, denied: string[] = [], shell?: unknown, storage = new Map([[viewKey, 'all']])) {
@@ -1185,7 +1194,8 @@ test('the guide offers device preferences only while their plugin runs, and lead
   await ui.step('window')
   assert.deepEqual(ui.values('atlas-item'), [wide])
   assert.deepEqual(ui.values('atlas-preview'), ['start', 'open'])
-  assert.deepEqual(ui.values('preset'), ['mobile'])
+  // Away from a phone, the guide keeps its phone preset to itself.
+  assert.deepEqual(ui.values('preset'), [])
   assert.match(ui.text(), /跳过/)
   await act(async () => ui.find('option', 'keep-left').props.onClick())
   assert.equal(ui.find('atlas-preview', 'open').props['data-mode'], 'wide')
@@ -1215,6 +1225,7 @@ test('the guide offers device preferences only while their plugin runs, and lead
 
 test('the guide leaves out the preset card when the host offers none for a step', async t => {
   // After an update the page can load the new client while the host still runs the previous version.
+  onDevice(t, IPHONE, 5)
   const snap = buildBundledSnap([]), card = /"className":"ap-section ap-scenes"/
   let presets = snap.presets
   t.mock.method(globalThis, 'fetch', async () => Response.json({ ...snap, presets }))
@@ -1429,4 +1440,91 @@ test('DSH tweaks section, guide quick-select, single-pass device preference unlo
   await ui.click('retry-install')
   assert.ok(ui.action('confirm'))
   await ui.click('cancel-install')
+})
+
+/** The note beside a platform's name in the bottom section. */
+const note = (ui: Awaited<ReturnType<typeof mount>>, platform: string) =>
+  ui.find('platform', platform).findByType('summary').findAllByType('small').flatMap(node => node.children).join('')
+
+test('settings for one platform wait at the bottom, and only that device sees them in the guide', async t => {
+  onDevice(t, MAC)
+  const mac = '@miorin/dsh-macos-window-projection'
+  const phoneItems = [
+    '@miorin/dsh-mobile-full-sidebar#enabled', '@miorin/dsh-swipe-back#enabled', '@miorin/dsh-ios-top-clearance#enabled',
+    '@miorin/dsh-mobile-composer-collapse#enabled', '@miorin/dsh-mobile-composer-focus#enabled',
+  ]
+  const snap = buildBundledSnap([], {
+    extraBundles: { [mac]: { owner: mac, installed: true, enabled: true, rowState: 'active', metaTitle: '打开 macOS 外部应用' } },
+    extraItems: [{
+      id: `${mac}#detail`, localId: 'detail', owner: mac, control: 'detail', title: '打开 macOS 外部应用', keywords: [], group: '@miorin/dsh-atlas-profile#misc',
+      joins: [], options: [], preferences: [], scopes: { enabled: false, profile: false, device: false }, source: 'installed', profileSaved: {}, profileWritable: {},
+    }],
+  })
+  t.mock.method(globalThis, 'fetch', async () => Response.json(snap))
+  const ui = await mount(t)
+  const inside = (attribute: string, value: string, key: string) => ui.find(attribute, value)
+    .findAll(node => typeof node.type === 'string' && node.props[`data-${key}`] !== undefined).map(node => node.props[`data-${key}`])
+
+  // The main sections hold no platform setting. The bottom section lists this Mac first and unfolded, the phone folded.
+  assert.ok(!inside('atlas-presets', '', 'preset').includes('mobile'))
+  for (const section of [...ui.values('group'), ...ui.values('tweak-group')]) {
+    const attribute = ui.values('group').includes(section) ? 'group' : 'tweak-group'
+    assert.deepEqual(inside(attribute, section, 'atlas-item').filter(id => phoneItems.includes(id) || id.startsWith(mac)), [], section)
+  }
+  assert.deepEqual(ui.values('platform'), ['macos', 'mobile'])
+  assert.equal(ui.find('platform', 'macos').props.open, true)
+  assert.equal(ui.find('platform', 'mobile').props.open, false)
+  assert.equal(note(ui, 'macos'), '本设备')
+  assert.deepEqual(inside('platform', 'macos', 'atlas-item'), [`${mac}#detail`])
+  assert.deepEqual(inside('platform', 'mobile', 'preset'), ['mobile'])
+  assert.deepEqual(inside('platform', 'mobile', 'atlas-item'), phoneItems)
+  const itemIds = ui.values('atlas-item')
+  assert.equal(new Set(itemIds).size, itemIds.length)
+
+  // A group switch leaves the phone composer tweaks alone. Turning one on by hand still works from its own section.
+  await act(async () => ui.find('tweak-group', 'input').findByType('summary').findByType('switch-stub' as any).props.onChange(true))
+  assert.deepEqual(ui.values('atlas-change').filter(id => phoneItems.includes(id)), [])
+  await act(async () => ui.find('atlas-item', phoneItems[3]).findByType('switch-stub' as any).props.onChange(true))
+  assert.ok(ui.values('atlas-change').includes(phoneItems[3]))
+  assert.equal(note(ui, 'mobile'), '待应用 · 1')
+  await ui.click('cancel')
+
+  // Search still reaches every platform and unfolds the match.
+  await ui.search('侧滑')
+  assert.deepEqual(ui.values('platform'), ['mobile'])
+  assert.equal(ui.find('platform', 'mobile').props.open, true)
+  assert.deepEqual(ui.values('atlas-item'), ['@miorin/dsh-swipe-back#enabled'])
+  await ui.search('')
+
+  // Universe suggestions for another platform stay out of view.
+  await act(async () => { ui.attach('atlasUniverse', {
+    refresh: async () => {}, getSnapshot: () => ({ members: [] }), subscribe: () => () => {}, open: () => {}, openDiscovery: () => {},
+    suggestions: () => [{ name: '@miorin/dsh-android-share', text: '安卓分享' }, { name: '@miorin/dsh-sideby-note', text: '随手记笔记' }],
+  }) })
+  assert.deepEqual(ui.values('suggestion'), ['@miorin/dsh-sideby-note'])
+
+  // The guide and its quick-select skip the phone preset on a Mac.
+  await ui.show('guide')
+  await act(async () => { ui.find('atlas-quick-select', '').props.onClick() })
+  await ui.step('window')
+  assert.deepEqual(ui.values('preset'), [])
+  await ui.show('all')
+  assert.equal(ui.find('preset', 'mobile').props['data-state'], 'off')
+  assert.equal(ui.find('preset', 'projects').props['data-state'], 'on')
+})
+
+test('on a phone the guide offers the phone preset and the phone section leads the bottom of the page', async t => {
+  onDevice(t, IPHONE, 5)
+  t.mock.method(globalThis, 'fetch', async () => Response.json(buildBundledSnap([])))
+  const ui = await mount(t, [], undefined, new Map())
+  await act(async () => { ui.find('atlas-quick-select', '').props.onClick() })
+  await ui.step('window')
+  assert.deepEqual(ui.values('preset'), ['mobile'])
+  assert.equal(ui.find('preset', 'mobile').props['data-state'], 'on')
+
+  await ui.show('all')
+  assert.deepEqual(ui.values('platform'), ['mobile'])
+  assert.equal(ui.find('platform', 'mobile').props.open, true)
+  // Quick-select staged the three members of the phone preset.
+  assert.equal(note(ui, 'mobile'), '本设备 · 待应用 · 3')
 })

@@ -152,4 +152,11 @@ export const es: Messages = {
   installPkgAlready: 'Ya instalado; se activará',
   progressInstallingStep: 'Instalando y activando ({current}/{total}): {title}…',
   progressApplyingStep: 'Aplicando ({current}/{total}): {title}…',
+  platformHeading: 'Ajustes específicos de plataforma',
+  platformDesc: 'Estas funciones solo tienen efecto en ciertos dispositivos o sistemas operativos.',
+  platformMobile: 'Móvil',
+  platformMacos: 'macOS',
+  platformWindows: 'Windows',
+  platformLinux: 'Linux',
+  thisDevice: 'Este dispositivo',
 }

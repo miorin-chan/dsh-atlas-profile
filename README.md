@@ -7,7 +7,7 @@ to configure independent DeepSeek Harness plugins by experience:
 
 - **Follow the guide**: a first visit asks a few questions in five steps: projects,
   waiting, wrapping up, window and review.
-  Skip any step, or use **Select common presets** to stage the bundled presets in one click.
+  Skip any step, or use **Select common presets** to stage the bundled presets that suit this device in one click.
   Plugins only change when you apply at the end.
   Afterwards this device opens **All settings** first, and you can return to the guide at any time.
 - **Browse bundled presets and DSH tweaks offline**: search and combine bundled presets such
@@ -18,6 +18,11 @@ to configure independent DeepSeek Harness plugins by experience:
   Choosing **Review installation** checks compatible versions for the current DSH release line
   in a native confirmation dialog; choosing **Install and apply** installs and enables each package directly,
   saving staged device preferences in the same pass.
+- **Keep platform-specific settings out of the way**: settings that only serve phones
+  or carry an operating system in their package name, such as `mobile` or `macos`,
+  wait in **Platform-specific settings** at the bottom of the page, one folded section per platform.
+  The section for this device comes first and unfolds.
+  On a computer, the guide and **Select common presets** leave out **Use DSH on a phone**.
 - **Discover settings from installed plugins automatically**: read `atlas/settings.json` directly
   from each installed package (without activating the plugin first) and present single-row switches,
   open-collection tri-state controls, `profile`- and `device`-scoped preference choices,

@@ -152,4 +152,11 @@ export const de: Messages = {
   installPkgAlready: 'Bereits installiert; wird aktiviert',
   progressInstallingStep: 'Wird installiert und aktiviert ({current}/{total}): {title}…',
   progressApplyingStep: 'Wird angewendet ({current}/{total}): {title}…',
+  platformHeading: 'Plattformspezifische Einstellungen',
+  platformDesc: 'Diese Funktionen wirken nur auf bestimmten Geräten oder Betriebssystemen.',
+  platformMobile: 'Smartphone',
+  platformMacos: 'macOS',
+  platformWindows: 'Windows',
+  platformLinux: 'Linux',
+  thisDevice: 'Dieses Gerät',
 }

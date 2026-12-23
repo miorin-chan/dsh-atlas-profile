@@ -9,6 +9,7 @@ import {
   searchPlan, selectAllPresetsDraft, selectItemDraft, togglePresetDraft, toggleTweakGroupDraft,
   type StandaloneSnapshot,
 } from '../lib/planner.js'
+import { itemPlatform } from '../lib/platform.js'
 import { BUNDLED_PACKAGE_FALLBACKS, bundledTweakGroups } from '../lib/presets.js'
 import { createStandaloneStore } from '../lib/standalone-store.js'
 
@@ -97,9 +98,11 @@ test('bundled catalog covers 50 plugins (16 core + 34 DSH tweaks) with zero over
   assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 50)
   const groups = bundledTweakGroups('zh')
   assert.equal(groups.length, 6)
+  // The two phone composer tweaks live with the other platform settings, out of reach of group switches.
   const tweakSwitchIds = groups.flatMap(g => g.members)
-  assert.equal(tweakSwitchIds.length, 34)
-  assert.equal(new Set(tweakSwitchIds).size, 34)
+  assert.equal(tweakSwitchIds.length, 32)
+  assert.equal(new Set(tweakSwitchIds).size, 32)
+  assert.deepEqual(groups.flatMap(g => [...g.members, ...g.extras ?? []]).filter(id => itemPlatform(id)), [])
   assert.ok(groups.some(g => g.id === 'session' && g.extras?.includes('@miorin/dsh-watched-sessions#default-view')))
 })
 
@@ -275,9 +278,15 @@ test('tweak group toggle, search matching and selectAllPresetsDraft work cleanly
   assert.ok(searchPlan(snap, '插件页增强').tweakGroupIds.has('plugins'))
   assert.ok(searchPlan(snap, '浮鲸传信').tweakGroupIds.has('notify'))
 
-  // Quick-select stages all 6 core presets (15 distinct packages including hub) with zero conflicts.
-  const allPresetsDraft = selectAllPresetsDraft(snap, {}, {})
-  const allPresetsPlan = evaluatePlan(snap, {}, allPresetsDraft)
+  // Away from a phone, quick-select stages the five presets for every device (12 packages including the hub).
+  const desktopPlan = evaluatePlan(snap, {}, selectAllPresetsDraft(snap, {}, {}, 'macos'))
+  assert.equal(desktopPlan.canApply, true)
+  assert.equal(desktopPlan.installs.length, 12)
+  assert.deepEqual(desktopPlan.presets.filter(p => p.previewState !== 'on').map(p => p.preset.id), ['mobile'])
+  assert.equal(evaluatePlan(snap, {}, selectAllPresetsDraft(snap, {}, {})).installs.length, 12)
+
+  // On a phone it adds the phone preset as well (15 packages), still with zero conflicts.
+  const allPresetsPlan = evaluatePlan(snap, {}, selectAllPresetsDraft(snap, {}, {}, 'mobile'))
   assert.equal(allPresetsPlan.canApply, true)
   assert.equal(allPresetsPlan.installs.length, 15)
   assert.ok(allPresetsPlan.presets.every(p => p.previewState === 'on'))

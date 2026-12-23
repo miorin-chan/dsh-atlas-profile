@@ -7,6 +7,7 @@ import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { SettingsSectionIconOwnerProps } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { useEffect, useId, useRef, useSyncExternalStore } from 'react'
+import { devicePlatform, platformOf, suits } from '../lib/platform.js'
 import { createStandaloneStore } from '../lib/standalone-store.js'
 import { glide } from './glide.js'
 import { createGuide } from './guide-state.js'
@@ -50,6 +51,8 @@ export function apply(ctx: ClientContext): void {
   const standalone = createStandaloneStore((serviceKey, install) => ctx.inject([serviceKey], install))
   const suggestionQueue = createSuggestionQueue()
   const guide = createGuide(TIPS.length)
+  const device = devicePlatform(globalThis.navigator)
+  const suitsDevice = (name: string) => suits(platformOf(name), device)
   const universeListeners = new Set<() => void>()
   let universe: unknown
   let disposed = false
@@ -88,6 +91,7 @@ export function apply(ctx: ClientContext): void {
       ctx.locale.getSnapshot().active,
       suggestionQueue,
       standalone.refresh,
+      suitsDevice,
     )
     useEffect(() => {
       if (canRead) void standalone.refresh(ctx.locale.getSnapshot().active)
@@ -134,7 +138,7 @@ export function apply(ctx: ClientContext): void {
       <StandaloneProfile store={standalone} state={standaloneState} t={t}
         canToggle={canToggle} canInstall={canInstall} open={open} openUniverse={openUniverse} inList={Boolean(home?.unfold)} close={close} universe={tools}
         page={page} service={universeSvc}
-        guide={guide} startDraft={startDraft} />
+        guide={guide} startDraft={startDraft} device={device} />
     </section>
   }
 

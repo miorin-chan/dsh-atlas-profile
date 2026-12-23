@@ -23,12 +23,18 @@
   [tweaks-data.ts](../src/lib/tweaks-data.ts) 与 [planner.ts](../src/lib/planner.ts)）：
   随 Profile 提供十个标准分组、侧栏待办开放组合元数据、六个默认固定预设（`projects`、
   `sidebar-inbox`、`background`、`archive`、`focus`、`mobile`，顺序与导览一致）、
-  六个子用途的「DSH 小配置」分组（34 个零依赖轻量微调插件）及全部 50 个随包项目的八语离线回退资料。
+  六个子用途的「DSH 小配置」分组（32 个零依赖轻量微调插件）及全部 50 个随包项目的八语离线回退资料。
   全新配置档只装 Profile 即可离线浏览、搜索、试选并核对缺失包与预计安装源；
   已安装包优先读取本机 `atlas/settings.json`，旧版包尚无该文件时对随包已知项回退内置声明。
   共享草稿按操作顺序合并显式目标，改选同一控件会撤下上次附带的隐含依赖；手动预装缺包后返回可按实际声明重算而不重复补装。
   `requires` 递归展开去重并检测环、悬空与冲突，`conflicts` 做顺序无关检测；启用时按拓扑序先依赖后消费方，
   停用时反向执行。
+- **平台归类**（[platform.ts](../src/lib/platform.ts)）：`platformOf` 按包名中独立成词的 `mobile`、
+  `phone`、`ios`、`iphone`、`android`、`macos`、`mac`、`windows`、`linux` 归类，
+  包名不带标识的随包已知项（`@miorin/dsh-swipe-back`）单独补记；成员同属一个平台的预设随之归类。
+  Host 从「DSH 小配置」分组剔除平台项，客户端把平台项和平台预设移出主要分区，放进页底按平台折叠的「平台专属设置」。
+  `devicePlatform` 在客户端启动时读取 `navigator` 判断本设备（手机、macOS、Windows、Linux；平板与未知设备为无），
+  导览、「全选常用体验」（`selectAllPresetsDraft` 的 `device` 参数）与万物推荐只纳入适合本设备的平台项。
 - **动态版本核对、逐包推进与一轮设备偏好**（[client-preferences.ts](../src/lib/client-preferences.ts)
   与 [standalone-store.ts](../src/lib/standalone-store.ts)）：点按「核对安装项」后，
   通过 `preview-installs` 按当前 DSH 发布线查询兼容版本并签发按包核销的确认票据，
@@ -71,9 +77,10 @@ await inbox.apply()
 预填草稿、核对应用和刷新后的默认视图。
 
 参见[契约测试](../test/contract.test.mts)、[草稿规划测试](../test/planner.test.mts)、
-[开关与开放组合测试](../test/switches.test.mts)、[右栏与通用配置偏好测试](../test/right-panel.test.mts)、
-[独立路由测试](../test/default-view.test.mts)、[安装即启用与小配置测试](../test/direct-enable-and-tweaks.test.mts)、
-[设备偏好测试](../test/device-editor.test.mts)与[客户端界面测试](../test/client.test.mts)。
+[开关与开放组合测试](../test/switches.test.mts)、
+[右栏与通用配置偏好测试](../test/right-panel.test.mts)、[独立路由测试](../test/default-view.test.mts)、
+[安装即启用与小配置测试](../test/direct-enable-and-tweaks.test.mts)、[设备偏好测试](../test/device-editor.test.mts)、
+[平台归类测试](../test/platform.test.mts)与[客户端界面测试](../test/client.test.mts)。
 
 ## 构建产物
 

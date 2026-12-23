@@ -58,6 +58,9 @@ export const CSS = `
 [data-atlas-profile] .ap-composite > .ap-feature { margin-inline-start: 22px; }
 [data-atlas-profile] .ap-section > .ap-composite > .ap-feature { margin-inline-start: 12px; }
 [data-atlas-profile] .ap-tweaks-head { margin-bottom: 10px; }
+/* A platform's own presets read like the rows beside them, one per line. */
+[data-atlas-profile] .ap-group > .ap-scene-list { grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0 -12px 8px; }
+[data-atlas-profile] .ap-group > .ap-scene-list .ap-scene { background-color: transparent; }
 [data-atlas-profile] .ap-tweaks-head p { margin-top: 2px; }
 [data-atlas-profile] .ap-link { padding-block: 10px; flex-wrap: nowrap; }
 [data-atlas-profile] .ap-search { display: flex; align-items: center; gap: 6px; border-radius: var(--dsw-radius-md,12px);

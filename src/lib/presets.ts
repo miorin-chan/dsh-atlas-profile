@@ -3,6 +3,7 @@ import {
   ACTIVITY_HUB_INBOX, ACTIVITY_HUB_SURFACE, parseDeclaration, pickText,
   type CollectionSpec, type GroupSpec, type LocalizedText, type ParsedSettingItem,
 } from './contract.js'
+import { itemPlatform } from './platform.js'
 import { BUNDLED_TWEAK_GROUPS, BUNDLED_TWEAK_PACKAGES } from './tweaks-data.js'
 
 export const PROFILE_OWNER = '@miorin/dsh-atlas-profile'
@@ -88,9 +89,11 @@ export const builtinCollections = (locale: string): CollectionSpec[] => [{
 export const bundledPresets = (locale: string): PresetSpec[] =>
   PRESETS.map(p => ({ id: p.id, title: pickText(p.title, locale), description: pickText(p.description, locale), members: [...p.members] }))
 
+/** Platform-specific settings have their own section, so a group switch never reaches them. */
 export const bundledTweakGroups = (locale: string): TweakGroupSpec[] =>
   BUNDLED_TWEAK_GROUPS.map(g => ({
-    id: g.id, title: pickText(g.title, locale), members: [...g.members], ...(g.extras ? { extras: [...g.extras] } : {}),
+    id: g.id, title: pickText(g.title, locale), members: g.members.filter(id => !itemPlatform(id)),
+    ...(g.extras ? { extras: g.extras.filter(id => !itemPlatform(id)) } : {}),
   }))
 
 export function bundledInstallInfo(locale: string): Record<string, PackageInstallInfo> {

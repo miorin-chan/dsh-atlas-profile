@@ -89,14 +89,14 @@ function incompatibleSet(members: ReturnType<typeof inventory>): ReadonlySet<str
   return unique
 }
 
-function suggestions(service: Universe, locale: string) {
+function suggestions(service: Universe, locale: string, accept: (name: string) => boolean) {
   const choices = new Map<string, string>()
   try {
     if (typeof service.openDiscovery !== 'function') return
     const items = service.suggestions?.(locale)
     if (!Array.isArray(items)) return
     for (const item of items) {
-      if (typeof item?.name === 'string' && item.name.trim() && typeof item.text === 'string' && item.text.trim()) {
+      if (typeof item?.name === 'string' && item.name.trim() && typeof item.text === 'string' && item.text.trim() && accept(item.name)) {
         choices.set(item.name, item.text)
       }
     }
@@ -143,6 +143,8 @@ export function useUniverse(
   locale: string,
   queue: ReturnType<typeof createSuggestionQueue>,
   refreshView?: () => Promise<void>,
+  /** Leaves out suggestions that do not suit this device. */
+  accept: (name: string) => boolean = () => true,
 ): UniverseActions | undefined {
   const [tools, setTools] = useState<UniverseActions>()
   useEffect(() => {
@@ -154,7 +156,7 @@ export function useUniverse(
       if (!live || !incompatibleSet(inventory(service)).has(owner)) return false
       try { service.open(owner); return true } catch { return false }
     }
-    const offers = (name: string) => Boolean(live && inventory(service) && suggestions(service, locale)?.has(name))
+    const offers = (name: string) => Boolean(live && inventory(service) && suggestions(service, locale, accept)?.has(name))
     const open = (name: string) => {
       if (!offers(name)) return false
       try {
@@ -178,7 +180,7 @@ export function useUniverse(
       }
       warnedKey = nextKey
       if (!members) return setTools(undefined)
-      const { batch, more } = queue.read(suggestions(service, locale))
+      const { batch, more } = queue.read(suggestions(service, locale, accept))
       setTools({ service, locale, incompatible, maintain, batch, shuffle: more ? shuffle : undefined, offers, open })
     }
     let unsubscribe: (() => void) | undefined
@@ -196,6 +198,6 @@ export function useUniverse(
       live = false
       try { unsubscribe?.() } catch { /* Already detached. */ }
     }
-  }, [service, locale, queue, refreshView])
+  }, [service, locale, queue, refreshView, accept])
   if (tools && tools.service === service && tools.locale === locale) return tools
 }

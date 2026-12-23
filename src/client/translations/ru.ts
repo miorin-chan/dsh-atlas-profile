@@ -152,4 +152,11 @@ export const ru: Messages = {
   installPkgAlready: 'Уже установлен; будет включён',
   progressInstallingStep: 'Установка и включение ({current}/{total}): {title}…',
   progressApplyingStep: 'Применение ({current}/{total}): {title}…',
+  platformHeading: 'Настройки для отдельных платформ',
+  platformDesc: 'Эти функции работают только на определённых устройствах или в операционных системах.',
+  platformMobile: 'Телефон',
+  platformMacos: 'macOS',
+  platformWindows: 'Windows',
+  platformLinux: 'Linux',
+  thisDevice: 'Это устройство',
 }

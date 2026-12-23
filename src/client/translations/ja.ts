@@ -152,4 +152,11 @@ export const ja: Messages = {
   installPkgAlready: 'インストール済み・有効化のみ',
   progressInstallingStep: 'インストールして有効化中（{current}/{total}）：{title}…',
   progressApplyingStep: '適用中（{current}/{total}）：{title}…',
+  platformHeading: 'プラットフォーム別の設定',
+  platformDesc: '特定のデバイスや OS でのみ有効になる機能です。',
+  platformMobile: 'スマートフォン',
+  platformMacos: 'macOS',
+  platformWindows: 'Windows',
+  platformLinux: 'Linux',
+  thisDevice: 'このデバイス',
 }

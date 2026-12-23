@@ -1,5 +1,6 @@
 import { Button, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { ReactNode, Ref } from 'react'
+import { presetPlatform, suits, type Platform } from '../lib/platform.js'
 import type { EvaluatedPlan, PresetEvaluation } from '../lib/planner.js'
 import type { ProfileLabelKey, Translate } from './messages.js'
 import { LAYOUT_GROUP, StandaloneLayoutPreview, WIDE_ITEM } from './preview.js'
@@ -29,25 +30,28 @@ function editable(step: Step, plan: EvaluatedPlan): string[] {
   })
 }
 
+/** Presets this step offers on this device. Until DSH restarts after an update, the host may not offer the newest presets yet. */
+function offered(step: Step, plan: EvaluatedPlan, device: Platform | undefined): PresetEvaluation[] {
+  return plan.presets.filter(p => step.presets.includes(p.preset.id) && suits(presetPlatform(p.preset.members), device))
+}
+
 /** Whether anything this step offers is on or about to change. Otherwise moving on means skipping it. */
-export function answered(index: number, plan: EvaluatedPlan): boolean {
+export function answered(index: number, plan: EvaluatedPlan, device: Platform | undefined): boolean {
   const step = STEPS[index]
-  return plan.presets.some(p => step.presets.includes(p.preset.id) && (p.previewState !== 'off' || p.pending))
+  return offered(step, plan, device).some(p => p.previewState !== 'off' || p.pending)
     || editable(step, plan).some(id => plan.items[id].pending || plan.items[id].previewOption?.target.enabled === true)
 }
 
-export function GuideView({ index, plan, t, busy, askRef, go, renderPreset, renderItem, tipAction, more, onSelectRecommended }: {
-  index: number; plan: EvaluatedPlan; t: Translate; busy: boolean; askRef: Ref<HTMLHeadingElement>; go: (step: number) => void
+export function GuideView({ index, plan, device, t, busy, askRef, go, renderPreset, renderItem, tipAction, more, onSelectRecommended }: {
+  index: number; plan: EvaluatedPlan; device: Platform | undefined; t: Translate; busy: boolean; askRef: Ref<HTMLHeadingElement>; go: (step: number) => void
   renderPreset: (preset: PresetEvaluation) => ReactNode; renderItem: (id: string) => ReactNode
   tipAction: (tip: Tip, onScreen: readonly string[]) => TipAction | undefined
   /** Leads to installed plugins the guide leaves out because they need a download or their own permission. */
   more?: () => void
-  /** Stages every bundled core preset into the shared draft in one click. */
+  /** Stages every bundled preset that suits this device into the shared draft in one click. */
   onSelectRecommended?: () => void
 }) {
-  const step = STEPS[index], items = editable(step, plan)
-  // Until DSH restarts after an update, the host may not offer the newest presets yet.
-  const presets = plan.presets.filter(p => step.presets.includes(p.preset.id))
+  const step = STEPS[index], items = editable(step, plan), presets = offered(step, plan, device)
   const tip = TIPS.find(entry => entry.id === step.tip)
   const onScreen = [...items, ...presets.flatMap(p => p.preset.members)]
   return <div className="ap-guide" data-atlas-guide={step.id}>

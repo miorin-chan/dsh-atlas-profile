@@ -4,6 +4,7 @@ import {
   IconCloseOutlineRegular, IconFlatListOutlineRegular, IconRightUpOutlineRegular, Modal, StateDot, Switch,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { findMatchingOption } from '../lib/contract.js'
+import { PLATFORMS, platformOf, presetPlatform, suits, type Platform } from '../lib/platform.js'
 import {
   searchPlan, UNIVERSE_OWNER,
   type ApplyResponse, type CollectionEvaluation, type EvaluatedPlan, type InstallPreviewPackage,
@@ -26,6 +27,10 @@ type Store = ReturnType<typeof createStandaloneStore>
 
 /** Their detail-only plugins need a model download or their own permission. The guide points to them at the end. */
 const SETUP_GROUPS = ['@miorin/dsh-atlas-profile#voice', '@miorin/dsh-atlas-profile#assistant']
+
+const PLATFORM_LABEL: Record<Platform, ProfileLabelKey> = {
+  mobile: 'platformMobile', macos: 'platformMacos', windows: 'platformWindows', linux: 'platformLinux',
+}
 
 function feedbackText(t: Translate, status: ApplyResponse['status'], count: number): string {
   switch (status) {
@@ -258,8 +263,10 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
   </div>
 }
 
-export function StandaloneProfile({ store, state, t, canToggle, canInstall, open, openUniverse, inList, close, universe, page, service, guide, startDraft }: {
+export function StandaloneProfile({ store, state, t, canToggle, canInstall, open, openUniverse, inList, close, universe, page, service, guide, startDraft, device }: {
   store: Store; state: StandaloneStoreState; t: Translate; canToggle: boolean; canInstall: boolean
+  /** The platform of this device. Settings for other platforms wait at the bottom of the page. */
+  device?: Platform
   open?: (owner?: string) => void; openUniverse?: () => void; close: () => void; universe?: UniverseActions
   /** Whether `open` stays on this page and unfolds the plugin in the list. */
   inList: boolean
@@ -491,40 +498,47 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
   if (view === 'guide') {
     const go = (next: number) => { arrive.current = 'ask'; guide.go(next) }
     const setupGroups = new Set(snapshot.items.filter(i => i.source === 'installed' && i.control === 'detail' && i.group && SETUP_GROUPS.includes(i.group)).map(i => i.group!))
-    const canQuickSelect = !toggleDisabled && plan.presets.length > 0 && plan.presets.some(p => p.previewState !== 'on')
+    const canQuickSelect = !toggleDisabled && plan.presets.some(p => suits(presetPlatform(p.preset.members), device) && p.previewState !== 'on')
     return <>
       {companionBanner}
       {viewSwitch}
-      <GuideView index={step} plan={plan} t={t} busy={busy} askRef={askRef} go={guide.go} tipAction={tipAction}
+      <GuideView index={step} plan={plan} device={device} t={t} busy={busy} askRef={askRef} go={guide.go} tipAction={tipAction}
         renderPreset={renderPreset} renderItem={itemId => renderItem(plan.items[itemId])}
-        onSelectRecommended={canQuickSelect ? () => store.selectRecommended() : undefined}
+        onSelectRecommended={canQuickSelect ? () => store.selectRecommended(device) : undefined}
         more={setupGroups.size ? () => {
           arrive.current = 'view'
           setOpenMap(prev => ({ ...prev, ...Object.fromEntries([...setupGroups].map(g => [`g:${g}`, true])) }))
           guide.show('all')
         } : undefined} />
       {bar({
-        review: step === REVIEW_STEP, answered: answered(step, plan), back: step > 0 ? () => go(step - 1) : undefined,
+        review: step === REVIEW_STEP, answered: answered(step, plan, device), back: step > 0 ? () => go(step - 1) : undefined,
         next: () => go(step + 1), toReview: () => go(REVIEW_STEP), finish: () => { arrive.current = 'view'; guide.finish() },
       })}
     </>
   }
 
+  // Settings for one platform have their place at the bottom, never among the main sections.
+  const mainPresets = visiblePresets.filter(p => !presetPlatform(p.preset.members))
   const inTweaks = new Set(plan.tweakGroups.flatMap(g => [...g.members.map(m => m.id), ...g.extras.map(e => e.id)]))
   const visibleTweakGroups = plan.tweakGroups.filter(g => matched.tweakGroupIds.has(g.group.id))
   const knownGroups = new Set(snapshot.groups.map(g => g.id))
   const sections = snapshot.groups.flatMap(g => {
     const cols = visibleCollections.filter(c => c.collection.group === g.id)
-    const items = snapshot.items.filter(i => i.group === g.id && matched.itemIds.has(i.id) && !inCollection.has(i.id) && !inTweaks.has(i.id)).map(i => plan.items[i.id])
+    const items = snapshot.items.filter(i => i.group === g.id && !platformOf(i.owner) && matched.itemIds.has(i.id) && !inCollection.has(i.id) && !inTweaks.has(i.id)).map(i => plan.items[i.id])
     return cols.length || items.length ? [{ id: g.id, title: g.title, cols, items, hasInstalled: cols.length > 0 || items.some(e => e.item.source === 'installed') }] : []
   })
   const ungroupedCols = visibleCollections.filter(c => !c.collection.group || !knownGroups.has(c.collection.group))
-  const ungroupedItems = snapshot.items.filter(i => (!i.group || !knownGroups.has(i.group)) && matched.itemIds.has(i.id) && !inCollection.has(i.id) && !inTweaks.has(i.id)).map(i => plan.items[i.id])
+  const ungroupedItems = snapshot.items.filter(i => (!i.group || !knownGroups.has(i.group)) && !platformOf(i.owner) && matched.itemIds.has(i.id) && !inCollection.has(i.id) && !inTweaks.has(i.id)).map(i => plan.items[i.id])
   const visibleProblems = snapshot.problems.filter(p => !query.trim() || `${p.title} ${p.owner}`.toLowerCase().includes(query.trim().toLowerCase()))
   if (ungroupedCols.length || ungroupedItems.length || visibleProblems.length) {
     sections.push({ id: 'other', title: t('otherGroup'), cols: ungroupedCols, items: ungroupedItems, hasInstalled: true })
   }
   const installedSectionCount = sections.filter(s => s.hasInstalled).length
+  const platformSections = [...PLATFORMS].sort((a, b) => Number(b === device) - Number(a === device)).flatMap(platform => {
+    const presets = visiblePresets.filter(p => presetPlatform(p.preset.members) === platform)
+    const items = snapshot.items.filter(i => platformOf(i.owner) === platform && matched.itemIds.has(i.id) && !inCollection.has(i.id)).map(i => plan.items[i.id])
+    return presets.length || items.length ? [{ platform, presets, items }] : []
+  })
   const layoutGroupHasPreview = sections.some(s => s.id === '@miorin/dsh-atlas-profile#layout' && s.items.some(e => (LAYOUT_PREVIEW_ITEMS as readonly string[]).includes(e.item.id)))
 
   return <>
@@ -536,11 +550,11 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
         placeholder={t('searchSettings')} aria-label={t('searchSettings')} />
       {query && <button type="button" aria-label={t('clearSearch')} onClick={() => { setQuery(''); inputRef.current?.focus() }}>×</button>}
     </div>
-    {!visiblePresets.length && !sections.length && !visibleTweakGroups.length && <p className="ap-message">{t('noMatches')}</p>}
-    {visiblePresets.length > 0 && <section className="ap-section ap-scenes" data-atlas-presets="">
+    {!visiblePresets.length && !sections.length && !visibleTweakGroups.length && !platformSections.length && <p className="ap-message">{t('noMatches')}</p>}
+    {mainPresets.length > 0 && <section className="ap-section ap-scenes" data-atlas-presets="">
       <h3>{t('workspaceHeading')}</h3>
       <div className="ap-scene-list">
-        {visiblePresets.map(renderPreset)}
+        {mainPresets.map(renderPreset)}
       </div>
     </section>}
     {sections.length > 0 && <section className="ap-more" data-atlas-groups="">
@@ -574,6 +588,24 @@ export function StandaloneProfile({ store, state, t, canToggle, canInstall, open
     </section>}
     <TipSection tip={TIPS[tip]} action={tipAction(TIPS[tip])} t={t} busy={busy} next={guide.nextTip} />
     <Suggestions tools={universe} t={t} busy={busy} close={close} />
+    {platformSections.length > 0 && <section className="ap-more" data-atlas-platforms="">
+      <div className="ap-tweaks-head">
+        <h3>{t('platformHeading')}</h3>
+        <p>{t('platformDesc')}</p>
+      </div>
+      <div className="ap-section">
+        {platformSections.map(({ platform, presets, items }) => {
+          const here = platform === device, pendingCount = items.filter(e => e.pending).length
+          const note = [here && t('thisDevice'), pendingCount > 0 && `${t('pending')} · ${pendingCount}`].filter(Boolean).join(' · ')
+          return <details key={platform} className="ap-group ap-item" data-platform={platform} {...detailsProps(`p:${platform}`, here)}>
+            <summary><IconChevronUpOutlineRegular className="ap-chevron" size={14} /><span>{t(PLATFORM_LABEL[platform])}</span>
+              {note && <small className={pendingCount > 0 ? 'ap-pending' : undefined}>{note}</small>}</summary>
+            {presets.length > 0 && <div className="ap-scene-list">{presets.map(renderPreset)}</div>}
+            {items.map(renderItem)}
+          </details>
+        })}
+      </div>
+    </section>}
     {bar()}
   </>
 }

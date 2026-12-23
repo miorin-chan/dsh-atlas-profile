@@ -10,6 +10,7 @@ import {
   type StandaloneSnapshot, type UniverseInstallResponse, type UniversePreviewResponse,
 } from './planner.js'
 import type { PreferenceSpec } from './contract.js'
+import type { Platform } from './platform.js'
 
 export interface ApplyingProgress {
   current: number
@@ -333,7 +334,7 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
     prefs, refresh, apply, previewInstalls, previewUniverse, installUniverse,
     selectItem: (id: string, opt: string) => editDraft((s, d, dr) => selectItemDraft(s, d, dr, id, opt)),
     togglePreset: (id: string, on: boolean) => editDraft((s, d, dr) => togglePresetDraft(s, d, dr, id, on)),
-    selectRecommended: () => editDraft((s, d, dr) => selectAllPresetsDraft(s, d, dr)),
+    selectRecommended: (device?: Platform) => editDraft((s, d, dr) => selectAllPresetsDraft(s, d, dr, device)),
     toggleTweakGroup: (id: string, on: boolean) => editDraft((s, d, dr) => toggleTweakGroupDraft(s, d, dr, id, on)),
     toggleCollection: (id: string, on: boolean) => editDraft((s, d, dr) => toggleCollectionDraft(s, d, dr, id, on)),
     revertItem(id: string) { if (!disposed && !state.busy) { prefs.clearError(id); recompute({ draft: revertItemDraft(state.draft, id), notice: undefined, outcomes: undefined, dismissedNotice: false }) } },

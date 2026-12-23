@@ -150,6 +150,13 @@ export const zh = {
   installPkgAlready: '已安装，将直接启用',
   progressInstallingStep: '正在安装并启用（{current}/{total}）：{title}…',
   progressApplyingStep: '正在应用（{current}/{total}）：{title}…',
+  platformHeading: '平台专属设置',
+  platformDesc: '这些功能只在特定设备或操作系统上生效。',
+  platformMobile: '手机',
+  platformMacos: 'macOS',
+  platformWindows: 'Windows',
+  platformLinux: 'Linux',
+  thisDevice: '本设备',
 }
 export type ProfileLabelKey = keyof typeof zh
 export type Messages = Record<ProfileLabelKey, string>
@@ -307,4 +314,11 @@ export const en: Messages = {
   installPkgAlready: 'Already installed; will enable',
   progressInstallingStep: 'Installing and enabling ({current}/{total}): {title}…',
   progressApplyingStep: 'Applying ({current}/{total}): {title}…',
+  platformHeading: 'Platform-specific settings',
+  platformDesc: 'These features only take effect on certain devices or operating systems.',
+  platformMobile: 'Phone',
+  platformMacos: 'macOS',
+  platformWindows: 'Windows',
+  platformLinux: 'Linux',
+  thisDevice: 'This device',
 }

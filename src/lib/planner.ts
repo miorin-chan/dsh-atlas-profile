@@ -5,6 +5,7 @@ import {
   type CollectionSpec, type GroupSpec, type OptionRef, type ParsedSettingItem, type PreferenceScope,
   type PreferenceValue, type SavedPreference, type SettingOption,
 } from './contract.js'
+import { presetPlatform, suits, type Platform } from './platform.js'
 import type { PackageInstallInfo, PresetSpec, TweakGroupSpec } from './presets.js'
 
 export const PROFILE_ROUTE = '/api/dsh-atlas-profile'
@@ -210,8 +211,9 @@ export function togglePresetDraft(snapshot: StandaloneSnapshot, prefs: ClientPre
   return preset ? preset.members.reduce((d, id) => selectItemDraft(snapshot, prefs, d, id, enable ? 'on' : 'off', `preset:${presetId}`), draft) : draft
 }
 
-export function selectAllPresetsDraft(snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap, draft: DraftState): DraftState {
-  return snapshot.presets.reduce((d, preset) => togglePresetDraft(snapshot, prefs, d, preset.id, true), draft)
+/** Stages every preset that suits this device. Presets for another platform stay as they are. */
+export function selectAllPresetsDraft(snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap, draft: DraftState, device?: Platform): DraftState {
+  return snapshot.presets.filter(p => suits(presetPlatform(p.members), device)).reduce((d, preset) => togglePresetDraft(snapshot, prefs, d, preset.id, true), draft)
 }
 
 export function toggleTweakGroupDraft(snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap, draft: DraftState, groupId: string, enable: boolean): DraftState {
