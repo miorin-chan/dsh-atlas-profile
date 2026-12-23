@@ -60,6 +60,12 @@ function inspectBundleStatus(bundle: BundleInfo, bundles: BundleInfo[], plugins:
   return { ...base, rowState: cur.enabled ? 'active' : 'disabled', rowId, entryId }
 }
 
+/** The bundle that provides Universe: its own, or another one that includes it as a component. A disabled one still counts. */
+function universeCarrier(bundles: BundleInfo[]): BundleInfo | undefined {
+  const present = bundles.filter(b => b.installed || b.enabled)
+  return present.find(b => b.name === UNIVERSE_OWNER) ?? present.find(b => b.rows.some(row => row.moduleName === UNIVERSE_OWNER))
+}
+
 function singleRow(s: BundleStatus): { state: 'unselected' | 'disabled' | 'active'; rowId: string; entry?: PluginEntryId } {
   if (s.rowState === 'multi-row') throw Error('Expected one installed single-row bundle')
   if (s.rowState === 'ambiguous') throw Error('Ambiguous plugin row')
@@ -203,6 +209,10 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     const inv = await loadInventory(locale, knownBundles)
     const { items: installedItems, problems } = await collectInstalled(inv)
     const bundles: Record<string, BundleStatus> = Object.fromEntries(inv.statusByOwner)
+    const carrier = universeCarrier(inv.bundles)
+    if (carrier && !bundles[UNIVERSE_OWNER]) {
+      bundles[UNIVERSE_OWNER] = { owner: UNIVERSE_OWNER, installed: true, enabled: carrier.enabled, rowState: 'unverified', problem: 'component' }
+    }
     const installInfo = bundledInstallInfo(locale), items = [...installedItems]
     for (const owner of Object.keys(BUNDLED_PACKAGE_FALLBACKS)) {
       if (inv.statusByOwner.has(owner)) continue
@@ -703,7 +713,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
   async function previewUniverse(locale = 'en'): Promise<UniversePreviewResponse> {
     live()
     const bundles = await pm.listBundles()
-    if (bundles.some(b => b.name === UNIVERSE_OWNER && b.installed)) {
+    if (universeCarrier(bundles)) {
       return { version: 1, status: 'already-installed', snapshot: await snapshot(locale, bundles) }
     }
     if (typeof pm.inspect !== 'function') return { version: 1, status: 'failed', reason: 'unavailable' }
@@ -754,7 +764,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
       return { version: 1, status: 'stale', reason: 'expired', snapshot: await snapshot(locale).catch(() => undefined) }
     }
     const bundles = await pm.listBundles()
-    if (bundles.some(b => b.name === UNIVERSE_OWNER && b.installed)) {
+    if (universeCarrier(bundles)) {
       return { version: 1, status: 'already-installed', snapshot: await snapshot(locale, bundles) }
     }
     const currentRegistry = await expectedRegistry(true)

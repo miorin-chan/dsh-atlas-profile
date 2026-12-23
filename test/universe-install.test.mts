@@ -98,6 +98,28 @@ test('previewUniverse and installUniverse reject already-installed, registry dri
   assert.equal(already.status, 'already-installed')
   assert.equal(host.inspected.length, beforeInspects)
 
+  // A bundle that includes Universe as a component counts as well, even with its switch off.
+  const carrier = { name: '@miorin/dsh-atlas', installed: true, enabled: false, version: '0.1.0', overrides: [] as string[] }
+  host.setRegistry('https://registry.npmjs.org/')
+  host.setBundles([])
+  const p0 = await host.svc.previewUniverse('en')
+  assert.equal(p0.status, 'ready')
+  assert.equal((await host.svc.snapshot('en')).bundles[UNIVERSE_OWNER], undefined)
+  host.setBundles([{ ...carrier, rows: [{ rowId: 'dsh-atlas-universe', moduleName: UNIVERSE_OWNER }] }])
+  const late = await host.svc.installUniverse('en', p0.ticket!)
+  assert.equal(late.status, 'already-installed')
+  assert.equal(late.snapshot?.bundles[UNIVERSE_OWNER]?.installed, true)
+  assert.equal((await host.svc.previewUniverse('en')).status, 'already-installed')
+  assert.equal(host.installed.length, 0)
+  // Neither an unrelated bundle nor one that was only offered counts.
+  for (const other of [
+    { ...carrier, rows: [{ rowId: 'dsh-atlas-profile', moduleName: '@miorin/dsh-atlas-profile' }] },
+    { ...carrier, installed: false, rows: [{ rowId: 'dsh-atlas-universe', moduleName: UNIVERSE_OWNER }] },
+  ]) {
+    host.setBundles([other])
+    assert.equal((await host.svc.previewUniverse('en')).status, 'ready')
+  }
+
   // Build-blocked scripts and unexpected-package map cleanly.
   const hostBlocked = makeHost({
     inspect: async () => ({ status: 'accepted', kind: 'registry', name: UNIVERSE_OWNER, version: '0.1.0', bundle: true, registry: 'https://registry.npmjs.org/' }),
