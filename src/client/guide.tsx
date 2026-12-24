@@ -21,9 +21,9 @@ interface Step {
 }
 export const STEPS: readonly Step[] = [
   { id: 'projects', label: 'stepProjects', ask: 'askProjects', why: 'whyProjects', noneLabel: 'noneProjects', items: [], presets: ['projects'], tip: 'topic' },
-  { id: 'waiting', label: 'stepWaiting', ask: 'askWaiting', why: 'whyWaiting', noneLabel: 'noneWaiting', items: [], presets: ['sidebar-inbox', 'background'], tip: 'done' },
-  { id: 'wrap-up', label: 'stepWrapUp', ask: 'askWrapUp', why: 'whyWrapUp', noneLabel: 'noneWrapUp', items: [], presets: ['archive', 'focus'], tip: 'archive' },
-  { id: 'window', label: 'stepWindow', ask: 'askWindow', why: 'whyWindow', noneLabel: 'noneWindow', items: [WIDE_ITEM, LIST_VIEW_ITEM], presets: ['mobile'], tip: 'note' },
+  { id: 'waiting', label: 'stepWaiting', ask: 'askWaiting', why: 'whyWaiting', noneLabel: 'noneWaiting', items: [], presets: ['sidebar-inbox', 'background', 'changes'], tip: 'done' },
+  { id: 'wrap-up', label: 'stepWrapUp', ask: 'askWrapUp', why: 'whyWrapUp', noneLabel: 'noneWrapUp', items: [], presets: ['archive', 'focus', 'continue'], tip: 'archive' },
+  { id: 'window', label: 'stepWindow', ask: 'askWindow', why: 'whyWindow', noneLabel: 'noneWindow', items: [WIDE_ITEM, LIST_VIEW_ITEM], presets: ['session-list', 'mobile'], tip: 'note' },
   { id: 'review', label: 'stepReview', ask: 'askReview', why: 'reviewSub', noneLabel: 'noneWrapUp', items: [], presets: [] },
 ]
 export const REVIEW_STEP = STEPS.length - 1

@@ -7,12 +7,12 @@ to configure independent DeepSeek Harness plugins by experience:
 
 - **Follow the guide**: a first visit asks a few questions in five steps: projects,
   waiting, wrapping up, window and review.
-  Skip any step, or use **Select common presets** to stage the bundled presets that suit this device in one click.
+  Skip any step, or use **Select common presets** to stage the common presets that suit this device in one click.
   Plugins only change when you apply at the end.
   Afterwards this device opens **All settings** first, and you can return to the guide at any time.
-- **Browse bundled presets and DSH tweaks offline**: search and combine bundled presets such
-  as **Switch between projects**, **Look after every session from the sidebar**, **Work in the background**,
-  **After a session is archived**, **Find sessions quickly**, and **Use DSH on a phone**,
+- **Browse bundled presets and DSH tweaks offline**: search and combine ten bundled presets,
+  such as **Switch projects**, **Handle approvals and questions**,
+  **Understand this turn’s changes**, **Carry context over**, and **Trim the session list**,
   plus a dedicated **DSH tweaks** section grouping lightweight DSH interaction, session, appearance,
   shortcut, preset, and plugin-management tweaks with per-group tri-state toggles.
   Choosing **Review installation** checks compatible versions for the current DSH release line

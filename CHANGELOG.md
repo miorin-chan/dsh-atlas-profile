@@ -2,12 +2,17 @@
 
 ## Unreleased
 
-- Make three presets do what they are called.
-  **Switch between projects** now includes Workspace Switcher, which does the switching,
-  and **Find sessions quickly** can read archived sessions.
-  **Handle pending tasks in the sidebar** is now **Look after every session from the sidebar**,
-  as background jobs are there to watch and not to handle.
-- **Work in the background** takes over the session list modes and can keep only sessions needing attention.
+- Add four presets. **Understand this turn’s changes** lists the files of this turn beside diffs, commits and branches.
+  **Carry context over** restarts from a message, mentions a past session or distills a long one.
+  **Trim the session list** keeps sessions that need attention, with drafts and unread ones among them.
+  **Switch models and agents** covers models, the agent preset of a session and the default of each workspace.
+- Give presets short names that state what they are for, and leave the how to their descriptions: **Switch projects**,
+  **Find sessions**, and **Handle approvals and questions** (earlier **Handle pending tasks in the sidebar**).
+- **Switch projects** now includes Workspace Switcher, which does the switching,
+  and **Find sessions** can read archived sessions.
+- **Work in the background** now plays a sound when a reply is done or needs you.
+- **Select common presets** keeps to the presets it had.
+  The new ones are chosen one by one.
 - Explain the shortcuts of Workspace Switcher after it is applied, instead of pointing at DSH's own search button.
   The DSH map no longer places it in the title bar, where it only appears on request.
 - Generate the bundled Profile catalog from workspace plugin manifests at release time instead

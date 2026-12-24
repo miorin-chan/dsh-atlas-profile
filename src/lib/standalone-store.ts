@@ -3,7 +3,7 @@ import { createClientPreferences } from './client-preferences.js'
 import {
   PROFILE_ROUTE, buildApplyCommandForChanges, evaluatePlan, parseApplyResponse,
   parseInstallPreviewResponse, parseSnapshotResponse, parseUniverseInstallResponse,
-  parseUniversePreviewResponse, restoreBaselineDraft, revertItemDraft, selectAllPresetsDraft, selectItemDraft,
+  parseUniversePreviewResponse, restoreBaselineDraft, revertItemDraft, selectCommonPresetsDraft, selectItemDraft,
   toggleCollectionDraft, toggleGroupDraft, togglePresetDraft,
   type ApplyCommand, type ApplyResponse, type ClientPreferencesMap, type DraftState,
   type EvaluatedPlan, type InstallPreviewResponse, type ItemApplyOutcome, type PlannedChange,
@@ -359,7 +359,7 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
     prefs, refresh, apply, previewInstalls, previewUniverse, installUniverse,
     selectItem: (id: string, opt: string) => editDraft((s, d, dr) => selectItemDraft(s, d, dr, id, opt)),
     togglePreset: (id: string, on: boolean) => editDraft((s, d, dr) => togglePresetDraft(s, d, dr, id, on)),
-    selectRecommended: (device?: Platform) => editDraft((s, d, dr) => selectAllPresetsDraft(s, d, dr, device)),
+    selectRecommended: (device?: Platform) => editDraft((s, d, dr) => selectCommonPresetsDraft(s, d, dr, device)),
     toggleGroup: (ids: readonly string[], on: boolean, source?: string) => editDraft((s, d, dr) => toggleGroupDraft(s, d, dr, ids, on, source)),
     toggleCollection: (id: string, on: boolean) => editDraft((s, d, dr) => toggleCollectionDraft(s, d, dr, id, on)),
     restoreLastApplied() {

@@ -507,7 +507,7 @@ test('the settings section loads under a desktop transport object without fetch'
   t.mock.method(globalThis, 'fetch', async () => Response.json(snap))
   const ui = await mount(t)
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
-  assert.match(ui.text(), /快速找回会话/)
+  assert.match(ui.text(), /找回会话/)
   assert.doesNotMatch(ui.text(), /无法读取/)
   await act(async () => ui.find('preset', 'focus').findByType('checkbox-stub' as any).props.onChange())
   assert.equal(ui.find('preset', 'focus').props['data-state'], 'on')
@@ -1042,14 +1042,14 @@ test('beside a linked list every entry leads there, and a package leads back to 
   assert.deepEqual(ui.values('atlas-guide'), [])
   assert.deepEqual(ui.values('atlas-view'), [])
   const cover = ui.find('atlas-locate', 'projects')
-  assert.equal(cover.props['aria-label'], '在列表中定位「在多个项目间切换」')
+  assert.equal(cover.props['aria-label'], '在列表中定位「切换项目」')
   await act(async () => cover.props.onClick())
   assert.deepEqual(locate.mock.calls.at(-1)!.arguments, ['projects',
     ['@miorin/dsh-workspace-switcher', '@miorin/dsh-workspace-title-badge', '@miorin/dsh-session-workspace-label']])
   assert.equal(ui.find('preset', 'projects').props['data-state'], 'off', 'the preset itself is left alone')
 
   // Starter route preset target locates the preset card directly.
-  assert.deepEqual(await ask('preset:focus', 0), { title: '快速找回会话', index: 0, total: 1 })
+  assert.deepEqual(await ask('preset:focus', 0), { title: '找回会话', index: 0, total: 1 })
 
   // A search hides other entries; locating clears the search and cycles through every entry.
   const own = await ask(viewOwner, 0)
@@ -1059,7 +1059,7 @@ test('beside a linked list every entry leads there, and a package leads back to 
   const places = [own, await ask(viewOwner, 1), await ask(viewOwner, 2), await ask(viewOwner, 3)]
   assert.equal(ui.find('atlas-search', '').props.value, '')
   assert.deepEqual(places.map(place => [place!.index, place!.total]), [[0, 4], [1, 4], [2, 4], [3, 4]])
-  assert.equal(places[3]!.title, '让助手在后台工作', 'presets come after the settings of the package')
+  assert.equal(places[3]!.title, '精简会话列表', 'presets come after the settings of the package')
   assert.deepEqual(await ask(viewOwner, 4), own, 'the turns start over')
   assert.equal(await ask('@test/unknown', 0), undefined)
 
@@ -1177,8 +1177,8 @@ test('the guide asks one question at a time, only drafts until review, and steps
   assert.equal(ui.find('atlas-step-none', 'projects').props['aria-pressed'], false)
   assert.ok(ui.values('action').includes('review'))
   await ui.click('next')
-  assert.deepEqual(ui.values('preset'), ['sidebar-inbox', 'background'])
-  // Activity hub already runs, so one of the two choices is partly on without a draft of its own.
+  assert.deepEqual(ui.values('preset'), ['sidebar-inbox', 'background', 'changes'])
+  // Activity hub already runs, so one of the choices is partly on without a draft of its own.
   assert.equal(ui.find('preset', 'background').props['data-state'], 'partial')
 
   // Both views edit one draft. Coming back resumes the same step.
@@ -1190,7 +1190,7 @@ test('the guide asks one question at a time, only drafts until review, and steps
   assert.deepEqual(ui.values('atlas-guide'), ['waiting'])
 
   await ui.step('wrap-up')
-  assert.deepEqual(ui.values('preset'), ['archive', 'focus'])
+  assert.deepEqual(ui.values('preset'), ['archive', 'focus', 'continue'])
   await ui.click('back')
   assert.deepEqual(ui.values('atlas-guide'), ['waiting'])
 
@@ -1243,7 +1243,7 @@ test('the guide offers device preferences only while their plugin runs, and lead
   assert.deepEqual(ui.values('atlas-item'), [wide])
   assert.deepEqual(ui.values('atlas-preview'), ['start', 'open'])
   // Away from a phone, the guide keeps its phone preset to itself.
-  assert.deepEqual(ui.values('preset'), [])
+  assert.deepEqual(ui.values('preset'), ['session-list'])
   await act(async () => ui.find('option', 'keep-left').props.onClick())
   assert.equal(ui.find('atlas-preview', 'open').props['data-mode'], 'wide')
   await ui.step('review')
@@ -1281,7 +1281,7 @@ test('the guide leaves out the preset card when the host offers none for a step'
   assert.match(ui.text(), card)
 
   await ui.unmount()
-  presets = snap.presets.filter(p => p.id !== 'mobile')
+  presets = snap.presets.filter(p => p.id !== 'mobile' && p.id !== 'session-list')
   await ui.open()
   await ui.step('window')
   assert.doesNotMatch(ui.text(), card)
@@ -1466,12 +1466,14 @@ test('unified purpose groups, location and tweaks-only filters, guide quick-comm
     return Response.json({ version: 1, status: 'applied', outcomes: [], snapshot: currentSnap })
   })
 
-  // 1. Fresh guide welcome: quick-common stages presets, jumps to review, and unlocks list-view on step 4.
+  // 1. Fresh guide welcome: quick-common stages presets and jumps to review. Choosing the list preset unlocks list-view on step 4.
   const ui = await mount(t, [], undefined, new Map())
   assert.deepEqual(ui.values('atlas-guide'), ['welcome'])
   await act(async () => { ui.find('atlas-quick-select', '').props.onClick() })
   assert.deepEqual(ui.values('atlas-guide'), ['review'])
   await ui.step('window')
+  assert.deepEqual(ui.values('atlas-item'), ['@miorin/dsh-aggressive-sidebar#wide-layout'])
+  await act(async () => ui.find('preset', 'session-list').findByType('checkbox-stub' as any).props.onChange())
   assert.deepEqual(ui.values('atlas-item'), [
     '@miorin/dsh-aggressive-sidebar#wide-layout',
     '@miorin/dsh-session-list-toggle#default-view',
@@ -1611,7 +1613,7 @@ test('settings for one platform wait at the bottom, and only that device sees th
   const rightCountBefore = ui.find('atlas-surface-popover', '')
     .findByProps({ 'data-map-region': 'right' })
     .findAllByType('text').flatMap(node => node.children).join('')
-  assert.equal(rightCountBefore, '右栏 3', 'counts aggressive-sidebar, preview-file-navigation, and macos-window-projection')
+  assert.equal(rightCountBefore, '右栏 4', 'counts aggressive-sidebar, preview-file-navigation, repo-atelier, and macos-window-projection')
   await act(async () => ui.find('atlas-surface-popover', '').findByProps({ 'data-map-region': 'right' }).props.onClick())
   assert.ok(ui.values('atlas-item').includes(`${mac}#detail`))
   await act(async () => ui.find('atlas-filter-surface', '').props.onClick())
@@ -1629,7 +1631,7 @@ test('settings for one platform wait at the bottom, and only that device sees th
   await ui.show('guide')
   await act(async () => { ui.find('atlas-quick-select', '').props.onClick() })
   await ui.step('window')
-  assert.deepEqual(ui.values('preset'), [])
+  assert.deepEqual(ui.values('preset'), ['session-list'])
   await ui.show('all')
   assert.equal(ui.find('preset', 'mobile').props['data-state'], 'off')
   assert.equal(ui.find('preset', 'projects').props['data-state'], 'on')
@@ -1641,7 +1643,7 @@ test('on a phone the guide offers the phone preset and the phone section leads t
   const ui = await mount(t, [], undefined, new Map())
   await act(async () => { ui.find('atlas-quick-select', '').props.onClick() })
   await ui.step('window')
-  assert.deepEqual(ui.values('preset'), ['mobile'])
+  assert.deepEqual(ui.values('preset'), ['session-list', 'mobile'])
   assert.equal(ui.find('preset', 'mobile').props['data-state'], 'on')
 
   await ui.show('all')

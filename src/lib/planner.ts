@@ -228,10 +228,13 @@ export function packageSuits(snapshot: StandaloneSnapshot | undefined, owner: st
   return !items.length || items.some(i => suits(i.platform, device))
 }
 
-/** Stages every preset that suits this device. Presets for another platform stay as they are. */
-export function selectAllPresetsDraft(snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap, draft: DraftState, device?: Platform): DraftState {
+/** Presets that work side by side for most people. The rest answer a particular need, so they are chosen one by one. */
+export const COMMON_PRESETS: ReadonlySet<string> = new Set(['projects', 'sidebar-inbox', 'background', 'archive', 'focus', 'mobile'])
+
+/** Stages the common presets that suit this device. Presets for another platform stay as they are. */
+export function selectCommonPresetsDraft(snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap, draft: DraftState, device?: Platform): DraftState {
   const platformOf = itemPlatforms(snapshot)
-  return snapshot.presets.filter(p => suits(presetPlatform(p.members, platformOf), device)).reduce((d, preset) => togglePresetDraft(snapshot, prefs, d, preset.id, true), draft)
+  return snapshot.presets.filter(p => COMMON_PRESETS.has(p.id) && suits(presetPlatform(p.members, platformOf), device)).reduce((d, preset) => togglePresetDraft(snapshot, prefs, d, preset.id, true), draft)
 }
 
 export function toggleGroupDraft(

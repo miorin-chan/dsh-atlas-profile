@@ -16,7 +16,9 @@
     "@miorin/dsh-swipe-back",
     "@miorin/dsh-ios-top-clearance",
     "@miorin/dsh-session-list-toggle",
-    "@miorin/dsh-aggressive-sidebar"
+    "@miorin/dsh-aggressive-sidebar",
+    "@miorin/dsh-repo-atelier",
+    "@miorin/dsh-session-distill"
   ],
   "tweaks": [
     "@miorin/dsh-composer-queue-indicator",

@@ -6,7 +6,7 @@ import {
 import { findMatchingOption } from '../lib/contract.js'
 import { PLATFORMS, presetPlatform, suits, type Platform } from '../lib/platform.js'
 import {
-  itemPlatforms, searchPlan, UNIVERSE_OWNER,
+  COMMON_PRESETS, itemPlatforms, searchPlan, UNIVERSE_OWNER,
   type ApplyResponse, type CollectionEvaluation, type EvaluatedPlan, type InstallPreviewPackage,
   type ItemApplyOutcome, type ItemEvaluation, type PlannedInstall, type PresetEvaluation, type SnapshotItem,
 } from '../lib/planner.js'
@@ -538,7 +538,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
   if (view === 'guide') {
     const go = (next: number, markVisited?: string) => { arrive.current = 'ask'; guide.go(next, markVisited) }
     const setupGroups = new Set(snapshot.items.filter(i => i.source === 'installed' && i.control === 'detail' && i.group && SETUP_GROUPS.includes(i.group)).map(i => i.group!))
-    const canQuickSelect = !toggleDisabled && plan.presets.some(p => suits(presetPlatform(p.preset.members, platformOf), device) && p.previewState !== 'on')
+    const canQuickSelect = !toggleDisabled && plan.presets.some(p => COMMON_PRESETS.has(p.preset.id) && suits(presetPlatform(p.preset.members, platformOf), device) && p.previewState !== 'on')
     const curStep = STEPS[step]
     const showBar = phase === 'steps'
     return <>

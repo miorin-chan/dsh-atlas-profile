@@ -315,7 +315,7 @@ test('searchPlan matches localized titles, keywords, option labels and package n
 test('bundled presets only name packages Profile can install offline, and the phone preset leaves desktop input alone', () => {
   const snap = makeSnapshot()
   const known = new Set(snap.items.map(item => item.id))
-  assert.deepEqual(snap.presets.map(p => p.id), ['projects', 'sidebar-inbox', 'background', 'archive', 'focus', 'mobile'])
+  assert.deepEqual(snap.presets.map(p => p.id), ['projects', 'sidebar-inbox', 'background', 'archive', 'focus', 'changes', 'continue', 'session-list', 'models', 'mobile'])
   for (const preset of snap.presets) {
     for (const member of preset.members) assert.ok(known.has(member), member)
     const plan = evaluatePlan(snap, {}, togglePresetDraft(snap, {}, {}, preset.id, true))

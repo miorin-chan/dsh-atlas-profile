@@ -6,7 +6,7 @@ import test from 'node:test'
 import { atlasSettings } from '../index.js'
 import {
   buildApplyCommand, evaluatePlan, parseInstallPreviewResponse, parsePreviewInstallsCommand,
-  restoreBaselineDraft, searchPlan, selectAllPresetsDraft, selectItemDraft, toggleGroupDraft, togglePresetDraft,
+  restoreBaselineDraft, searchPlan, selectCommonPresetsDraft, selectItemDraft, toggleGroupDraft, togglePresetDraft,
   type StandaloneSnapshot,
 } from '../lib/planner.js'
 import { BUNDLED_PACKAGE_FALLBACKS, fallbackPlatformOf, isTweakOwner, standardGroups } from '../lib/presets.js'
@@ -102,8 +102,8 @@ function makeHostFixture(opts: {
   }
 }
 
-test('bundled catalog covers the 50 offered plugins (16 core + 34 tweaks) across unified 8 purpose groups', () => {
-  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 50)
+test('bundled catalog covers the 52 offered plugins (18 core + 34 tweaks) across unified 8 purpose groups', () => {
+  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 52)
   const groups = standardGroups('zh')
   assert.equal(groups.length, 8)
   const tweakOwners = Object.keys(BUNDLED_PACKAGE_FALLBACKS).filter(isTweakOwner)
@@ -264,7 +264,7 @@ test('previewInstalls rejects registry drift before installing and single-pass s
   assert.ok(progressSeen.some(p => p.current === 2 && p.total === 2 && p.phase === 'applying'))
 })
 
-test('unified group toggle, incremental preset installs, restoreBaselineDraft and selectAllPresetsDraft work cleanly', async t => {
+test('unified group toggle, incremental preset installs, restoreBaselineDraft and selectCommonPresetsDraft work cleanly', async t => {
   const host = makeHostFixture()
   t.after(() => host.close())
   const snap: StandaloneSnapshot = await host.svc.snapshot('zh')
@@ -290,25 +290,30 @@ test('unified group toggle, incremental preset installs, restoreBaselineDraft an
   const bgEval = afterInbox.presets.find(p => p.preset.id === 'background')!
   assert.equal(inboxEval.installOwners.length, 4)
   assert.equal(bgEval.sharedInstallOwners.length, 2)
-  assert.deepEqual(bgEval.additionalInstallOwners, ['@miorin/dsh-collapsed-sidebar-status', '@miorin/dsh-session-list-toggle'])
+  assert.deepEqual(bgEval.additionalInstallOwners, ['@miorin/dsh-collapsed-sidebar-status', '@miorin/dsh-session-sounds'])
 
   // restoreBaselineDraft stages old values into draft without mutating host state.
   const restored = restoreBaselineDraft(snap, {}, [{ itemId: '@miorin/dsh-session-title-history#enabled', optionId: 'on' }])
   assert.equal(Object.keys(restored).length, 1)
   assert.equal(restored['@miorin/dsh-session-title-history#enabled'].source, 'restore')
 
-  // Away from a phone, quick-select stages the five presets for every device (12 packages including the hub).
-  const desktopPlan = evaluatePlan(snap, {}, selectAllPresetsDraft(snap, {}, {}, 'macos'))
+  // Away from a phone, quick-select stages the five common presets for every device and leaves the more particular ones alone (12 packages including the hub).
+  const desktopPlan = evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {}, 'macos'))
   assert.equal(desktopPlan.canApply, true)
   assert.equal(desktopPlan.installs.length, 12)
-  assert.deepEqual(desktopPlan.presets.filter(p => p.previewState !== 'on').map(p => p.preset.id), ['mobile'])
-  assert.equal(evaluatePlan(snap, {}, selectAllPresetsDraft(snap, {}, {})).installs.length, 12)
+  assert.deepEqual(desktopPlan.presets.filter(p => p.previewState !== 'on').map(p => p.preset.id), ['changes', 'continue', 'session-list', 'models', 'mobile'])
+  assert.equal(evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {})).installs.length, 12)
 
   // On a phone it adds the phone preset as well (15 packages), still with zero conflicts.
-  const allPresetsPlan = evaluatePlan(snap, {}, selectAllPresetsDraft(snap, {}, {}, 'mobile'))
+  const allPresetsPlan = evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {}, 'mobile'))
   assert.equal(allPresetsPlan.canApply, true)
   assert.equal(allPresetsPlan.installs.length, 15)
-  assert.ok(allPresetsPlan.presets.every(p => p.previewState === 'on'))
+  assert.equal(allPresetsPlan.presets.find(p => p.preset.id === 'mobile')!.previewState, 'on')
+
+  // Choosing every preset on top still has no conflict.
+  const everything = evaluatePlan(snap, {}, snap.presets.reduce((d, p) => togglePresetDraft(snap, {}, d, p.id, true), {}))
+  assert.equal(everything.canApply, true)
+  assert.ok(everything.presets.every(p => p.previewState === 'on'))
 
   // Sanity: selecting a single preset still matches togglePresetDraft.
   const focusPlan = evaluatePlan(snap, {}, togglePresetDraft(snap, {}, {}, 'focus', true))
