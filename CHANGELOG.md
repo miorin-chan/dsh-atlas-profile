@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 - Add four presets. **Understand this turn’s changes** lists the files of this turn beside diffs, commits and branches.
   **Carry context over** restarts from a message, mentions a past session or distills a long one.
@@ -19,6 +19,8 @@
   of syncing a hand-maintained tweak list; installed plugins still override it with their own declarations.
 - Share the partly-on group switch with Atlas Dev; its look and gestures stay the same.
 - Credit the native DSH controls that the switch follows in `THIRD-PARTY-NOTICES.md`.
+- Add the DSH map to the guide, and collect settings for one platform in a section of their own.
+- Stop offering Atlas Universe when another plugin already includes it.
 - Tidy the spacing, borders, type sizes and line breaks of the guide and All settings, on wide and narrow screens.
   Regions of the DSH map carry their names inside, and numbered pins stay clear of its frame.
 - Quiet both views: plain text replaces the location pills, repeated counts and headings are gone,
