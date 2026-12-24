@@ -30,3 +30,11 @@ in the workspace root's `AGENTS.local.md` and `.agents/skills/`; keep only rules
 - Format edited Markdown with `docs/scripts/reflow md <path>`, and run `prek install` once
   after cloning, because Git does not copy hooks (in the DSH sandbox,
   commit with `PREK_HOME="${TMPDIR:?}/prek-dsh" git commit -m "..."`).
+
+## Catalog snapshots
+
+- Plugin metadata comes from each plugin's `package.json`, `atlas/settings.json`, `locale/*.json` and `icon.svg`.
+  `catalog.json` only lists the core and tweak packages this Profile release selects.
+- After changing a selected plugin or `catalog.json`, regenerate from the workspace root
+  with `node tools/dsh-release/cli.mts catalog` (or verify with `--check`) and commit `src/lib/catalog-data.ts`
+  and `src/client/preset-icons.ts`.

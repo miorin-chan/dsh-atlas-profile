@@ -210,7 +210,7 @@ test('the browser bundle leaves the bundled preset data to the Host', async () =
   const bundle = await readFile(new URL('../client.js', import.meta.url), 'utf8')
   const modules = [...bundle.matchAll(/^\s*\/\/ (src\/lib\/\S+)$/gm)].map(match => match[1])
   assert.ok(modules.includes('src/lib/contract.ts'), 'esbuild names the modules it inlines')
-  assert.deepEqual(modules.filter(name => /\/(?:presets|tweaks-data)\.ts$/.test(name)), [])
+  assert.deepEqual(modules.filter(name => /\/(?:presets|catalog-data)\.ts$/.test(name)), [])
 })
 
 test('standalone suggestions rotate locally, stay stable on notifications and keep the draft after navigation', async t => {

@@ -102,7 +102,7 @@ function makeHostFixture(opts: {
   }
 }
 
-test('bundled catalog covers 50 plugins (16 core + 34 DSH tweaks) across unified 8 purpose groups', () => {
+test('bundled catalog covers the 50 offered plugins (16 core + 34 tweaks) across unified 8 purpose groups', () => {
   assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 50)
   const groups = standardGroups('zh')
   assert.equal(groups.length, 8)

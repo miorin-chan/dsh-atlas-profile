@@ -20,10 +20,13 @@
   并由独立资产路由附带 `sandbox` CSP 下发）、`joins`、`requires` 与 `conflicts`。
   没有声明的包留在原生插件管理器；同包内单个偏好或条目损坏只隔离受影响项，重复设置 ID 冲突会标记并禁止写入。
 - **随包默认预设、「DSH 小配置」与共享草稿**（[presets.ts](../src/lib/presets.ts)、
-  [tweaks-data.ts](../src/lib/tweaks-data.ts) 与 [planner.ts](../src/lib/planner.ts)）：
+  [catalog-data.ts](../src/lib/catalog-data.ts) 与 [planner.ts](../src/lib/planner.ts)）：
   随 Profile 提供十个标准分组、侧栏待办开放组合元数据、六个默认固定预设（`projects`、
   `sidebar-inbox`、`background`、`archive`、`focus`、`mobile`，顺序与导览一致）、
-  六个子用途的「DSH 小配置」分组（32 个零依赖轻量微调插件）及全部 50 个随包项目的八语离线回退资料。
+  八个用途分组中归入「只看小改动」的 34 个轻量微调插件，以及该版本选定的 50 个随包项目的八语离线资料。
+  这份目录快照由工作区发布流程扫描各插件的 `atlas/settings.json`、
+  语言文件与图标后生成（`node tools/dsh-release/cli.mts catalog`，加 `--check` 核对是否过期），
+  [catalog.json](../catalog.json) 只记录本版本选入的核心与微调清单，插件元数据仍在各自仓库维护。
   全新配置档只装 Profile 即可离线浏览、搜索、试选并核对缺失包与预计安装源；
   已安装包优先读取本机 `atlas/settings.json`，旧版包尚无该文件时对随包已知项回退内置声明。
   共享草稿按操作顺序合并显式目标，改选同一控件会撤下上次附带的隐含依赖；手动预装缺包后返回可按实际声明重算而不重复补装。

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Generate the bundled Profile catalog from workspace plugin manifests at release time instead
+  of syncing a hand-maintained tweak list; installed plugins still override it with their own declarations.
 - Share the partly-on group switch with Atlas Dev; its look and gestures stay the same.
 - Credit the native DSH controls that the switch follows in `THIRD-PARTY-NOTICES.md`.
 - Tidy the spacing, borders, type sizes and line breaks of the guide and All settings, on wide and narrow screens.
