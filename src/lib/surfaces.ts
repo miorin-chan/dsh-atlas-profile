@@ -146,7 +146,7 @@ const SERIES_META: Readonly<Record<string, { purpose: string; surfaces: readonly
   '@miorin/dsh-next-actions': { purpose: 'writing', surfaces: ['chat', 'composer'] },
   // workspace
   '@miorin/dsh-preview-file-navigation': { purpose: 'workspace', surfaces: ['sidebar-list', 'right'] },
-  '@miorin/dsh-workspace-switcher': { purpose: 'workspace', surfaces: ['titlebar', 'sidebar-list'] },
+  '@miorin/dsh-workspace-switcher': { purpose: 'workspace', surfaces: ['none'] },
   '@miorin/dsh-workspace-title-badge': { purpose: 'workspace', surfaces: ['titlebar'] },
   '@miorin/dsh-workspace-after-archive': { purpose: 'workspace', surfaces: ['none'] },
   '@miorin/dsh-sideby-note': { purpose: 'workspace', surfaces: ['right', 'titlebar'] },
@@ -300,16 +300,15 @@ const BUNDLED_LANDMARKS: Readonly<Record<string, LandmarkSpec>> = {
     },
   },
   '@miorin/dsh-workspace-switcher#enabled': {
-    anchor: 'workspace-switcher',
     text: {
-      en: 'Use the sidebar search button or shortcut to jump to sessions by current or past titles.',
-      zh: '点侧栏搜索图标或用快捷键，按新旧标题快速找回会话与切换工作区。',
-      ja: 'サイドバーの検索ボタンやショートカットから、新旧のタイトルでセッションへすぐ移動できます。',
-      de: 'Nutzen Sie die Suchschaltfläche in der Seitenleiste oder das Tastenkürzel für die Schnellsuche.',
-      es: 'Use el botón de búsqueda de la barra lateral o el atajo para saltar a sesiones por sus títulos.',
-      fr: 'Utilisez le bouton de recherche latéral ou le raccourci pour retrouver une session par ses titres.',
-      pt: 'Use o botão de busca na barra lateral ou o atalho para saltar para sessões pelos títulos.',
-      ru: 'Используйте кнопку поиска на боковой панели или сочетание клавиш для быстрого перехода к сеансам.',
+      en: 'Press Mod+K to search sessions by current or past titles, or Mod+Shift+K to browse the workspace tree.',
+      zh: '按 Mod+K 用新旧标题搜索会话，按 Mod+Shift+K 打开工作区树。',
+      ja: 'Mod+K で新旧のタイトルからセッションを検索し、Mod+Shift+K でワークスペースツリーを開きます。',
+      de: 'Mit Mod+K Sitzungen nach aktuellen oder früheren Titeln suchen, mit Mod+Shift+K den Arbeitsbereichsbaum öffnen.',
+      es: 'Pulse Mod+K para buscar sesiones por títulos actuales o anteriores, o Mod+Shift+K para abrir el árbol de espacios de trabajo.',
+      fr: 'Appuyez sur Mod+K pour chercher une session par titre actuel ou ancien, ou sur Mod+Shift+K pour ouvrir l’arborescence des espaces de travail.',
+      pt: 'Pressione Mod+K para buscar sessões por títulos atuais ou anteriores, ou Mod+Shift+K para abrir a árvore de espaços de trabalho.',
+      ru: 'Нажмите Mod+K, чтобы искать сеансы по текущим и прежним заголовкам, или Mod+Shift+K, чтобы открыть дерево рабочих областей.',
     },
   },
   '@miorin/dsh-workspace-title-badge#enabled': {

@@ -54,48 +54,48 @@ function makeSnapshot(installedStates: Record<string, BundleStatus['rowState']> 
   }
 }
 
-test('shared draft follows DESIGN.md: turning off focus then completing background never stops counts', () => {
+test('shared draft follows DESIGN.md: turning off focus then completing projects never stops the switcher', () => {
   const quick = '@miorin/dsh-workspace-switcher'
   const history = '@miorin/dsh-session-title-history'
-  const counts = '@miorin/dsh-collapsed-sidebar-status'
-  const jobs = '@miorin/dsh-background-jobs-sidebar'
-  const hub = '@miorin/dsh-activity-hub'
+  const archived = '@miorin/dsh-archived-session-viewer'
+  const badge = '@miorin/dsh-workspace-title-badge'
+  const subtitle = '@miorin/dsh-session-workspace-label'
 
-  const snap = makeSnapshot({ [quick]: 'active', [history]: 'active', [counts]: 'active', [jobs]: 'active', [hub]: 'active' })
+  const snap = makeSnapshot({ [quick]: 'active', [history]: 'active', [archived]: 'active', [badge]: 'active', [subtitle]: 'active' })
   const prefs: ClientPreferencesMap = {}
 
   const initial = evaluatePlan(snap, prefs, {})
   assert.equal(initial.presets.find(p => p.preset.id === 'focus')!.actualState, 'on')
-  assert.equal(initial.presets.find(p => p.preset.id === 'background')!.actualState, 'on')
+  assert.equal(initial.presets.find(p => p.preset.id === 'projects')!.actualState, 'on')
   assert.equal(initial.changes.length, 0)
 
-  // Step 1: turn off focus -> quick, history, counts scheduled to disable; background becomes partial.
+  // Step 1: turn off focus -> quick, history, archived scheduled to disable; projects becomes partial.
   const afterFocusOff = togglePresetDraft(snap, prefs, {}, 'focus', false)
   const plan1 = evaluatePlan(snap, prefs, afterFocusOff)
   assert.equal(plan1.presets.find(p => p.preset.id === 'focus')!.previewState, 'off')
-  assert.equal(plan1.presets.find(p => p.preset.id === 'background')!.previewState, 'partial')
-  assert.deepEqual(plan1.changes.map(c => c.owner).sort(), [counts, history, quick])
-  const countsChange = plan1.changes.find(c => c.owner === counts)!
-  assert.ok(countsChange.affectedPresets.includes('background'))
+  assert.equal(plan1.presets.find(p => p.preset.id === 'projects')!.previewState, 'partial')
+  assert.deepEqual(plan1.changes.map(c => c.owner).sort(), [archived, history, quick])
+  const quickChange = plan1.changes.find(c => c.owner === quick)!
+  assert.ok(quickChange.affectedPresets.includes('projects'))
 
-  // Step 2: complete background -> counts returns to active and disappears from changes!
-  const afterBgOn = togglePresetDraft(snap, prefs, afterFocusOff, 'background', true)
-  const plan2 = evaluatePlan(snap, prefs, afterBgOn)
+  // Step 2: complete projects -> quick returns to active and disappears from changes!
+  const afterProjectsOn = togglePresetDraft(snap, prefs, afterFocusOff, 'projects', true)
+  const plan2 = evaluatePlan(snap, prefs, afterProjectsOn)
   assert.equal(plan2.presets.find(p => p.preset.id === 'focus')!.previewState, 'partial')
-  assert.equal(plan2.presets.find(p => p.preset.id === 'background')!.previewState, 'on')
-  assert.deepEqual(plan2.changes.map(c => c.owner).sort(), [history, quick])
+  assert.equal(plan2.presets.find(p => p.preset.id === 'projects')!.previewState, 'on')
+  assert.deepEqual(plan2.changes.map(c => c.owner).sort(), [archived, history])
   assert.equal(plan2.canApply, true)
 
-  // Step 3: revert single item (quick) leaves only history.
-  const afterRevert = revertItemDraft(afterBgOn, `${quick}#enabled`)
+  // Step 3: revert single item (archived) leaves only history.
+  const afterRevert = revertItemDraft(afterProjectsOn, `${archived}#enabled`)
   const plan3 = evaluatePlan(snap, prefs, afterRevert)
   assert.deepEqual(plan3.changes.map(c => c.owner), [history])
 })
 
 test('missing preset members show a gap, never full on, and deduplicate shared hub installs', () => {
   const quick = '@miorin/dsh-workspace-switcher'
-  const counts = '@miorin/dsh-collapsed-sidebar-status'
-  const snap = makeSnapshot({ [quick]: 'active', [counts]: 'active' })
+  const archived = '@miorin/dsh-archived-session-viewer'
+  const snap = makeSnapshot({ [quick]: 'active', [archived]: 'active' })
 
   const initial = evaluatePlan(snap, {}, {})
   const focus = initial.presets.find(p => p.preset.id === 'focus')!
@@ -125,7 +125,7 @@ test('missing preset members show a gap, never full on, and deduplicate shared h
 
   // Install modal reasons use localized titles rather than raw qualified IDs.
   const hubInstall = plan.installs.find(i => i.owner === '@miorin/dsh-activity-hub')!
-  assert.deepEqual([...hubInstall.reasons].sort(), ['侧栏待审批', '侧栏待答复', '后台任务侧栏'])
+  assert.deepEqual([...hubInstall.reasons].sort(), ['侧栏后台任务', '侧栏待审批', '侧栏待答复'])
 })
 
 test('manually installing a drafted missing package recalculates cleanly without phantom stale conflicts or reinstalls', () => {

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Make three presets do what they are called.
+  **Switch between projects** now includes Workspace Switcher, which does the switching,
+  and **Find sessions quickly** can read archived sessions.
+  **Handle pending tasks in the sidebar** is now **Look after every session from the sidebar**,
+  as background jobs are there to watch and not to handle.
+- **Work in the background** takes over the session list modes and can keep only sessions needing attention.
+- Explain the shortcuts of Workspace Switcher after it is applied, instead of pointing at DSH's own search button.
+  The DSH map no longer places it in the title bar, where it only appears on request.
 - Generate the bundled Profile catalog from workspace plugin manifests at release time instead
   of syncing a hand-maintained tweak list; installed plugins still override it with their own declarations.
 - Share the partly-on group switch with Atlas Dev; its look and gestures stay the same.

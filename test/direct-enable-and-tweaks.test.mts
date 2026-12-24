@@ -290,8 +290,7 @@ test('unified group toggle, incremental preset installs, restoreBaselineDraft an
   const bgEval = afterInbox.presets.find(p => p.preset.id === 'background')!
   assert.equal(inboxEval.installOwners.length, 4)
   assert.equal(bgEval.sharedInstallOwners.length, 2)
-  assert.equal(bgEval.additionalInstallOwners.length, 1)
-  assert.deepEqual(bgEval.additionalInstallOwners, ['@miorin/dsh-collapsed-sidebar-status'])
+  assert.deepEqual(bgEval.additionalInstallOwners, ['@miorin/dsh-collapsed-sidebar-status', '@miorin/dsh-session-list-toggle'])
 
   // restoreBaselineDraft stages old values into draft without mutating host state.
   const restored = restoreBaselineDraft(snap, {}, [{ itemId: '@miorin/dsh-session-title-history#enabled', optionId: 'on' }])

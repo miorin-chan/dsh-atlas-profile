@@ -609,36 +609,36 @@ test('standalone profile previews offline presets, confirms installs with cancel
   await ui.click('cancel')
   assert.equal(applyPosts.length, 0)
 
-  // 2. Shared draft: all 5 active -> turn off focus -> complete background -> counts disappears from pending changes!
+  // 2. Shared draft: all 5 active -> turn off focus -> complete projects -> the switcher disappears from pending changes!
   await ui.unmount()
   currentSnap = buildBundledSnap([
     '@miorin/dsh-workspace-switcher',
     '@miorin/dsh-session-title-history',
-    '@miorin/dsh-collapsed-sidebar-status',
-    '@miorin/dsh-background-jobs-sidebar',
-    '@miorin/dsh-activity-hub',
+    '@miorin/dsh-archived-session-viewer',
+    '@miorin/dsh-workspace-title-badge',
+    '@miorin/dsh-session-workspace-label',
     '@miorin/dsh-aggressive-sidebar',
   ])
   await ui.open()
   assert.match(ui.text(), /\/api\/dsh-atlas-profile\/asset/)
   assert.equal(ui.find('preset', 'focus').props['data-state'], 'on')
-  assert.equal(ui.find('preset', 'background').props['data-state'], 'on')
+  assert.equal(ui.find('preset', 'projects').props['data-state'], 'on')
 
   await act(async () => ui.find('preset', 'focus').findByType('checkbox-stub' as any).props.onChange())
-  assert.equal(ui.find('preset', 'background').props['data-state'], 'partial')
-  await act(async () => ui.find('preset', 'background').findByType('checkbox-stub' as any).props.onChange())
-  assert.equal(ui.find('preset', 'background').props['data-state'], 'on')
+  assert.equal(ui.find('preset', 'projects').props['data-state'], 'partial')
+  await act(async () => ui.find('preset', 'projects').findByType('checkbox-stub' as any).props.onChange())
+  assert.equal(ui.find('preset', 'projects').props['data-state'], 'on')
   assert.equal(ui.find('preset', 'focus').props['data-state'], 'partial')
 
   await ui.click('preview')
   const pendingIds = ui.values('atlas-change').sort()
   assert.deepEqual(pendingIds, [
+    '@miorin/dsh-archived-session-viewer#enabled',
     '@miorin/dsh-session-title-history#enabled',
-    '@miorin/dsh-workspace-switcher#enabled',
   ])
 
-  // Single-item revert removes workspace-switcher, leaving only session-title-history, then apply posts 1 op!
-  await act(async () => ui.find('atlas-reset', '@miorin/dsh-workspace-switcher#enabled').props.onClick({ detail: 1 }))
+  // Single-item revert removes archived-session-viewer, leaving only session-title-history, then apply posts 1 op!
+  await act(async () => ui.find('atlas-reset', '@miorin/dsh-archived-session-viewer#enabled').props.onClick({ detail: 1 }))
   assert.deepEqual(ui.values('atlas-change'), ['@miorin/dsh-session-title-history#enabled'])
   await ui.click('apply')
   assert.equal(applyPosts.length, 1)
@@ -704,10 +704,10 @@ test('standalone layout preview reflects inherited defaults, cross-plugin drafts
   assert.equal(preview('start').props['data-mode'], 'compact')
   await act(async () => ui.find('preset', 'focus').findByType('checkbox-stub' as any).props.onChange())
   assert.match(preview('start').props['aria-label'], /快捷搜索/)
+  await act(async () => ui.find('preset', 'background').findByType('checkbox-stub' as any).props.onChange())
   assert.match(preview('start').props['aria-label'], /收起时显示会话状态计数/)
 
   await act(async () => ui.find('atlas-item', '@miorin/dsh-subtle-sidebar#enabled').findByType('switch-stub' as any).props.onChange(false))
-  await act(async () => ui.find('preset', 'background').findByType('checkbox-stub' as any).props.onChange())
   assert.equal(preview('start').props['data-mode'], 'browse')
   assert.match(preview('start').props['aria-label'], /汇总后台任务/)
 
@@ -857,10 +857,10 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
       status: 'partial',
       outcomes: [{ itemId: '@miorin/dsh-session-title-history#enabled', owner: '@miorin/dsh-session-title-history', status: 'installed-only', reason: 'extra-requires' }],
     },
-    '@miorin/dsh-collapsed-sidebar-status#enabled': {
+    '@miorin/dsh-archived-session-viewer#enabled': {
       status: 'unverified',
       outcomes: [
-        { itemId: '@miorin/dsh-collapsed-sidebar-status#enabled', owner: '@miorin/dsh-collapsed-sidebar-status', status: 'not-run', reason: 'dependency-failed' },
+        { itemId: '@miorin/dsh-archived-session-viewer#enabled', owner: '@miorin/dsh-archived-session-viewer', status: 'not-run', reason: 'dependency-failed' },
         { itemId: inputItem.item.id, owner: inputItem.bundle.owner, status: 'restart-required' },
         { itemId: readItem.item.id, owner: readItem.bundle.owner, status: 'unverified' },
       ],
@@ -874,13 +874,13 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
   assert.deepEqual(ui.values('atlas-outcome'), [
     '@miorin/dsh-workspace-switcher#enabled',
     '@miorin/dsh-session-title-history#enabled',
-    '@miorin/dsh-collapsed-sidebar-status#enabled',
+    '@miorin/dsh-archived-session-viewer#enabled',
     inputItem.item.id,
     readItem.item.id,
   ])
   assert.equal(ui.find('atlas-outcome', '@miorin/dsh-workspace-switcher#enabled').props['data-outcome-status'], 'applied')
   assert.equal(ui.find('atlas-outcome', '@miorin/dsh-session-title-history#enabled').props['data-outcome-status'], 'installed-only')
-  assert.equal(ui.find('atlas-outcome', '@miorin/dsh-collapsed-sidebar-status#enabled').props['data-outcome-status'], 'not-run')
+  assert.equal(ui.find('atlas-outcome', '@miorin/dsh-archived-session-viewer#enabled').props['data-outcome-status'], 'not-run')
   assert.equal(ui.find('atlas-outcome', inputItem.item.id).props['data-outcome-status'], 'restart-required')
   assert.equal(ui.find('atlas-outcome', readItem.item.id).props['data-outcome-status'], 'unverified')
   assert.match(ui.text(), /已生效/)
@@ -1045,8 +1045,8 @@ test('beside a linked list every entry leads there, and a package leads back to 
   assert.equal(cover.props['aria-label'], '在列表中定位「在多个项目间切换」')
   await act(async () => cover.props.onClick())
   assert.deepEqual(locate.mock.calls.at(-1)!.arguments, ['projects',
-    ['@miorin/dsh-workspace-title-badge', '@miorin/dsh-session-workspace-label', viewOwner]])
-  assert.equal(ui.find('preset', 'projects').props['data-state'], 'partial', 'the preset itself is left alone')
+    ['@miorin/dsh-workspace-switcher', '@miorin/dsh-workspace-title-badge', '@miorin/dsh-session-workspace-label']])
+  assert.equal(ui.find('preset', 'projects').props['data-state'], 'off', 'the preset itself is left alone')
 
   // Starter route preset target locates the preset card directly.
   assert.deepEqual(await ask('preset:focus', 0), { title: '快速找回会话', index: 0, total: 1 })
@@ -1059,7 +1059,7 @@ test('beside a linked list every entry leads there, and a package leads back to 
   const places = [own, await ask(viewOwner, 1), await ask(viewOwner, 2), await ask(viewOwner, 3)]
   assert.equal(ui.find('atlas-search', '').props.value, '')
   assert.deepEqual(places.map(place => [place!.index, place!.total]), [[0, 4], [1, 4], [2, 4], [3, 4]])
-  assert.equal(places[3]!.title, '在多个项目间切换', 'presets come after the settings of the package')
+  assert.equal(places[3]!.title, '让助手在后台工作', 'presets come after the settings of the package')
   assert.deepEqual(await ask(viewOwner, 4), own, 'the turns start over')
   assert.equal(await ask('@test/unknown', 0), undefined)
 
@@ -1204,7 +1204,7 @@ test('the guide asks one question at a time, only drafts until review, and steps
   await ui.click('review')
   assert.deepEqual(ui.values('atlas-guide'), ['review'])
   assert.deepEqual(ui.values('atlas-review-change').sort(), [
-    '@miorin/dsh-session-list-toggle#enabled', '@miorin/dsh-session-workspace-label#enabled', '@miorin/dsh-workspace-title-badge#enabled',
+    '@miorin/dsh-session-workspace-label#enabled', '@miorin/dsh-workspace-switcher#enabled', '@miorin/dsh-workspace-title-badge#enabled',
   ])
   assert.equal(posts.length, 0)
   await ui.click('apply')

@@ -150,7 +150,7 @@ test('standalone POST apply validates baselines, installs missing bundles and ch
   const cmd = buildApplyCommand(snap, plan)
 
   // Prepare real declarations that installed bundles will have on disk:
-  // workspace-switcher & collapsed-sidebar-status match; session-title-history introduces an unexpected extra dependency!
+  // workspace-switcher & archived-session-viewer match; session-title-history introduces an unexpected extra dependency!
   const swDoc = (owner: string, extraReq = false) => ({
     version: 1, owner,
     items: [{
@@ -162,7 +162,7 @@ test('standalone POST apply validates baselines, installs missing bundles and ch
     }],
   })
   f.writePkg('@miorin/dsh-workspace-switcher', swDoc('@miorin/dsh-workspace-switcher'))
-  f.writePkg('@miorin/dsh-collapsed-sidebar-status', swDoc('@miorin/dsh-collapsed-sidebar-status'))
+  f.writePkg('@miorin/dsh-archived-session-viewer', swDoc('@miorin/dsh-archived-session-viewer'))
   f.writePkg('@miorin/dsh-session-title-history', swDoc('@miorin/dsh-session-title-history', true))
 
   const beforeApplyReads = f.registryReads()
@@ -177,7 +177,7 @@ test('standalone POST apply validates baselines, installs missing bundles and ch
   assert.equal(historyOutcome.reason, 'extra-requires')
   // The other two were installed AND enabled!
   assert.equal(applied.snapshot.bundles['@miorin/dsh-workspace-switcher'].rowState, 'active')
-  assert.equal(applied.snapshot.bundles['@miorin/dsh-collapsed-sidebar-status'].rowState, 'active')
+  assert.equal(applied.snapshot.bundles['@miorin/dsh-archived-session-viewer'].rowState, 'active')
   assert.equal(applied.snapshot.bundles['@miorin/dsh-session-title-history'].rowState, 'unselected')
 
   // Stale baseline rejects with 409 before mutating anything.

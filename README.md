@@ -11,7 +11,7 @@ to configure independent DeepSeek Harness plugins by experience:
   Plugins only change when you apply at the end.
   Afterwards this device opens **All settings** first, and you can return to the guide at any time.
 - **Browse bundled presets and DSH tweaks offline**: search and combine bundled presets such
-  as **Switch between projects**, **Handle pending tasks in the sidebar**, **Work in the background**,
+  as **Switch between projects**, **Look after every session from the sidebar**, **Work in the background**,
   **After a session is archived**, **Find sessions quickly**, and **Use DSH on a phone**,
   plus a dedicated **DSH tweaks** section grouping lightweight DSH interaction, session, appearance,
   shortcut, preset, and plugin-management tweaks with per-group tri-state toggles.

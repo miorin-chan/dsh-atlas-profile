@@ -23,7 +23,6 @@ const HOST_ANCHORS: Readonly<Record<string, readonly string[]>> = {
   'sidebar-list': ['[data-slot="sidebar.workspaces"]', '[data-sidebar-sessions]', 'aside nav', 'aside [role="list"]'],
   'session-menu': ['[data-session-menu-trigger]', 'header button[aria-haspopup="menu"]'],
   'right-panel': ['[data-rightbar-col]', '[data-panel="right"]'],
-  'workspace-switcher': ['button[aria-label*="搜索"]', 'button[aria-label*="Search"]'],
   'activity-hub': ['section.dah', '[data-dsh-activity-hub-pill]'],
   'collapsed-sidebar-status': ['[data-dsh-collapsed-sidebar-status-pill]'],
   'workspace-title-badge': ['[data-session-workspace-label]'],
