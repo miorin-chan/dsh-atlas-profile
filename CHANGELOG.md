@@ -28,6 +28,7 @@
 - Stack the workspace presets in one column at every width.
 - Put the view switch and the search field on one line, with both filters inside the field.
   The switch makes room while a search is under way.
+- Include **Last interaction time** in the bundled catalog under **Sessions**.
 - Mark a guide step as done only when it was answered.
 - Reword install counts and the welcome summary so that they read correctly for one item in every language.
 - Reword the archive preset (“After a session is archived” / 「当会话归档之后」) and the wrap-up guide step subtitle.

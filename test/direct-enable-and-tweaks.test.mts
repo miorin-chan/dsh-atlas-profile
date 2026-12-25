@@ -102,12 +102,12 @@ function makeHostFixture(opts: {
   }
 }
 
-test('bundled catalog covers the 52 offered plugins (18 core + 34 tweaks) across unified 8 purpose groups', () => {
-  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 52)
+test('bundled catalog covers the 53 offered plugins (18 core + 35 tweaks) across unified 8 purpose groups', () => {
+  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 53)
   const groups = standardGroups('zh')
   assert.equal(groups.length, 8)
   const tweakOwners = Object.keys(BUNDLED_PACKAGE_FALLBACKS).filter(isTweakOwner)
-  assert.equal(tweakOwners.length, 34)
+  assert.equal(tweakOwners.length, 35)
   // Phone composer tweaks declare mobile platform so group switches never pull them in.
   assert.equal(fallbackPlatformOf('@miorin/dsh-mobile-composer-collapse#enabled'), 'mobile')
   assert.equal(fallbackPlatformOf('@miorin/dsh-mobile-composer-focus#enabled'), 'mobile')
