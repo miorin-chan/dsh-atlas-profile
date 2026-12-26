@@ -4,6 +4,12 @@ import { test, type TestContext } from 'node:test'
 import * as React from 'react'
 import * as jsx from 'react/jsx-runtime'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import {
+  assertEightLocaleParity,
+  createMemoryStorage,
+  createTestContext,
+  loadClientBundle,
+} from '@miorin/dsh-plugin-test-kit'
 import { parseDeclaration } from '../lib/contract.js'
 import { PROFILE_ROUTE, type StandaloneSnapshot } from '../lib/planner.js'
 import {
@@ -17,14 +23,6 @@ const viewSetting = `${viewOwner}#default-view`
 
 const globals = globalThis as Record<string, any>
 globals.IS_REACT_ACT_ENVIRONMENT = true
-let registration: {
-  id: string
-  factory: (require: (name: string) => unknown) => { inject: string[], apply: (ctx: unknown) => void }
-}
-globals.window = { __ModuleLoader__: { load: (entry: typeof registration) => { registration = entry } } }
-await import('../client.js')
-delete globals.window
-assert.equal(registration!.id, '@miorin/dsh-atlas-profile')
 const primitives = {
   Button: 'button', StateDot: 'span', Switch: 'switch-stub', Checkbox: 'checkbox-stub',
   Modal: ({ children, footer }: { children: React.ReactNode; footer: React.ReactNode }) =>
@@ -32,12 +30,13 @@ const primitives = {
   IconCheckCircleOutlineRegular: 'svg', IconCheckOutlineRegular: 'svg', IconChevronDownOutlineRegular: 'svg', IconSearchOutlineRegular: 'svg', IconRefreshOutlineRegular: 'svg', IconChevronUpOutlineRegular: 'svg',
   IconRightUpOutlineRegular: 'svg', IconCloseOutlineRegular: 'svg', IconFlatListOutlineRegular: 'svg',
 }
-const plugin = registration!.factory(id => {
-  if (id === 'react') return React
-  if (id === 'react/jsx-runtime') return jsx
-  if (id === '@deepseek-ai/dsh-client-ui-primitives') return primitives
-  throw new Error(`Unexpected client import ${id}`)
+const bundle = loadClientBundle(new URL('../client.js', import.meta.url), {
+  expectedId: '@miorin/dsh-atlas-profile',
+  react: React,
+  jsxRuntime: jsx,
+  primitives,
 })
+const plugin = bundle.plugin
 
 const viewKey = 'dsh.atlas-profile.view.v1'
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'
@@ -51,71 +50,47 @@ function onDevice(t: TestContext, userAgent: string, maxTouchPoints = 0) {
 }
 
 /** Most tests cover all settings. Pass an empty store to start like a first visit, in the guide. */
-async function mount(t: TestContext, denied: string[] = [], shell?: unknown, storage = new Map([[viewKey, 'all']])) {
+async function mount(t: TestContext, denied: string[] = [], shell?: unknown, storage = createMemoryStorage({ [viewKey]: 'all' })) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    getItem: (key: string) => storage.get(key) ?? null,
-    setItem: (key: string, value: string) => { storage.set(key, value) },
-  } })
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage })
   t.after(() => { previous ? Object.defineProperty(globalThis, 'localStorage', previous) : delete globals.localStorage })
-  const slots = new Map<string, any>()
-  const cleanup: Array<() => void> = []
-  const injections = new Map<string, (scope: { get(name: string): unknown }) => () => void>()
   const close = t.mock.fn()
   const opened: Array<string | undefined> = []
   const startSession = t.mock.fn((_workspace: unknown, _draft: { prompt: string; whenDraftExists: string }) => {})
   const nav = { openBundle: (owner: string) => opened.push(owner), openList: () => opened.push(undefined) }
-  const attach = (name: string, service: unknown) => {
-    const detach = injections.get(name)!({ get(key) { assert.equal(key, name); return service } })
-    cleanup.push(detach)
-    return detach
-  }
-  let labels: Record<string, Record<string, string>> = {}
-  plugin.apply({
-    get: (key: string) => (key === 'pluginNavigation' ? nav : key === 'uiWorkspace' ? { startSession } : undefined),
-    inject(keys: string[], install: (scope: { get(name: string): unknown }) => () => void) {
-      assert.equal(keys.length, 1)
-      assert.ok(keys[0].startsWith('atlas:') || keys[0] === 'atlasUniverse')
-      injections.set(keys[0], install)
-    },
-    effect: (mount: () => () => void) => cleanup.push(mount()),
-    locale: {
-      bind: () => (key: string, args: Record<string, string> = {}) => {
-        assert.ok(labels.zh?.[key], `Unknown translation ${key}`)
-        return labels.zh[key]!.replace(/\{(\w+)\}/g, (_, name) => String(args[name]))
-      },
-      register(namespace: string, values: typeof labels) {
-        assert.equal(namespace, 'dsh-atlas-profile')
-        labels = values
-        return () => { labels = {} }
-      },
-      subscribe: () => () => {},
-      getSnapshot: () => ({ active: 'zh', revision: 1 }),
-    },
-    slots: {
-      inject: (_: string, fn: () => unknown) => fn(),
-      entriesOfSlot: (name: string) => name === 'sidebar.settings' && shell ? [shell] : [],
-      register(meta: { id: string; name: string }, render: (props: unknown) => React.ReactElement) {
-        assert.equal(meta.id, 'atlas-profile')
-        slots.set(meta.name, { meta, render })
-        return () => slots.delete(meta.name)
-      },
+  const ctx = createTestContext({
+    activeLocale: 'zh',
+    services: {
+      pluginNavigation: nav,
+      uiWorkspace: { startSession },
     },
   })
-  assert.equal(slots.size, 3)
-  assert.equal(Object.keys(labels).length, 8)
-  for (const language of Object.values(labels)) {
-    for (const [key, value] of Object.entries(labels.zh)) {
-      assert.ok(language[key], key)
-      assert.deepEqual(language[key].match(/\{\w+\}/g)?.sort(), value.match(/\{\w+\}/g)?.sort(), key)
+  if (shell) {
+    const rawSlots = Object.getPrototypeOf(ctx.slots) as typeof ctx.slots
+    const baseEntriesOfSlot = rawSlots.entriesOfSlot
+    rawSlots.entriesOfSlot = (name: string) => (name === 'sidebar.settings' ? [shell] : baseEntriesOfSlot(name))
+  }
+  const attach = (name: string, service: unknown) => {
+    ctx.setService(name, service)
+    return () => {
+      if (ctx.get(name) === service) ctx.removeService(name)
     }
   }
+  plugin.apply(ctx)
+  assert.equal(ctx.slots.size, 3)
+  for (const name of ['settings.section', 'settings.section.icon', 'shell.overlay']) {
+    assert.equal(ctx.slots.require(name).options.id, 'atlas-profile')
+  }
+  assertEightLocaleParity(ctx.locale.getNamespace('dsh-atlas-profile'))
   let renderer: ReactTestRenderer
   const unmount = async () => act(async () => renderer.unmount())
   async function render(leave: () => void = close) {
     let copy: ReactTestRenderer
     await act(async () => {
-      copy = create(slots.get('settings.section').render({ close: leave, useRemoteAccess: (name: string) => !denied.includes(name) }))
+      copy = create(React.createElement(ctx.slots.require('settings.section').component, {
+        close: leave,
+        useRemoteAccess: (name: string) => !denied.includes(name),
+      }))
     })
     return copy!
   }
@@ -127,9 +102,8 @@ async function mount(t: TestContext, denied: string[] = [], shell?: unknown, sto
   }
   t.after(async () => {
     await unmount()
-    cleanup.forEach(fn => fn())
-    assert.equal(slots.size, 0)
-    assert.deepEqual(labels, {})
+    await ctx.dispose()
+    ctx.assertClean()
   })
   await open()
   const find = (attribute: string, value: string) => renderer.root.findByProps({ [`data-${attribute}`]: value })
@@ -141,7 +115,7 @@ async function mount(t: TestContext, denied: string[] = [], shell?: unknown, sto
   const search = (value: string) => act(async () => find('atlas-search', '').props.onChange({ currentTarget: { value } }))
   const step = (id: string) => act(async () => find('atlas-step', id).props.onClick())
   const show = (view: 'guide' | 'all') => act(async () => find('atlas-view', view).props.onClick())
-  return { open, openCopy, close, opened, startSession, attach, unmount, find, action, click, text, values, search, step, show, slots }
+  return { open, openCopy, close, opened, startSession, attach, unmount, find, action, click, text, values, search, step, show, slots: ctx.slots }
 }
 
 function makeStandaloneSnapshot(empty = false): StandaloneSnapshot {
@@ -1030,7 +1004,7 @@ test('beside a linked list every entry leads there, and a package leads back to 
   }
 
   // Settings shows its own copy. It neither answers the list nor covers its rows.
-  const ui = await mount(t, [], undefined, new Map())
+  const ui = await mount(t, [], undefined, createMemoryStorage())
   let detach: () => void
   await act(async () => { detach = ui.attach('atlasUniverse', universe) })
   await link(true)
@@ -1152,7 +1126,7 @@ test('the guide asks one question at a time, only drafts until review, and steps
       outcomes: cmd.operations.map((op: { itemId: string; owner: string }) => ({ itemId: op.itemId, owner: op.owner, status: 'applied' })),
     })
   })
-  const storage = new Map<string, string>()
+  const storage = createMemoryStorage()
   const ui = await mount(t, [], undefined, storage)
   const pick = (id: string) => act(async () => ui.find('preset', id).findByType('checkbox-stub' as any).props.onChange())
 
@@ -1161,7 +1135,7 @@ test('the guide asks one question at a time, only drafts until review, and steps
   assert.deepEqual(ui.values('atlas-profile-escape'), [])
   assert.deepEqual(ui.values('atlas-companion-banner'), [])
   assert.ok(ui.find('atlas-quick-select', ''))
-  assert.equal(storage.size, 0)
+  assert.equal(storage.length, 0)
 
   // Start the guide -> Question 1 (projects), with explicit negative answer card & fixed Next button.
   await act(async () => ui.find('atlas-guide-start', '').props.onClick())
@@ -1190,7 +1164,7 @@ test('the guide asks one question at a time, only drafts until review, and steps
   await ui.show('all')
   assert.equal(ui.find('preset', 'projects').props['data-state'], 'on')
   assert.deepEqual(ui.values('atlas-guide'), [])
-  assert.equal(storage.get(viewKey), 'all')
+  assert.equal(storage.getItem(viewKey), 'all')
   await ui.show('guide')
   assert.deepEqual(ui.values('atlas-guide'), ['waiting'])
 
@@ -1240,7 +1214,7 @@ test('the guide asks one question at a time, only drafts until review, and steps
 test('the guide offers device preferences only while their plugin runs, and leads to plugins that need their own setup', async t => {
   let currentSnap = buildBundledSnap([])
   t.mock.method(globalThis, 'fetch', async () => Response.json(currentSnap))
-  const ui = await mount(t, [], undefined, new Map())
+  const ui = await mount(t, [], undefined, createMemoryStorage())
   const listView = '@miorin/dsh-session-list-toggle#default-view', wide = '@miorin/dsh-aggressive-sidebar#wide-layout'
 
   await act(async () => ui.find('atlas-guide-start', '').props.onClick())
@@ -1280,7 +1254,7 @@ test('the guide leaves out the preset card when the host offers none for a step'
   const snap = buildBundledSnap([]), card = /"className":"ap-scene-stack"/
   let presets = snap.presets
   t.mock.method(globalThis, 'fetch', async () => Response.json({ ...snap, presets }))
-  const ui = await mount(t, [], undefined, new Map())
+  const ui = await mount(t, [], undefined, createMemoryStorage())
   await act(async () => ui.find('atlas-guide-start', '').props.onClick())
   await ui.step('window')
   assert.match(ui.text(), card)
@@ -1392,7 +1366,7 @@ test('Universe banner stays out of guide, is dismissible in All settings, and hi
   })
 
   // Guide stays clean: no Universe banner and no jump link. Switching to All settings reveals the banner.
-  const storage = new Map<string, string>()
+  const storage = createMemoryStorage()
   const ui = await mount(t, [], undefined, storage)
   assert.deepEqual(ui.values('atlas-companion-banner'), [])
   await ui.show('all')
@@ -1429,13 +1403,13 @@ test('Universe banner stays out of guide, is dismissible in All settings, and hi
   // Dismissing the banner remembers locally and collapses it into a quiet footer line.
   await ui.unmount()
   snap = baseSnap
-  const dismissStore = new Map([[viewKey, 'all']])
+  const dismissStore = createMemoryStorage({ [viewKey]: 'all' })
   const uiDismiss = await mount(t, [], undefined, dismissStore)
   assert.deepEqual(uiDismiss.values('atlas-companion-banner'), ['universe'])
   await uiDismiss.click('dismiss-universe-banner')
   assert.deepEqual(uiDismiss.values('atlas-companion-banner'), [])
   assert.deepEqual(uiDismiss.values('atlas-companion-quiet'), ['universe'])
-  assert.equal(dismissStore.get('dsh.atlas-profile.dismiss-universe.v1'), '1')
+  assert.equal(dismissStore.getItem('dsh.atlas-profile.dismiss-universe.v1'), '1')
   await uiDismiss.unmount()
 
   // Installed but disabled Universe must not show the install banner.
@@ -1472,7 +1446,7 @@ test('unified purpose groups, location and tweaks-only filters, guide quick-comm
   })
 
   // 1. Fresh guide welcome: quick-common stages presets and jumps to review. Choosing the list preset unlocks list-view on step 4.
-  const ui = await mount(t, [], undefined, new Map())
+  const ui = await mount(t, [], undefined, createMemoryStorage())
   assert.deepEqual(ui.values('atlas-guide'), ['welcome'])
   await act(async () => { ui.find('atlas-quick-select', '').props.onClick() })
   assert.deepEqual(ui.values('atlas-guide'), ['review'])
@@ -1651,7 +1625,7 @@ test('settings for one platform wait at the bottom, and only that device sees th
 test('on a phone the guide offers the phone preset and the phone section leads the bottom of the page', async t => {
   onDevice(t, IPHONE, 5)
   t.mock.method(globalThis, 'fetch', async () => Response.json(buildBundledSnap([])))
-  const ui = await mount(t, [], undefined, new Map())
+  const ui = await mount(t, [], undefined, createMemoryStorage())
   await act(async () => { ui.find('atlas-quick-select', '').props.onClick() })
   await ui.step('window')
   assert.deepEqual(ui.values('preset'), ['session-list', 'mobile'])
@@ -1705,13 +1679,13 @@ test('SpotlightOverlay mounts on shell.overlay, highlights exact landmarks or fa
   })
 
   // Mount both the Settings section AND the shell.overlay Spotlight component.
-  const ui = await mount(t, [], undefined, new Map())
+  const ui = await mount(t, [], undefined, createMemoryStorage())
   const overlayEntry = ui.slots.get('shell.overlay')
   assert.ok(overlayEntry)
   let overlayTree: ReturnType<typeof create>
-  await act(async () => { overlayTree = create(React.createElement(overlayEntry.render, {})) })
-  t.after(() => act(() => { overlayTree.unmount() }))
-  assert.equal(overlayTree!.toJSON(), null, 'renders nothing at idle')
+  await act(async () => { overlayTree = create(React.createElement(overlayEntry.component, {})) })
+  try {
+    assert.equal(overlayTree!.toJSON(), null, 'renders nothing at idle')
 
   // 1. Apply a single tourable item first: Done screen keeps inline Take-me-there without a duplicate bottom tour button.
   await act(async () => { ui.find('atlas-guide-start', '').props.onClick() })
@@ -1779,6 +1753,9 @@ test('SpotlightOverlay mounts on shell.overlay, highlights exact landmarks or fa
   // 4. Pressing Escape closes Spotlight cleanly.
   await act(async () => { for (const fn of keyListeners) fn({ key: 'Escape', preventDefault() {}, stopPropagation() {} }) })
   assert.equal(overlayTree!.toJSON(), null, 'Escape dismisses Spotlight')
+  } finally {
+    await act(async () => { overlayTree.unmount() })
+  }
 })
 
 test('preset locate highlight animates the row directly when two-way link is off, and ::before when it is on', async t => {
@@ -1809,31 +1786,33 @@ test('preset locate highlight animates the row directly when two-way link is off
     linked: () => linked, locate() {},
     follow(next: typeof show) { show = next; return () => { show = undefined } },
   }
-  const ui = await mount(t, [], undefined, new Map())
+  const ui = await mount(t, [], undefined, createMemoryStorage())
   await act(async () => { ui.attach('atlasUniverse', universe) })
   await ui.unmount()
   let copy: ReactTestRenderer
   await act(async () => {
-    copy = create(ui.slots.get('settings.section').render({ close: stay, useRemoteAccess: () => true }), {
+    copy = create(React.createElement(ui.slots.require('settings.section').component, { close: stay, useRemoteAccess: () => true }), {
       createNodeMock: el => el.props?.['data-atlas-profile'] !== undefined ? mockPage : null,
     })
   })
-  t.after(() => act(() => { copy.unmount() }))
+  try {
+    // With two-way link OFF (normal starter-route jump), row has no .ap-locate so point() animates the row directly.
+    hasLocateChild = false
+    await act(async () => { show!('preset:focus', 0) })
+    assert.equal(animateCalls.length, 1)
+    assert.equal(animateCalls[0].options.pseudoElement, undefined)
+    assert.ok(String((animateCalls[0].frames as any)[0].boxShadow).includes('var(--ap-accent)'))
 
-  // With two-way link OFF (normal starter-route jump), row has no .ap-locate so point() animates the row directly.
-  hasLocateChild = false
-  await act(async () => { show!('preset:focus', 0) })
-  assert.equal(animateCalls.length, 1)
-  assert.equal(animateCalls[0].options.pseudoElement, undefined)
-  assert.ok(String((animateCalls[0].frames as any)[0].boxShadow).includes('var(--ap-accent)'))
-
-  // With two-way link ON, row has .ap-locate so point() animates ::before.
-  hasLocateChild = true
-  linked = true
-  await act(async () => { for (const notify of [...listeners]) notify() })
-  await act(async () => { show!('preset:focus', 0) })
-  assert.equal(animateCalls.length, 2)
-  assert.equal(animateCalls[1].options.pseudoElement, '::before')
+    // With two-way link ON, row has .ap-locate so point() animates ::before.
+    hasLocateChild = true
+    linked = true
+    await act(async () => { for (const notify of [...listeners]) notify() })
+    await act(async () => { show!('preset:focus', 0) })
+    assert.equal(animateCalls.length, 2)
+    assert.equal(animateCalls[1].options.pseudoElement, '::before')
+  } finally {
+    await act(async () => { copy.unmount() })
+  }
 })
 
 test('a search takes over the place of the view switch only when both share a line', async t => {
