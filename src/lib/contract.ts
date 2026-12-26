@@ -1,9 +1,15 @@
 /** Generic version 1 Atlas settings contract: pure types, strict parsing, and preference helpers. */
 
 import { isPlatform, type Platform } from './platform.js'
+import {
+  ATLAS_PREFERENCE_CONTRACT_VERSION,
+  sameSavedPreference,
+  type AtlasPreferenceValue,
+  type SavedPreference,
+} from './preferences-bridge.js'
 import { normalizeSurfaces, type SurfaceId } from './surfaces.js'
 
-export const CONTRACT_VERSION = 1 as const
+export const CONTRACT_VERSION = ATLAS_PREFERENCE_CONTRACT_VERSION
 export const PROFILE_OWNER = '@miorin/dsh-atlas-profile'
 export const MAX_DECLARATION_BYTES = 256 * 1024
 export const MAX_SVG_BYTES = 256 * 1024
@@ -14,12 +20,9 @@ export const ACTIVITY_HUB_INBOX = '@miorin/dsh-activity-hub#inbox'
 
 export type LocalizedText = Record<string, string>
 export type PreferenceScope = 'profile' | 'device'
-export type PreferenceValue = string | boolean
+export type PreferenceValue = AtlasPreferenceValue
 export type SettingControl = 'switch' | 'choice' | 'detail'
-export type SavedPreference<T extends PreferenceValue = PreferenceValue> =
-  | { state: 'explicit'; value: T }
-  | { state: 'inherited'; value?: T }
-  | { state: 'unavailable'; reason: string }
+export { type SavedPreference }
 
 export interface PreferenceSpec { id: string; scope: PreferenceScope; values: PreferenceValue[] }
 export interface OptionRef { item: string; option: string }
@@ -314,12 +317,7 @@ export function parseDeclaration(input: unknown, expectedOwner: string, locale =
 
 // ---- Shared preference comparison, timeout, accessor & option-matching helpers ----
 
-export function sameSaved(a?: SavedPreference, b?: SavedPreference): boolean {
-  if (!a && !b) return true
-  if (!a || !b || a.state !== b.state) return false
-  if (a.state === 'unavailable' && b.state === 'unavailable') return a.reason === b.reason
-  return 'value' in a && 'value' in b && a.value === b.value
-}
+export const sameSaved = sameSavedPreference
 
 export async function bounded<T>(result: T | Promise<T>, timeoutMs = PREF_TIMEOUT_MS): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined

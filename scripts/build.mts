@@ -168,7 +168,10 @@ if (clientEntry !== undefined) {
 // imports pointing at the emitted modules.
 for (const path of await filesIn('src/lib')) {
   if (!path.endsWith('.ts') || path.endsWith('.d.ts')) continue
-  const code = await compileModule(resolve(ROOT, 'src/lib', path), { format: 'esm', platform: 'node', target: 'es2022' }, moduleBanner)
+  const entry = resolve(ROOT, 'src/lib', path)
+  const code = path === 'preferences-bridge.ts'
+    ? await compile(entry, { format: 'esm', platform: 'node', target: 'es2022', external: HOST_EXTERNAL }, moduleBanner)
+    : await compileModule(entry, { format: 'esm', platform: 'node', target: 'es2022' }, moduleBanner)
   targets.push({ file: `lib/${path.replace(/\.ts$/, '.js')}`, content: code })
 }
 
