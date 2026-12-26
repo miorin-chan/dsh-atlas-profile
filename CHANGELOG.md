@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2 — 2026-12-26
+
+- Install missing preset plugins, DSH tweaks, and Atlas Universe by the exact version shown in preview,
+  so package-manager release-age filters cannot substitute an older incompatible release.
+- Surface sanitized host and package-manager error details on failed preview, apply, direct-enable,
+  and Atlas Universe install items.
+
 ## 0.2.1 — 2026-12-26
 
 - Fold **Session menu** into **Sidebar list**, where the menu of a session opens.
