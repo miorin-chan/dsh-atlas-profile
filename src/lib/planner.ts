@@ -116,14 +116,14 @@ export interface ApplyCommand {
 export interface PreviewInstallsCommand { version: 1; action: 'preview-installs'; locale: string; owners: string[] }
 export interface InstallPreviewPackage {
   owner: string; status: 'ready' | 'already-installed' | 'unavailable' | 'failed'
-  version?: string; registry?: string; reason?: string
+  version?: string; registry?: string; reason?: string; detail?: string
 }
 export interface InstallPreviewResponse {
   version: 1; status: 'ready' | 'already-installed' | 'partial' | 'failed'
   ticket?: string; packages: InstallPreviewPackage[]; snapshot?: StandaloneSnapshot
 }
 export type ItemOutcomeStatus = 'applied' | 'skipped' | 'installed-only' | 'restart-required' | 'stale' | 'conflict' | 'failed' | 'unverified' | 'not-run'
-export interface ItemApplyOutcome { itemId: string; owner: string; status: ItemOutcomeStatus; reason?: string }
+export interface ItemApplyOutcome { itemId: string; owner: string; status: ItemOutcomeStatus; reason?: string; detail?: string }
 export interface ApplyResponse {
   version: 1; status: 'applied' | 'partial' | 'stale' | 'conflict' | 'restart-required' | 'failed' | 'unverified'
   outcomes: ItemApplyOutcome[]; snapshot?: StandaloneSnapshot; error?: string
@@ -133,11 +133,11 @@ export interface InstallUniverseCommand { version: 1; action: 'install-universe'
 export interface UniversePreviewResponse {
   version: 1; status: 'ready' | 'already-installed' | 'unavailable' | 'failed'
   ticket?: string; owner?: typeof UNIVERSE_OWNER; packageVersion?: string; registry?: string; description?: string
-  reason?: string; snapshot?: StandaloneSnapshot
+  reason?: string; detail?: string; snapshot?: StandaloneSnapshot
 }
 export interface UniverseInstallResponse {
   version: 1; status: 'applied' | 'already-installed' | 'restart-required' | 'stale' | 'conflict' | 'failed'
-  reason?: string; snapshot?: StandaloneSnapshot
+  reason?: string; detail?: string; snapshot?: StandaloneSnapshot
 }
 
 interface ItemCtx {
@@ -667,15 +667,17 @@ export function parseInstallPreviewResponse(input: unknown): InstallPreviewRespo
     throw Error('Invalid install preview response')
   }
   const packages: InstallPreviewPackage[] = res.packages.map((raw, i) => {
-    const p = checkAllowedKeys(raw, `packages[${i}]`, ['owner', 'status'], ['version', 'registry', 'reason'])
+    const p = checkAllowedKeys(raw, `packages[${i}]`, ['owner', 'status'], ['version', 'registry', 'reason', 'detail'])
     if (!isPackageName(p.owner) || typeof p.status !== 'string' || !VALID_PREVIEW_PKG.has(p.status as InstallPreviewPackage['status'])) {
       throw Error(`Invalid install preview package[${i}]`)
     }
+    if (p.detail !== undefined && typeof p.detail !== 'string') throw Error(`Invalid install preview package[${i}].detail`)
     return {
       owner: p.owner, status: p.status as InstallPreviewPackage['status'],
       ...(typeof p.version === 'string' && p.version ? { version: p.version } : {}),
       ...(typeof p.registry === 'string' && p.registry ? { registry: p.registry } : {}),
       ...(typeof p.reason === 'string' && p.reason ? { reason: p.reason } : {}),
+      ...(typeof p.detail === 'string' && p.detail ? { detail: p.detail } : {}),
     }
   })
   const snapshot = res.snapshot !== undefined ? parseSnapshotResponse(res.snapshot) : undefined
@@ -689,9 +691,20 @@ export function parseInstallPreviewResponse(input: unknown): InstallPreviewRespo
 export function parseApplyResponse(input: unknown): ApplyResponse {
   const res = checkAllowedKeys(input, 'apply response', ['version', 'status', 'outcomes'], ['snapshot', 'error'])
   if (res.version !== CONTRACT_VERSION || typeof res.status !== 'string' || !Array.isArray(res.outcomes)) throw Error('Invalid apply response')
+  const outcomes: ItemApplyOutcome[] = res.outcomes.map((raw, i) => {
+    if (!isPlainObject(raw) || typeof raw.itemId !== 'string' || typeof raw.owner !== 'string' || typeof raw.status !== 'string') {
+      throw Error(`Invalid apply outcome[${i}]`)
+    }
+    if (raw.detail !== undefined && typeof raw.detail !== 'string') throw Error(`Invalid apply outcome[${i}].detail`)
+    return {
+      itemId: raw.itemId, owner: raw.owner, status: raw.status as ItemApplyOutcome['status'],
+      ...(typeof raw.reason === 'string' && raw.reason ? { reason: raw.reason } : {}),
+      ...(typeof raw.detail === 'string' && raw.detail ? { detail: raw.detail } : {}),
+    }
+  })
   const snapshot = res.snapshot !== undefined ? parseSnapshotResponse(res.snapshot) : undefined
   return {
-    version: 1, status: res.status as ApplyResponse['status'], outcomes: structuredClone(res.outcomes) as ItemApplyOutcome[],
+    version: 1, status: res.status as ApplyResponse['status'], outcomes,
     ...(snapshot ? { snapshot } : {}), ...(typeof res.error === 'string' ? { error: res.error } : {}),
   }
 }
@@ -717,12 +730,13 @@ const VALID_UNIVERSE_PREVIEW = new Set<UniversePreviewResponse['status']>(['read
 const VALID_UNIVERSE_INSTALL = new Set<UniverseInstallResponse['status']>(['applied', 'already-installed', 'restart-required', 'stale', 'conflict', 'failed'])
 
 export function parseUniversePreviewResponse(input: unknown): UniversePreviewResponse {
-  const res = checkAllowedKeys(input, 'universe preview response', ['version', 'status'], ['ticket', 'owner', 'packageVersion', 'registry', 'description', 'reason', 'snapshot'])
+  const res = checkAllowedKeys(input, 'universe preview response', ['version', 'status'], ['ticket', 'owner', 'packageVersion', 'registry', 'description', 'reason', 'detail', 'snapshot'])
   if (res.version !== CONTRACT_VERSION || typeof res.status !== 'string' || !VALID_UNIVERSE_PREVIEW.has(res.status as UniversePreviewResponse['status'])) {
     throw Error('Invalid universe preview response')
   }
   const status = res.status as UniversePreviewResponse['status']
   const snapshot = res.snapshot !== undefined ? parseSnapshotResponse(res.snapshot) : undefined
+  if (res.detail !== undefined && typeof res.detail !== 'string') throw Error('Invalid universe preview response detail')
   if (status === 'ready') {
     if (typeof res.ticket !== 'string' || !res.ticket.trim() || res.owner !== UNIVERSE_OWNER || typeof res.packageVersion !== 'string' || !res.packageVersion.trim()) {
       throw Error('Invalid ready universe preview')
@@ -736,19 +750,22 @@ export function parseUniversePreviewResponse(input: unknown): UniversePreviewRes
   return {
     version: 1, status,
     ...(typeof res.reason === 'string' ? { reason: res.reason } : {}),
+    ...(typeof res.detail === 'string' && res.detail ? { detail: res.detail } : {}),
     ...(snapshot ? { snapshot } : {}),
   }
 }
 
 export function parseUniverseInstallResponse(input: unknown): UniverseInstallResponse {
-  const res = checkAllowedKeys(input, 'universe install response', ['version', 'status'], ['reason', 'snapshot'])
+  const res = checkAllowedKeys(input, 'universe install response', ['version', 'status'], ['reason', 'detail', 'snapshot'])
   if (res.version !== CONTRACT_VERSION || typeof res.status !== 'string' || !VALID_UNIVERSE_INSTALL.has(res.status as UniverseInstallResponse['status'])) {
     throw Error('Invalid universe install response')
   }
+  if (res.detail !== undefined && typeof res.detail !== 'string') throw Error('Invalid universe install response detail')
   const snapshot = res.snapshot !== undefined ? parseSnapshotResponse(res.snapshot) : undefined
   return {
     version: 1, status: res.status as UniverseInstallResponse['status'],
     ...(typeof res.reason === 'string' ? { reason: res.reason } : {}),
+    ...(typeof res.detail === 'string' && res.detail ? { detail: res.detail } : {}),
     ...(snapshot ? { snapshot } : {}),
   }
 }

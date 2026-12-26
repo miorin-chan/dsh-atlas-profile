@@ -1,5 +1,6 @@
 /** Client-side state store for the standalone Atlas Profile settings page. */
 import { createClientPreferences } from './client-preferences.js'
+import { formatErrorDetail } from './diagnostic.js'
 import {
   PROFILE_ROUTE, buildApplyCommandForChanges, evaluatePlan, parseApplyResponse,
   parseInstallPreviewResponse, parseSnapshotResponse, parseUniverseInstallResponse,
@@ -37,7 +38,7 @@ export interface StandaloneStoreState {
   outcomes?: ItemApplyOutcome[]
   notice?: { count: number; status: ApplyResponse['status'] }
   lastApplied?: AppliedSummary
-  dismissedNotice?: boolean; error?: 'load-failed' | 'stale' | 'unverified'
+  dismissedNotice?: boolean; error?: 'load-failed' | 'stale' | 'unverified'; errorDetail?: string
 }
 
 export interface StandaloneTransport {
@@ -58,7 +59,7 @@ export function createHttpTransport(): StandaloneTransport {
   return {
     async fetchSnapshot(locale: string) {
       const res = await fetcher()(`${PROFILE_ROUTE}?locale=${encodeURIComponent(locale)}`, { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
-      if (!res.ok) throw Error(`Snapshot unavailable (${res.status})`)
+      if (!res.ok) throw Error(`Snapshot unavailable (HTTP ${res.status})`)
       return parseSnapshotResponse(await res.json())
     },
     async applyHost(command: ApplyCommand) {
@@ -67,7 +68,10 @@ export function createHttpTransport(): StandaloneTransport {
         body: JSON.stringify(command), signal: AbortSignal.timeout(90_000),
       })
       const data = await res.json().catch(() => null)
-      if (!data) throw Error(`Apply failed (${res.status})`)
+      if (!data) throw Error(`Apply failed (HTTP ${res.status})`)
+      if (!res.ok && typeof data === 'object' && data !== null && typeof (data as { error?: unknown }).error === 'string' && !Array.isArray((data as { outcomes?: unknown }).outcomes)) {
+        throw Error(`Apply failed (HTTP ${res.status}: ${(data as { error: string }).error})`)
+      }
       return parseApplyResponse(data)
     },
     async previewInstalls(locale: string, owners: string[]) {
@@ -77,7 +81,7 @@ export function createHttpTransport(): StandaloneTransport {
         signal: AbortSignal.timeout(30_000),
       })
       const data = await res.json().catch(() => null)
-      if (!data) throw Error(`Preview installs failed (${res.status})`)
+      if (!data) throw Error(`Preview installs failed (HTTP ${res.status})`)
       return parseInstallPreviewResponse(data)
     },
     async previewUniverse(locale: string) {
@@ -87,7 +91,7 @@ export function createHttpTransport(): StandaloneTransport {
         signal: AbortSignal.timeout(20_000),
       })
       const data = await res.json().catch(() => null)
-      if (!data) throw Error(`Preview failed (${res.status})`)
+      if (!data) throw Error(`Preview failed (HTTP ${res.status})`)
       return parseUniversePreviewResponse(data)
     },
     async installUniverse(locale: string, ticket: string) {
@@ -97,7 +101,7 @@ export function createHttpTransport(): StandaloneTransport {
         signal: AbortSignal.timeout(120_000),
       })
       const data = await res.json().catch(() => null)
-      if (!data) throw Error(`Install failed (${res.status})`)
+      if (!data) throw Error(`Install failed (HTTP ${res.status})`)
       return parseUniverseInstallResponse(data)
     },
   }
@@ -156,15 +160,15 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
       syncWatchers(reply)
       await prefs.refreshAll()
       if (disposed || turn !== sequence) return
-      recompute({ mode: 'standalone', snapshot: reply, refreshing: false, error: state.error === 'load-failed' ? undefined : state.error })
-    } catch {
-      if (!disposed && turn === sequence) publish({ ...state, mode: state.snapshot ? 'standalone' : 'failed', refreshing: false, error: state.error ?? 'load-failed' })
+      recompute({ mode: 'standalone', snapshot: reply, refreshing: false, error: state.error === 'load-failed' ? undefined : state.error, ...(state.error === 'load-failed' ? { errorDetail: undefined } : {}) })
+    } catch (err) {
+      if (!disposed && turn === sequence) publish({ ...state, mode: state.snapshot ? 'standalone' : 'failed', refreshing: false, error: state.error ?? 'load-failed', errorDetail: formatErrorDetail(err) })
     }
   }
 
   function editDraft(fn: (snap: StandaloneSnapshot, dev: ClientPreferencesMap, draft: DraftState) => DraftState) {
     if (disposed || state.busy || state.refreshing || !state.snapshot || state.error === 'unverified') return
-    recompute({ draft: fn(state.snapshot, prefs.snapshot(), state.draft), notice: undefined, outcomes: undefined, dismissedNotice: false })
+    recompute({ draft: fn(state.snapshot, prefs.snapshot(), state.draft), notice: undefined, outcomes: undefined, dismissedNotice: false, errorDetail: undefined })
   }
 
   async function apply(
@@ -206,6 +210,7 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
     })
     let draft = { ...state.draft }, latest = snapshot, appliedCount = 0, lockUnverified = false, hasFreshSnap = false
     let status: ApplyResponse['status'] = 'applied', restart = false, aborted = false
+    let errorDetail: string | undefined
     const outcomes: ItemApplyOutcome[] = [], failedOwners = new Set<string>(), failedItems = new Set<string>()
     const freshlyEnabledOwners = new Set<string>()
     const recordOutcome = (next: ItemApplyOutcome) => {
@@ -302,7 +307,11 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
           } else { if (wrote) appliedCount++; recordOutcome({ itemId: ch.itemId, owner: ch.owner, status: wrote ? 'applied' : 'skipped' }); delete draft[ch.itemId] }
         }
       }
-    } catch { if (disposed || turn !== sequence) return; status = 'unverified'; lockUnverified = true }
+    } catch (err) {
+      if (disposed || turn !== sequence) return
+      status = 'unverified'; lockUnverified = true
+      errorDetail = formatErrorDetail(err)
+    }
 
     if (!hasFreshSnap || status !== 'applied' || lockUnverified) {
       const verified = await transport.fetchSnapshot(locale).catch(() => undefined)
@@ -321,6 +330,7 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
       mode: 'standalone', snapshot: latest, draft, busy: false, applyingPhase: undefined, applyingProgress: undefined, outcomes,
       notice: { count: appliedCount, status }, lastApplied, dismissedNotice: false,
       error: lockUnverified ? 'unverified' : status === 'stale' ? 'stale' : undefined,
+      errorDetail,
     })
   }
 
@@ -367,7 +377,7 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
       recompute({ draft: restoreBaselineDraft(state.snapshot, prefs.snapshot(), state.lastApplied.baseline), notice: undefined, outcomes: undefined, dismissedNotice: false })
     },
     revertItem(id: string) { if (!disposed && !state.busy) { prefs.clearError(id); recompute({ draft: revertItemDraft(state.draft, id), notice: undefined, outcomes: undefined, dismissedNotice: false }) } },
-    async cancel() { if (!disposed && !state.busy) { prefs.clearError(); recompute({ draft: {}, refreshing: true, notice: undefined, outcomes: undefined, dismissedNotice: false, error: undefined }); await refresh() } },
+    async cancel() { if (!disposed && !state.busy) { prefs.clearError(); recompute({ draft: {}, refreshing: true, notice: undefined, outcomes: undefined, dismissedNotice: false, error: undefined, errorDetail: undefined }); await refresh() } },
     dismissNotice() { if (!disposed) publish({ ...state, dismissedNotice: true }) },
     snapshot: () => state,
     subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l) } },

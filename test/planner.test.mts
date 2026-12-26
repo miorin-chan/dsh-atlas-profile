@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseDeclaration, type SavedPreference } from '../lib/contract.js'
+import { formatChangeFailure } from '../lib/diagnostic.js'
 import {
-  buildApplyCommand, evaluatePlan, parseApplyCommand, parseSnapshotResponse,
+  buildApplyCommand, evaluatePlan, parseApplyCommand, parseApplyResponse, parseInstallPreviewResponse,
+  parseSnapshotResponse, parseUniverseInstallResponse, parseUniversePreviewResponse,
   revertItemDraft, searchPlan, selectItemDraft, toggleCollectionDraft, togglePresetDraft,
   type BundleStatus, type ClientPreferencesMap, type DraftState, type SnapshotItem, type StandaloneSnapshot,
 } from '../lib/planner.js'
@@ -310,6 +312,40 @@ test('searchPlan matches localized titles, keywords, option labels and package n
     assert.throws(() => parseSnapshotResponse(bad))
   }
   assert.throws(() => parseApplyCommand({ ...cmd, operations: [] }))
+
+  assert.equal(parseInstallPreviewResponse({
+    version: 1, status: 'failed',
+    packages: [{ owner: '@miorin/dsh-session-draft', status: 'failed', reason: 'not-found', detail: '404 Not Found' }],
+  }).packages[0].detail, '404 Not Found')
+  assert.throws(() => parseInstallPreviewResponse({
+    version: 1, status: 'failed',
+    packages: [{ owner: '@miorin/dsh-session-draft', status: 'failed', detail: 123 }],
+  }))
+  assert.equal(parseApplyResponse({
+    version: 1, status: 'failed',
+    outcomes: [{ itemId: '@miorin/dsh-session-draft#enabled', owner: '@miorin/dsh-session-draft', status: 'failed', detail: 'boom' }],
+  }).outcomes[0].detail, 'boom')
+  assert.throws(() => parseApplyResponse({
+    version: 1, status: 'failed',
+    outcomes: [{ itemId: '@miorin/dsh-session-draft#enabled', owner: '@miorin/dsh-session-draft', status: 'failed', detail: false }],
+  }))
+  assert.equal(parseUniversePreviewResponse({ version: 1, status: 'failed', reason: 'network', detail: 'ECONNRESET' }).detail, 'ECONNRESET')
+  assert.throws(() => parseUniversePreviewResponse({ version: 1, status: 'failed', detail: {} }))
+  assert.equal(parseUniverseInstallResponse({ version: 1, status: 'failed', reason: 'incompatible-version', detail: 'bad dsh' }).detail, 'bad dsh')
+  assert.throws(() => parseUniverseInstallResponse({ version: 1, status: 'failed', detail: [] }))
+
+  const diag = formatChangeFailure({
+    changed: false, application: 'failed', stage: 'install', target: '@miorin/dsh-session-draft',
+    packageResult: {
+      exitCode: 1, truncated: false, logPath: '/tmp/pnpm.log',
+      output: [
+        'Progress: resolved 1, reused 0, downloaded 0, added 0',
+        'dsh: installation rejected: incompatible at /Users/alice/x from https://u:pw@registry.example/',
+        'dsh: restored package.json, pnpm-lock.yaml, and node_modules.',
+      ].join('\n'),
+    },
+  })
+  assert.equal(diag, 'dsh: installation rejected: incompatible at <local-path> from https://registry.example/')
 })
 
 test('bundled presets only name packages Profile can install offline, and the phone preset leaves desktop input alone', () => {

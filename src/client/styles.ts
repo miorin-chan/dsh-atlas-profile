@@ -212,9 +212,10 @@ const BASE_CSS = `
   --ap-list-height: min(246px, 32dvh);
   max-height: var(--ap-list-height); height: calc-size(auto, min(size, var(--ap-list-height)));
 }
-[data-atlas-profile] .ap-outcomes { max-height: min(132px, 18dvh); }
+[data-atlas-profile] .ap-outcomes { max-height: min(220px, 26dvh); }
 [data-atlas-profile] .ap-outcomes:last-child { border-bottom: 0; }
 [data-atlas-profile] :is(.ap-changes,.ap-outcomes) li { min-height: 32px; padding-block: 5px; line-height: 19px; }
+[data-atlas-profile] .ap-outcomes li { flex-wrap: wrap; }
 [data-atlas-profile] .ap-changes li { min-height: 38px; padding-block: 6px; }
 [data-atlas-profile] :is(.ap-changes,.ap-outcomes) li + li { border-top: var(--ap-divider); }
 [data-atlas-profile] :is(.ap-changes,.ap-outcomes) li span:nth-child(2) {
@@ -225,6 +226,15 @@ const BASE_CSS = `
 [data-atlas-profile] .ap-controls { flex: none; }
 [data-atlas-profile] .ap-bar[data-review] { max-height: 70dvh; }
 [data-atlas-profile] .ap-bar[data-review] .ap-changes { --ap-list-height: min(420px, 50dvh); }
+[data-atlas-profile] .ap-bar[data-review] .ap-outcomes { max-height: min(300px, 36dvh); }
+:is([data-atlas-profile],.ap-install-dialog) .ap-outcome-detail {
+  flex-basis: 100%; box-sizing: border-box; margin: 4px 0 0; padding: 6px 10px; max-height: 140px; overflow: auto;
+  white-space: pre-wrap; overflow-wrap: anywhere; border-radius: var(--dsw-radius-sm, 6px);
+  background: var(--dsw-alias-bg-module-platform);
+  border-inline-start: 2px solid var(--dsw-alias-state-error-primary, var(--dsw-alias-state-warn-primary));
+  color: var(--dsw-alias-label-secondary); font-family: var(--dsw-font-family-code, ui-monospace, monospace);
+  font-size: 12px; line-height: 17px;
+}
 [data-atlas-profile] :is([data-atlas-details],.ap-back) { margin-inline-start: -6px; padding-inline: 6px; color: var(--ap-secondary); }
 :is([data-atlas-profile],.ap-install-dialog) .ap-actions {
   display: flex; gap: 8px; align-items: center; justify-content: flex-end; margin-inline-start: auto; min-width: 0;

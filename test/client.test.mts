@@ -848,7 +848,7 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
   t.mock.method(globalThis, 'fetch', origFetch)
   assert.equal(ui.find('preset', 'focus').props['data-state'], 'on')
   await ui.click('apply')
-  const scripted: Record<string, { status: string; outcomes: Array<{ itemId: string; owner: string; status: string; reason?: string }> }> = {
+  const scripted: Record<string, { status: string; outcomes: Array<{ itemId: string; owner: string; status: string; reason?: string; detail?: string }> }> = {
     '@miorin/dsh-workspace-switcher#enabled': {
       status: 'applied',
       outcomes: [{ itemId: '@miorin/dsh-workspace-switcher#enabled', owner: '@miorin/dsh-workspace-switcher', status: 'applied' }],
@@ -862,7 +862,7 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
       outcomes: [
         { itemId: '@miorin/dsh-archived-session-viewer#enabled', owner: '@miorin/dsh-archived-session-viewer', status: 'not-run', reason: 'dependency-failed' },
         { itemId: inputItem.item.id, owner: inputItem.bundle.owner, status: 'restart-required' },
-        { itemId: readItem.item.id, owner: readItem.bundle.owner, status: 'unverified' },
+        { itemId: readItem.item.id, owner: readItem.bundle.owner, status: 'unverified', detail: 'provider timed out at /api/dsh-atlas-profile' },
       ],
     },
   }
@@ -889,6 +889,11 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
   assert.match(ui.text(), /尚未执行/)
   assert.match(ui.text(), /需要重启/)
   assert.match(ui.text(), /待核实/)
+  assert.equal(ui.find('atlas-outcome-detail', readItem.item.id).children.join(''), 'provider timed out at /api/dsh-atlas-profile')
+  assert.deepEqual(ui.values('atlas-outcome-detail'), [
+    '@miorin/dsh-archived-session-viewer#enabled',
+    readItem.item.id,
+  ])
   await ui.click('dismiss')
   assert.deepEqual(ui.values('atlas-outcome'), [])
   // Unfinished items stay in pending draft after dismiss and apply remains locked while unverified.

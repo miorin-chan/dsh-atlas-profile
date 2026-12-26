@@ -175,7 +175,11 @@ test('previewInstalls resolves DSH release-line versions, issues per-owner ticke
   assert.equal(after.bundles[reduceMotion]?.rowState, 'active')
   assert.ok(after.items.some(i => i.id === `${legacyOwner}#enabled` && i.source === 'installed'))
   assert.ok(after.items.some(i => i.id === `${reduceMotion}#enabled` && i.source === 'installed'))
-  assert.equal(host.installedCalls.every(c => c.options.saveExact === false), true)
+  assert.equal(host.installedCalls.every(c => c.options.saveExact === true), true)
+  assert.deepEqual(host.installedCalls.map(c => c.spec).sort(), [
+    `${legacyOwner}@0.1.9`,
+    `${reduceMotion}@0.1.2`,
+  ].sort())
 })
 
 test('previewInstalls rejects registry drift before installing and single-pass store apply writes device preference after install', async t => {

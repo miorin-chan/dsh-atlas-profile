@@ -4,6 +4,7 @@ import {
   IconCloseOutlineRegular, IconFlatListOutlineRegular, IconRightUpOutlineRegular, IconSearchOutlineRegular, Modal, StateDot, Switch,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { findMatchingOption } from '../lib/contract.js'
+import { formatErrorDetail } from '../lib/diagnostic.js'
 import { PLATFORMS, presetPlatform, suits, type Platform } from '../lib/platform.js'
 import {
   COMMON_PRESETS, itemPlatforms, searchPlan, UNIVERSE_OWNER,
@@ -53,11 +54,17 @@ const OUTCOME_KEY: Record<ItemApplyOutcome['status'], ProfileLabelKey> = {
   unverified: 'outcomeUnverified', failed: 'outcomeFailed', 'not-run': 'outcomeNotRun',
 }
 
+function outcomeDetail(o: ItemApplyOutcome): string | undefined {
+  if (o.detail) return o.detail
+  if (o.reason && o.status !== 'installed-only') return o.reason
+  return undefined
+}
+
 type InstallModalPhase =
   | { kind: 'loading' }
   | { kind: 'ready'; ticket?: string; packages: InstallPreviewPackage[] }
   | { kind: 'already' }
-  | { kind: 'error'; packages: InstallPreviewPackage[] }
+  | { kind: 'error'; packages: InstallPreviewPackage[]; detail?: string }
 
 function InstallModal({ store, t, installs, onApply }: {
   store: Store; t: Translate; installs: readonly PlannedInstall[]
@@ -82,8 +89,8 @@ function InstallModal({ store, t, installs, onApply }: {
       if (res.status === 'already-installed') setPhase({ kind: 'already' })
       else if (res.status === 'ready') setPhase({ kind: 'ready', ticket: res.ticket, packages: res.packages })
       else setPhase({ kind: 'error', packages: res.packages })
-    } catch {
-      if (turn.current === current) setPhase({ kind: 'error', packages: [] })
+    } catch (err) {
+      if (turn.current === current) setPhase({ kind: 'error', packages: [], detail: formatErrorDetail(err) })
     }
   }
 
@@ -97,8 +104,8 @@ function InstallModal({ store, t, installs, onApply }: {
     setOpen(false)
   }
   const infoByOwner = new Map(snapshotInstalls.current.map(p => [p.owner, p]))
-  const displayList = phase.kind === 'ready' || phase.kind === 'error'
-    ? (phase.packages.length ? phase.packages : snapshotInstalls.current.map(p => ({ owner: p.owner, status: 'failed' as const, version: p.version, registry: p.registry })))
+  const displayList: readonly InstallPreviewPackage[] = phase.kind === 'ready' || phase.kind === 'error'
+    ? (phase.packages.length ? phase.packages : snapshotInstalls.current.map((p): InstallPreviewPackage => ({ owner: p.owner, status: 'failed', version: p.version, registry: p.registry })))
     : []
 
   return <>
@@ -125,18 +132,23 @@ function InstallModal({ store, t, installs, onApply }: {
       {phase.kind === 'loading' && <p className="ap-message" role="status"><StateDot state="ongoing" />{t('installChecking')}</p>}
       {phase.kind === 'already' && <p className="ap-message" role="status"><IconCheckCircleOutlineRegular className="ap-success" size={18} />{t('installPkgAlready')}</p>}
       {(phase.kind === 'ready' || phase.kind === 'error') && <>
-        {phase.kind === 'error' && <p className="ap-message ap-error" role="alert"><StateDot state="error" appearance="step" size={16} /><span>{t('installPreviewUnavailable')}</span></p>}
+        {phase.kind === 'error' && <>
+          <p className="ap-message ap-error" role="alert"><StateDot state="error" appearance="step" size={16} /><span>{t('installPreviewUnavailable')}</span></p>
+          {phase.detail && <pre className="ap-outcome-detail" data-atlas-error-detail="">{phase.detail}</pre>}
+        </>}
         <ul>{displayList.map(res => {
           const pkg = infoByOwner.get(res.owner)
           const ver = res.version ?? pkg?.version
           const reg = res.registry ?? pkg?.registry
           const failed = res.status === 'unavailable' || res.status === 'failed'
+          const detail = res.detail ?? res.reason
           return <li key={res.owner} data-install-status={res.status}>
             <strong>{pkg?.title ?? res.owner}</strong>
             <span className="ap-install-meta"><code>{ver ? `${res.owner}@${ver}` : res.owner}</code></span>
             {pkg?.description && <span className="ap-install-meta">{pkg.description}</span>}
             {res.status === 'already-installed' && <span className="ap-install-meta">{t('installPkgAlready')}</span>}
             {failed && <span className="ap-install-meta ap-warning">{t('installPkgUnavailable')}</span>}
+            {failed && detail && <pre className="ap-outcome-detail" data-atlas-error-detail={res.owner}>{detail}</pre>}
             {!failed && res.status !== 'already-installed' && reg && <span className="ap-install-meta">{t('expectedSource', { source: reg })}</span>}
             {pkg && pkg.reasons.length > 0 && <span className="ap-install-meta">{t('requiredByItems', { names: pkg.reasons.join(' · ') })}</span>}
           </li>
@@ -203,9 +215,11 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
         {outcomes && outcomes.length > 0 && <ul className="ap-outcomes" data-atlas-outcomes="" aria-label={t('outcomes', { count: outcomes.length })}>
           {outcomes.map(o => {
             const warn = o.status !== 'applied' && o.status !== 'skipped'
+            const detail = warn ? outcomeDetail(o) : undefined
             return <li key={o.itemId} data-atlas-outcome={o.itemId} data-outcome-status={o.status}>
               <span>{titlesById.get(o.itemId) ?? o.itemId}{o.status === 'installed-only' && <small>{t('installedOnly')}</small>}</span>
               <span className={warn ? 'ap-warning' : undefined}>{t(OUTCOME_KEY[o.status])}</span>
+              {detail && <pre className="ap-outcome-detail" data-atlas-outcome-detail={o.itemId}>{detail}</pre>}
             </li>
           })}
         </ul>}
@@ -264,6 +278,7 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
         </div>
       </div>}
       {blockedReason && !showFeedback && <p className="ap-message ap-error" role="alert"><StateDot state="warning" /><span>{blockedReason}</span></p>}
+      {state.errorDetail && (blockedReason || notice?.status === 'unverified') && <pre className="ap-outcome-detail" data-atlas-error-detail="">{state.errorDetail}</pre>}
     </>}
   </div>
 }
@@ -355,6 +370,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
   if (mode === 'failed' || !snapshot || !plan) {
     return <>
       <p className="ap-message" role="status"><StateDot state="warning" />{t('deviceLoadFailed')}</p>
+      {state.errorDetail && <pre className="ap-outcome-detail" data-atlas-error-detail="">{state.errorDetail}</pre>}
       <div className="ap-actions"><Button variant="outline" size="sm" data-action="retry" onClick={() => void store.refresh()}>{t('retry')}</Button></div>
       <Suggestions tools={universe} t={t} busy={busy} close={close} />
     </>

@@ -12,6 +12,7 @@ import {
   type PreferenceValue, type SavedPreference, type SettingOption,
 } from '../lib/contract.js'
 import { readBundleAsset, readDeclaration } from '../lib/declaration.js'
+import { formatChangeFailure, formatErrorDetail, sanitizeDiagnostic } from '../lib/diagnostic.js'
 import {
   ASSET_ROUTE, PROFILE_ROUTE, UNIVERSE_OWNER, parseApplyCommand, parseInstallUniverseCommand,
   parsePreviewInstallsCommand, parsePreviewUniverseCommand,
@@ -244,24 +245,30 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
 
   // ---- Shared native toggle + profile preference execution ----
 
-  async function runNativeToggle(owner: string, row: ReturnType<typeof singleRow>, enable: boolean, reloadRow: () => Promise<ReturnType<typeof singleRow>>): Promise<ChangeResult['application'] | 'unverified'> {
+  async function runNativeToggle(owner: string, row: ReturnType<typeof singleRow>, enable: boolean, reloadRow: () => Promise<ReturnType<typeof singleRow>>): Promise<{ application: ChangeResult['application'] | 'unverified'; reason?: string; detail?: string }> {
     if (!enable) {
-      if (row.state !== 'active') return 'applied'
+      if (row.state !== 'active') return { application: 'applied' }
       const res = await pm.setPluginEnabled(row.entry!, false)
-      return res.application
+      return res.application === 'applied'
+        ? { application: 'applied' }
+        : { application: res.application, reason: res.restartReason ?? res.error?.code ?? res.application, detail: formatChangeFailure(res) }
     }
     let cur = row
     if (cur.state === 'unselected') {
       const res = await pm.setBundleEnabled(owner, true)
-      if (res.application !== 'applied') return res.application
+      if (res.application !== 'applied') {
+        return { application: res.application, reason: res.restartReason ?? res.error?.code ?? res.application, detail: formatChangeFailure(res) }
+      }
       cur = await reloadRow()
-      if (cur.state === 'unselected') return 'unverified'
+      if (cur.state === 'unselected') return { application: 'unverified', reason: 'unselected' }
     }
     if (cur.state === 'disabled') {
       const res = await pm.setPluginEnabled(cur.entry!, true)
-      if (res.application !== 'applied') return res.application
+      if (res.application !== 'applied') {
+        return { application: res.application, reason: res.restartReason ?? res.error?.code ?? res.application, detail: formatChangeFailure(res) }
+      }
     }
-    return 'applied'
+    return { application: 'applied' }
   }
 
   async function writeProfilePrefs(
@@ -380,8 +387,8 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
       if (now.row.state !== before.row.state || now.row.entry !== before.row.entry) throw Error('Plugin changed; read again')
       if (typeof opt.target.enabled === 'boolean') {
         const app = await runNativeToggle(owner, now.row, opt.target.enabled, async () => (await refresh()).row)
-        if (app === 'unverified') throw Error('Bundle selection unverified')
-        if (app !== 'applied') throw Error(`Native switch: ${app}`)
+        if (app.application === 'unverified') throw Error('Bundle selection unverified')
+        if (app.application !== 'applied') throw Error(`Native switch: ${app.detail ?? app.application}`)
         now = await refresh()
         if (opt.target.enabled ? now.row.state !== 'active' : now.row.state !== 'disabled') {
           throw Error(opt.target.enabled ? 'Start unverified' : 'Stop unverified')
@@ -543,6 +550,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     }
 
     const outcomes: ItemApplyOutcome[] = [], installed = new Set<string>(), failed = new Set<string>()
+    const installFailures = new Map<string, { status: 'restart-required' | 'failed'; reason?: string; detail?: string }>()
     let restart = false, unverified = false
 
     for (const op of cmd.operations) {
@@ -552,6 +560,11 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
       }
       try {
         if (neededInstalls.has(op.owner) && !installed.has(op.owner)) {
+          const priorFailure = installFailures.get(op.owner)
+          if (priorFailure) {
+            outcomes.push({ itemId: op.itemId, owner: op.owner, ...priorFailure })
+            failed.add(op.itemId); continue
+          }
           const exp = expectedInstalls.get(op.owner)!
           const ticketPlan = cmd.ticket ? ticketEntry?.plans.get(op.owner) : undefined
           if (cmd.ticket && ticketEntry) {
@@ -568,7 +581,14 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
           })
           if (res.application !== 'applied') {
             if (res.application === 'restart-required') restart = true
-            outcomes.push({ itemId: op.itemId, owner: op.owner, status: res.application === 'restart-required' ? 'restart-required' : 'failed', reason: res.restartReason ?? res.error?.code ?? res.application })
+            const detail = formatChangeFailure(res)
+            const failure = {
+              status: res.application === 'restart-required' ? 'restart-required' as const : 'failed' as const,
+              reason: res.restartReason ?? res.error?.code ?? res.application,
+              ...(detail ? { detail } : {}),
+            }
+            installFailures.set(op.owner, failure)
+            outcomes.push({ itemId: op.itemId, owner: op.owner, ...failure })
             failed.add(op.itemId); continue
           }
           installed.add(op.owner)
@@ -584,10 +604,15 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
         if (targetMatches(op.target, snap.row.state === 'active', snap.savedPrefs, true)) { outcomes.push({ itemId: op.itemId, owner: op.owner, status: 'skipped' }); continue }
         if (typeof op.target.enabled === 'boolean') {
           const app = await runNativeToggle(op.owner, snap.row, op.target.enabled, async () => (await readItemSnap(op.itemId, await loadInventory(cmd.locale), false)).row)
-          if (app !== 'applied') {
-            if (app === 'restart-required') restart = true
-            if (app === 'unverified') unverified = true
-            outcomes.push({ itemId: op.itemId, owner: op.owner, status: app === 'restart-required' ? 'restart-required' : app === 'unverified' ? 'unverified' : 'failed' })
+          if (app.application !== 'applied') {
+            if (app.application === 'restart-required') restart = true
+            if (app.application === 'unverified') unverified = true
+            outcomes.push({
+              itemId: op.itemId, owner: op.owner,
+              status: app.application === 'restart-required' ? 'restart-required' : app.application === 'unverified' ? 'unverified' : 'failed',
+              ...(app.reason ? { reason: app.reason } : {}),
+              ...(app.detail ? { detail: app.detail } : {}),
+            })
             failed.add(op.itemId); continue
           }
         }
@@ -601,9 +626,10 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
         outcomes.push({ itemId: op.itemId, owner: op.owner, status: 'applied' })
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'failed'
+        const detail = formatErrorDetail(err)
         const isUnv = /unverified|binding changed|timed out|unavailable/i.test(msg)
         if (isUnv) unverified = true
-        outcomes.push({ itemId: op.itemId, owner: op.owner, status: /changed/.test(msg) ? 'stale' : isUnv ? 'unverified' : 'failed', reason: msg })
+        outcomes.push({ itemId: op.itemId, owner: op.owner, status: /changed/.test(msg) ? 'stale' : isUnv ? 'unverified' : 'failed', reason: msg, ...(detail ? { detail } : {}) })
         failed.add(op.itemId)
       }
     }
@@ -643,20 +669,23 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
       }
       const candidates = [...(tag ? [`${owner}@${tag}`] : []), `${owner}@latest`]
       let lastProblem = 'unknown'
+      let lastDetail: string | undefined
       for (let i = 0; i < candidates.length; i++) {
         const spec = candidates[i]
         let res
         try { res = await pm.inspect(spec, undefined, AbortSignal.timeout(15_000)) }
-        catch { lastProblem = 'network'; break }
+        catch (err) { lastProblem = 'network'; lastDetail = formatErrorDetail(err); break }
         live()
         if (res.status === 'accepted') {
           if (res.bundle === false || !res.version || (res.name && res.name !== owner)) {
-            lastProblem = 'not-a-bundle'; break
+            lastProblem = 'not-a-bundle'
+            lastDetail = sanitizeDiagnostic(`Expected bundle ${owner}, got ${res.name ?? owner}@${res.version ?? '?'}`)
+            break
           }
           const displayRegistry = res.registry ?? currentRegistry
           results.set(owner, {
             pkg: { owner, status: 'ready', version: res.version, ...(displayRegistry ? { registry: displayRegistry } : {}) },
-            plan: { spec, version: res.version, ...(res.registry ? { registry: res.registry } : {}), saveExact: false },
+            plan: { spec: `${owner}@${res.version}`, version: res.version, ...(res.registry ? { registry: res.registry } : {}), saveExact: true },
           })
           return
         }
@@ -665,10 +694,13 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
           return
         }
         lastProblem = res.problem
+        lastDetail = typeof res.reason === 'string' ? sanitizeDiagnostic(res.reason) : undefined
         if (res.problem === 'not-found' && i + 1 < candidates.length) continue
         break
       }
-      results.set(owner, { pkg: { owner, status: lastProblem === 'not-found' ? 'unavailable' : 'failed', reason: lastProblem } })
+      results.set(owner, {
+        pkg: { owner, status: lastProblem === 'not-found' ? 'unavailable' : 'failed', reason: lastProblem, ...(lastDetail ? { detail: lastDetail } : {}) },
+      })
     }
 
     const queue = [...uniqueOwners]
@@ -730,15 +762,18 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     const tag = dshReleaseTag()
     const candidates = [...(tag ? [`${UNIVERSE_OWNER}@${tag}`] : []), `${UNIVERSE_OWNER}@latest`]
     let lastProblem = 'unknown'
+    let lastDetail: string | undefined
     for (let i = 0; i < candidates.length; i++) {
       const spec = candidates[i]
       let res
       try { res = await pm.inspect(spec, undefined, AbortSignal.timeout(15_000)) }
-      catch { lastProblem = 'network'; break }
+      catch (err) { lastProblem = 'network'; lastDetail = formatErrorDetail(err); break }
       live()
       if (res.status === 'accepted') {
         if (res.bundle === false || !res.version || (res.name && res.name !== UNIVERSE_OWNER)) {
-          lastProblem = 'not-a-bundle'; break
+          lastProblem = 'not-a-bundle'
+          lastDetail = sanitizeDiagnostic(`Expected bundle ${UNIVERSE_OWNER}, got ${res.name ?? UNIVERSE_OWNER}@${res.version ?? '?'}`)
+          break
         }
         const displayRegistry = res.registry ?? await expectedRegistry(true)
         live()
@@ -747,7 +782,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
         while (universeTickets.size >= 16) universeTickets.delete(universeTickets.keys().next().value!)
         const ticket = randomUUID()
         universeTickets.set(ticket, {
-          spec, version: res.version, ...(res.registry ? { registry: res.registry } : {}),
+          spec: `${UNIVERSE_OWNER}@${res.version}`, version: res.version, ...(res.registry ? { registry: res.registry } : {}),
           ...(displayRegistry ? { expectedRegistry: displayRegistry } : {}), at: now,
         })
         return {
@@ -760,10 +795,11 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
         return { version: 1, status: 'already-installed', snapshot: await snapshot(locale) }
       }
       lastProblem = res.problem
+      lastDetail = typeof res.reason === 'string' ? sanitizeDiagnostic(res.reason) : undefined
       if (res.problem === 'not-found' && i + 1 < candidates.length) continue
       break
     }
-    return { version: 1, status: lastProblem === 'not-found' ? 'unavailable' : 'failed', reason: lastProblem }
+    return { version: 1, status: lastProblem === 'not-found' ? 'unavailable' : 'failed', reason: lastProblem, ...(lastDetail ? { detail: lastDetail } : {}) }
   }
 
   async function installUniverse(locale = 'en', ticket: string): Promise<UniverseInstallResponse> {
@@ -783,30 +819,32 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     }
     try {
       const res = await pm.installBundle(plan.spec, {
-        enabled: true, saveExact: false, expected: { name: UNIVERSE_OWNER, version: plan.version },
+        enabled: true, saveExact: true, expected: { name: UNIVERSE_OWNER, version: plan.version },
         ...(plan.registry ? { registry: plan.registry } : {}),
       })
       live()
       const after = await snapshot(locale).catch(() => undefined)
       if (res.application === 'applied') {
         if (after && !after.bundles[UNIVERSE_OWNER]?.installed) {
-          return { version: 1, status: 'failed', reason: 'unverified', snapshot: after }
+          return { version: 1, status: 'failed', reason: 'unverified', detail: `${UNIVERSE_OWNER} is missing after installBundle`, snapshot: after }
         }
         return { version: 1, status: 'applied', ...(after ? { snapshot: after } : {}) }
       }
       if (res.application === 'restart-required') {
         return { version: 1, status: 'restart-required', ...(res.restartReason ? { reason: res.restartReason } : {}), ...(after ? { snapshot: after } : {}) }
       }
+      const detail = formatChangeFailure(res)
       if (res.pendingBuilds?.length || res.packageResult?.kind === 'build-blocked') {
-        return { version: 1, status: 'failed', reason: 'scripts', ...(after ? { snapshot: after } : {}) }
+        return { version: 1, status: 'failed', reason: 'scripts', ...(detail ? { detail } : {}), ...(after ? { snapshot: after } : {}) }
       }
       if (res.error?.code === 'unexpected-package') {
-        return { version: 1, status: 'stale', reason: 'unexpected-package', ...(after ? { snapshot: after } : {}) }
+        return { version: 1, status: 'stale', reason: 'unexpected-package', ...(detail ? { detail } : {}), ...(after ? { snapshot: after } : {}) }
       }
-      return { version: 1, status: 'failed', reason: res.error?.code ?? res.application, ...(after ? { snapshot: after } : {}) }
+      return { version: 1, status: 'failed', reason: res.error?.code ?? res.application, ...(detail ? { detail } : {}), ...(after ? { snapshot: after } : {}) }
     } catch (err) {
       const after = await snapshot(locale).catch(() => undefined)
-      return { version: 1, status: 'failed', reason: err instanceof Error ? err.message : 'failed', ...(after ? { snapshot: after } : {}) }
+      const detail = formatErrorDetail(err)
+      return { version: 1, status: 'failed', reason: err instanceof Error ? err.message : 'failed', ...(detail ? { detail } : {}), ...(after ? { snapshot: after } : {}) }
     }
   }
 

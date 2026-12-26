@@ -67,8 +67,8 @@ test('previewUniverse prefers DSH release-line tag, falls back to @latest, and i
   assert.equal(applied.status, 'applied')
   assert.equal(applied.snapshot?.bundles[UNIVERSE_OWNER]?.installed, true)
   assert.deepEqual(host.installed, [{
-    spec: `${UNIVERSE_OWNER}@latest`,
-    options: { enabled: true, saveExact: false, expected: { name: UNIVERSE_OWNER, version: '0.1.0' }, registry: 'https://registry.npmjs.org/' },
+    spec: `${UNIVERSE_OWNER}@0.1.0`,
+    options: { enabled: true, saveExact: true, expected: { name: UNIVERSE_OWNER, version: '0.1.0' }, registry: 'https://registry.npmjs.org/' },
   }])
 
   // Reusing the consumed ticket is rejected as stale.
@@ -120,7 +120,7 @@ test('previewUniverse and installUniverse reject already-installed, registry dri
     assert.equal((await host.svc.previewUniverse('en')).status, 'ready')
   }
 
-  // Build-blocked scripts and unexpected-package map cleanly.
+  // Build-blocked scripts and unexpected-package map cleanly and preserve diagnostics.
   const hostBlocked = makeHost({
     inspect: async () => ({ status: 'accepted', kind: 'registry', name: UNIVERSE_OWNER, version: '0.1.0', bundle: true, registry: 'https://registry.npmjs.org/' }),
     installBundle: async () => ({ application: 'failed', pendingBuilds: [UNIVERSE_OWNER] }),
@@ -130,14 +130,20 @@ test('previewUniverse and installUniverse reject already-installed, registry dri
   const blocked = await hostBlocked.svc.installUniverse('zh', p2.ticket!)
   assert.equal(blocked.status, 'failed')
   assert.equal(blocked.reason, 'scripts')
+  assert.equal(blocked.detail, `allowBuilds: ${UNIVERSE_OWNER}`)
 
   const hostMoved = makeHost({
     inspect: async () => ({ status: 'accepted', kind: 'registry', name: UNIVERSE_OWNER, version: '0.1.0', bundle: true, registry: 'https://registry.npmjs.org/' }),
-    installBundle: async () => ({ application: 'failed', error: { code: 'unexpected-package' } }),
+    installBundle: async () => ({
+      application: 'failed',
+      error: { code: 'unexpected-package' },
+      packageResult: { output: 'dsh: installation rejected: @miorin/dsh-atlas-universe@0.0.9 is installed where @miorin/dsh-atlas-universe@0.1.0 was expected' },
+    }),
   })
   t.after(() => hostMoved.close())
   const p3 = await hostMoved.svc.previewUniverse('zh')
   const moved = await hostMoved.svc.installUniverse('zh', p3.ticket!)
   assert.equal(moved.status, 'stale')
   assert.equal(moved.reason, 'unexpected-package')
+  assert.match(moved.detail ?? '', /installation rejected/)
 })
