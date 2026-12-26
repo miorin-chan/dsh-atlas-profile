@@ -650,7 +650,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
       <div className="ap-surface-side">
         <p>{t('filterLocationHint')}</p>
         <div className="ap-chips">
-          {(['menu', ...NON_CANVAS_SURFACES] as const).map(s => <button key={s} type="button"
+          {NON_CANVAS_SURFACES.map(s => <button key={s} type="button"
             className={`ap-chip ap-chip-btn${surfaceFilter === s ? ' on' : ''}`} data-surface-choice={s}
             onClick={() => { setSurfaceFilter(prev => prev === s ? undefined : s); setSurfaceOpen(false) }}>
             {sLabels[s]}{surfaceCounts[s] ? ` ${surfaceCounts[s]}` : ''}

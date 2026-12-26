@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Fold **Session menu** into **Sidebar list**, where the menu of a session opens.
+  **Session title history** and **View archived chats** now count as sidebar features on the DSH map
+  and in the location filter.
+- **Take me there** now rings the sidebar list for features that live in it, instead of falling back
+  to the map or pointing at the unrelated ⋯ menu in the title bar.
+
 ## 0.2.1
 
 - Add four presets. **Understand this turn’s changes** lists the files of this turn beside diffs, commits and branches.

@@ -1525,11 +1525,17 @@ test('unified purpose groups, location and tweaks-only filters, guide quick-comm
   assert.deepEqual(ui.values('atlas-surface-popover'), [], 'outside mousedown dismisses popover')
 
   await act(async () => ui.find('atlas-filter-surface', '').props.onClick())
-  await act(async () => ui.find('surface-choice', 'menu').props.onClick())
+  await act(async () => ui.find('map-region', 'sidebar-list').props.onClick())
   assert.ok(ui.values('atlas-item').includes('@miorin/dsh-session-title-history#enabled'))
   assert.ok(!ui.values('atlas-item').includes('@miorin/dsh-plugin-search#enabled'))
+
+  // Places that the map cannot draw are chosen beside it, and a second choice clears the filter.
   await act(async () => ui.find('atlas-filter-surface', '').props.onClick())
-  await act(async () => ui.find('surface-choice', 'menu').props.onClick())
+  await act(async () => ui.find('surface-choice', 'pages').props.onClick())
+  assert.ok(ui.values('atlas-item').includes('@miorin/dsh-plugin-search#enabled'))
+  assert.ok(!ui.values('atlas-item').includes('@miorin/dsh-session-title-history#enabled'))
+  await act(async () => ui.find('atlas-filter-surface', '').props.onClick())
+  await act(async () => ui.find('surface-choice', 'pages').props.onClick())
 
   // Unified group switch toggles all 5 plugin-management switches at once.
   const pluginGroupSwitch = ui.find('group', '@miorin/dsh-atlas-profile#plugins').findByType('summary').findByType('switch-stub' as any)

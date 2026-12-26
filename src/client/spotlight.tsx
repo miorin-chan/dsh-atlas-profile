@@ -20,8 +20,7 @@ interface SpotlightState { stops: readonly SpotlightStop[]; index: number }
 
 /** Conservative host-UI fallbacks for native surfaces when a plugin does not render its own landmark attribute. */
 const HOST_ANCHORS: Readonly<Record<string, readonly string[]>> = {
-  'sidebar-list': ['[data-slot="sidebar.workspaces"]', '[data-sidebar-sessions]', 'aside nav', 'aside [role="list"]'],
-  'session-menu': ['[data-session-menu-trigger]', 'header button[aria-haspopup="menu"]'],
+  'sidebar-list': ['[data-sidebar-scrollport] [data-sidebar-list-area]'],
   'right-panel': ['[data-rightbar-col]', '[data-panel="right"]'],
   'activity-hub': ['section.dah', '[data-dsh-activity-hub-pill]'],
   'collapsed-sidebar-status': ['[data-dsh-collapsed-sidebar-status-pill]'],

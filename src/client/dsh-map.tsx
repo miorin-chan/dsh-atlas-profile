@@ -12,7 +12,6 @@ const REGIONS: Readonly<Partial<Record<SurfaceId, RegionBox>>> = {
   chat: { x: 66, y: 24, w: 106, h: 94 },
   composer: { x: 74, y: 124, w: 90, h: 28 },
   right: { x: 182, y: 4, w: 54, h: 152 },
-  menu: { x: 132, y: 18, w: 42, h: 34 },
 }
 
 const LABEL_SIZE = 8
@@ -60,9 +59,8 @@ export function DshMap({
   const onSet = new Set(active)
   if (selected) onSet.add(selected)
   const hintSet = new Set(hovered.filter(s => !onSet.has(s)))
-  // Text replaces the skeleton lines, so the two never overlap. The menu floats over the chat and stays unlabelled.
+  // Text replaces the skeleton lines, so the two never overlap.
   const labelled = showLabels || Boolean(counts)
-  const showMenu = !labelled && (onSet.has('menu') || hintSet.has('menu') || pins.some(p => p.surface === 'menu'))
   const interactive = Boolean(onSelect)
 
   const handleKey = (id: SurfaceId) => (e: KeyboardEvent<SVGGElement>) => {
@@ -97,14 +95,7 @@ export function DshMap({
       <rect className="ap-map-strong" x="186" y="9" width="24" height="5" rx="2.5" />
       {[24, 32, 40, 48, 60, 68, 76].map(y => <rect key={y} className="ap-map-bar" x="186" y={y} width={y % 16 === 0 ? 44 : 36} height="4" rx="2" />)}
     </>}
-    {showMenu && <g>
-      <rect className="ap-map-box" x="132" y="18" width="42" height="34" rx="5" />
-      <rect className="ap-map-bar" x="137" y="24" width="30" height="3.5" rx="1.75" />
-      <rect className="ap-map-bar" x="137" y="32" width="26" height="3.5" rx="1.75" />
-      <rect className="ap-map-bar" x="137" y="40" width="30" height="3.5" rx="1.75" />
-    </g>}
     {(Object.entries(REGIONS) as [SurfaceId, RegionBox][]).map(([id, r]) => {
-      if (id === 'menu' && !showMenu) return null
       const isOn = onSet.has(id), isHint = hintSet.has(id), count = counts?.[id]
       const cx = r.x + r.w / 2, cy = r.y + r.h / 2, room = r.w - 4
       const lines = labelled ? labelLines(count !== undefined ? `${labels[id]} ${count}` : labels[id], room) : []
@@ -123,8 +114,8 @@ export function DshMap({
     {pins.map(({ surface, num }) => {
       const r = REGIONS[surface]
       if (!r) return null
-      // Inside the corner, where the frame cannot cut it off. The menu takes its lower corner, clear of the title bar's pin.
-      const x = r.x + r.w - 7, y = surface === 'menu' ? r.y + r.h - 7 : r.y + 7
+      // Inside the corner, where the frame cannot cut it off.
+      const x = r.x + r.w - 7, y = r.y + 7
       return <g key={`${surface}-${num}`} className="ap-map-pin" aria-hidden="true">
         <circle cx={x} cy={y} r="6.4" />
         <text x={x} y={y + .4}>{num}</text>

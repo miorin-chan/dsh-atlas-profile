@@ -4,7 +4,7 @@ import type { LocalizedText, ParsedLandmark } from './contract.js'
 import { pickText } from './contract.js'
 
 const SURFACES = [
-  'sidebar-list', 'sidebar-bottom', 'titlebar', 'chat', 'composer', 'menu', 'right', 'pages', 'mobile', 'none',
+  'sidebar-list', 'sidebar-bottom', 'titlebar', 'chat', 'composer', 'right', 'pages', 'mobile', 'none',
 ] as const
 export type SurfaceId = typeof SURFACES[number]
 
@@ -42,10 +42,6 @@ const SURFACE_LABELS: Readonly<Record<SurfaceId, LocalizedText>> = {
   composer: {
     en: 'Message box', zh: '输入框', ja: '入力欄', de: 'Eingabefeld',
     es: 'Campo de mensaje', fr: 'Zone de saisie', pt: 'Campo de mensagem', ru: 'Поле ввода',
-  },
-  menu: {
-    en: 'Session menu', zh: '会话菜单', ja: 'セッションメニュー', de: 'Sitzungsmenü',
-    es: 'Menú de sesión', fr: 'Menu de session', pt: 'Menu da sessão', ru: 'Меню сеанса',
   },
   right: {
     en: 'Right panel', zh: '右栏', ja: '右パネル', de: 'Rechtes Panel',
@@ -122,13 +118,13 @@ const LEGACY_GROUP_MAP: Readonly<Record<string, string>> = {
 /** Authoritative fallback surfaces and unified purpose for every Atlas series package. */
 const SERIES_META: Readonly<Record<string, { purpose: string; surfaces: readonly SurfaceId[] }>> = {
   // sessions
-  '@miorin/dsh-session-title-history': { purpose: 'sessions', surfaces: ['menu'] },
+  '@miorin/dsh-session-title-history': { purpose: 'sessions', surfaces: ['sidebar-list'] },
   '@miorin/dsh-session-draft': { purpose: 'sessions', surfaces: ['sidebar-list'] },
   '@miorin/dsh-session-unread': { purpose: 'sessions', surfaces: ['sidebar-list'] },
   '@miorin/dsh-session-list-toggle': { purpose: 'sessions', surfaces: ['sidebar-list'] },
   '@miorin/dsh-auto-pin-session': { purpose: 'sessions', surfaces: ['sidebar-list'] },
   '@miorin/dsh-watched-sessions': { purpose: 'sessions', surfaces: ['sidebar-list'] },
-  '@miorin/dsh-archived-session-viewer': { purpose: 'sessions', surfaces: ['menu', 'sidebar-list'] },
+  '@miorin/dsh-archived-session-viewer': { purpose: 'sessions', surfaces: ['sidebar-list'] },
   '@miorin/dsh-session-caesura': { purpose: 'sessions', surfaces: ['chat'] },
   '@miorin/dsh-session-distill': { purpose: 'sessions', surfaces: ['chat'] },
   '@miorin/dsh-session-rewind': { purpose: 'sessions', surfaces: ['chat', 'composer'] },
@@ -287,16 +283,16 @@ const BUNDLED_LANDMARKS: Readonly<Record<string, LandmarkSpec>> = {
     },
   },
   '@miorin/dsh-session-title-history#enabled': {
-    anchor: 'session-menu',
+    anchor: 'sidebar-list',
     text: {
-      en: 'Open any session’s ⋯ menu and choose Title history to inspect or restore earlier titles.',
-      zh: '打开任一会话的「⋯」菜单 → 标题历史，一键恢复旧标题。',
-      ja: '任意のセッションの「⋯」メニューからタイトル履歴を開き、過去のタイトルに戻せます。',
-      de: 'Öffnen Sie im ⋯-Menü einer Sitzung den Titelverlauf, um frühere Titel wiederherzustellen.',
-      es: 'Abra el menú ⋯ de cualquier sesión y elija Historial de títulos para recuperar uno anterior.',
-      fr: 'Ouvrez le menu ⋯ d’une session puis Historique des titres pour rétablir un ancien titre.',
-      pt: 'Abra o menu ⋯ de qualquer sessão e acesse o Histórico de títulos para restaurar um título anterior.',
-      ru: 'Откройте меню ⋯ любого сеанса и выберите «История заголовков», чтобы вернуть прежнее название.',
+      en: 'Open the ⋯ menu of any session in the sidebar list and choose Title history to inspect or restore earlier titles.',
+      zh: '在侧栏列表中打开任一会话的「⋯」菜单 → 标题历史，一键恢复旧标题。',
+      ja: 'サイドバー一覧で任意のセッションの「⋯」メニューからタイトル履歴を開き、過去のタイトルに戻せます。',
+      de: 'Öffnen Sie in der Seitenleiste im ⋯-Menü einer Sitzung den Titelverlauf, um frühere Titel wiederherzustellen.',
+      es: 'En la lista lateral, abra el menú ⋯ de cualquier sesión y elija Historial de títulos para recuperar uno anterior.',
+      fr: 'Dans la liste latérale, ouvrez le menu ⋯ d’une session puis Historique des titres pour rétablir un ancien titre.',
+      pt: 'Na lista lateral, abra o menu ⋯ de qualquer sessão e acesse o Histórico de títulos para restaurar um título anterior.',
+      ru: 'В списке боковой панели откройте меню ⋯ любого сеанса и выберите «История заголовков», чтобы вернуть прежнее название.',
     },
   },
   '@miorin/dsh-workspace-switcher#enabled': {
