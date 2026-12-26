@@ -7,9 +7,10 @@ import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { SettingsSectionIconOwnerProps } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { useEffect, useId, useRef, useSyncExternalStore } from 'react'
+import { createLazyTransportFetch } from '@miorin/dsh-http-bridge/client'
 import { devicePlatform } from '../lib/platform.js'
 import { packageSuits } from '../lib/planner.js'
-import { createStandaloneStore } from '../lib/standalone-store.js'
+import { createHttpTransport, createStandaloneStore } from '../lib/standalone-store.js'
 import { glide } from './glide.js'
 import { createGuide } from './guide-state.js'
 import { LABELS } from './labels.js'
@@ -54,7 +55,10 @@ function AtlasSectionIcon({ size }: SettingsSectionIconOwnerProps) {
 
 export function apply(ctx: ClientContext): void {
   const t: Translate = ctx.locale.bind(NS)
-  const standalone = createStandaloneStore((serviceKey, install) => ctx.inject([serviceKey], install))
+  const standalone = createStandaloneStore(
+    (serviceKey, install) => ctx.inject([serviceKey], install),
+    createHttpTransport(createLazyTransportFetch()),
+  )
   const suggestionQueue = createSuggestionQueue()
   const guide = createGuide(TIPS.length)
   const spotlight = createSpotlight()

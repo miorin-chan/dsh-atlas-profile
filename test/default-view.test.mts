@@ -76,7 +76,7 @@ function fixture(t: TestContext) {
   }
   const routes = new Map<string, any>()
   let dispose: (() => void) | undefined
-  const unregisters: (() => void)[] = []
+  const unregisters: (() => void | Promise<void>)[] = []
   const catalog = atlasSettings({
     pluginManager: pm,
     effect(start: () => () => void) { dispose = start() },
@@ -136,7 +136,7 @@ test('standalone GET publishes localized items, device choices, bundled fallback
   assert.deepEqual(f.writes, [])
   f.dispose()
   assert.equal((await f.getProfile()).status, 503)
-  f.unregisters.forEach(fn => fn())
+  await Promise.all(f.unregisters.map(fn => fn()))
   assert.equal(f.routes.size, 0)
 })
 

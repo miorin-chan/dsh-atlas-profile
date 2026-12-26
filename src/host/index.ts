@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type { BundleInfo, ChangeResult, PluginEntryId, PluginInfo } from '@deepseek-ai/dsh-plugin-manager'
+import { jsonResponse, readJsonBody, registerFetchRoutes } from '@miorin/dsh-http-bridge/host'
 import {
   ACTIVITY_HUB_INBOX, bounded, isPackageName, isSafeRelativeAssetPath, parseDeclaration, pickText,
   preferenceAccessor, readPreference, sameSaved, splitQualifiedId, targetMatches,
@@ -852,67 +853,73 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
 
   ctx.inject?.(['connection'], scope => {
     const noStore = { 'Cache-Control': 'no-store' }
-    scope.effect(() => scope.connection.fetch.register({
-      path: PROFILE_ROUTE, methods: ['GET', 'POST'], requestBody: 'buffered',
-      async fetch(req) {
-        if (req.method === 'GET') {
-          try { const reply = await snapshot(new URL(req.url).searchParams.get('locale') || 'en'); live(); return Response.json(reply, { headers: noStore }) }
-          catch { return new Response(null, { status: 503, headers: noStore }) }
-        }
-        if (req.method === 'POST') {
-          if (req.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json') {
-            return Response.json({ version: 1, status: 'failed', outcomes: [], error: 'invalid-content-type' }, { status: 415, headers: noStore })
+    registerFetchRoutes(scope, [
+      {
+        path: PROFILE_ROUTE,
+        methods: ['GET', 'POST'],
+        requestBody: 'buffered',
+        async handle(req, { url }) {
+          if (req.method === 'GET') {
+            try { const reply = await snapshot(url.searchParams.get('locale') || 'en'); live(); return jsonResponse(reply) }
+            catch { return new Response(null, { status: 503, headers: noStore }) }
           }
+          const body = await readJsonBody(req, {
+            maxBytes: MAX_POST_BYTES,
+            formatError: failure => jsonResponse({
+              version: 1,
+              status: 'failed',
+              outcomes: [],
+              error: failure.status === 415 ? 'invalid-content-type' : failure.status === 413 ? 'payload-too-large' : 'invalid',
+            }, failure.status),
+          })
+          if (!body.ok) return body.response
           try {
-            const body = await req.text()
-            if (Buffer.byteLength(body) > MAX_POST_BYTES) return Response.json({ version: 1, status: 'failed', outcomes: [], error: 'payload-too-large' }, { status: 413, headers: noStore })
-            const payload: unknown = JSON.parse(body)
+            const payload = body.value
             const action = payload && typeof payload === 'object' && !Array.isArray(payload) ? (payload as { action?: unknown }).action : undefined
             if (action === 'preview-installs') {
               const cmd = parsePreviewInstallsCommand(payload)
               const result = await previewInstalls(cmd.locale, cmd.owners)
               live()
-              return Response.json(result, { status: 200, headers: noStore })
+              return jsonResponse(result)
             }
             if (action === 'preview-universe') {
               const cmd = parsePreviewUniverseCommand(payload)
               const result = await previewUniverse(cmd.locale)
               live()
-              return Response.json(result, { status: 200, headers: noStore })
+              return jsonResponse(result)
             }
             if (action === 'install-universe') {
               const cmd = parseInstallUniverseCommand(payload)
               const result = await installUniverse(cmd.locale, cmd.ticket)
               live()
-              return Response.json(result, { status: result.status === 'stale' || result.status === 'conflict' ? 409 : 200, headers: noStore })
+              return jsonResponse(result, result.status === 'stale' || result.status === 'conflict' ? 409 : 200)
             }
             const result = await applyBatch(payload)
             live()
-            return Response.json(result, { status: result.status === 'stale' || result.status === 'conflict' ? 409 : 200, headers: noStore })
-          } catch { return Response.json({ version: 1, status: 'failed', outcomes: [], error: 'invalid' }, { status: 400, headers: noStore }) }
-        }
-        return new Response(null, { status: 405, headers: { ...noStore, Allow: 'GET, POST' } })
+            return jsonResponse(result, result.status === 'stale' || result.status === 'conflict' ? 409 : 200)
+          } catch { return jsonResponse({ version: 1, status: 'failed', outcomes: [], error: 'invalid' }, 400) }
+        },
       },
-    }), 'Atlas standalone profile API')
-
-    scope.effect(() => scope.connection.fetch.register({
-      path: ASSET_ROUTE, methods: ['GET'], requestBody: 'buffered',
-      async fetch(req) {
-        if (req.method !== 'GET') return new Response(null, { status: 405, headers: { ...noStore, Allow: 'GET' } })
-        const url = new URL(req.url), owner = url.searchParams.get('owner'), rel = url.searchParams.get('path')
-        if (!isPackageName(owner) || !isSafeRelativeAssetPath(rel)) return new Response(null, { status: 400, headers: noStore })
-        try {
-          const inv = await loadInventory('en')
-          if (!inv.statusByOwner.has(owner) || !(await inv.declaration(owner)).items.some(i => i.image === rel)) return new Response(null, { status: 404, headers: noStore })
-          const asset = await readBundleAsset(root(owner), rel)
-          live()
-          return new Response(new Uint8Array(asset.bytes), {
-            status: 200,
-            headers: { ...noStore, 'Content-Type': asset.contentType, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" },
-          })
-        } catch { return new Response(null, { status: 404, headers: noStore }) }
+      {
+        path: ASSET_ROUTE,
+        methods: ['GET'],
+        requestBody: 'buffered',
+        async handle(_req, { url }) {
+          const owner = url.searchParams.get('owner'), rel = url.searchParams.get('path')
+          if (!isPackageName(owner) || !isSafeRelativeAssetPath(rel)) return new Response(null, { status: 400, headers: noStore })
+          try {
+            const inv = await loadInventory('en')
+            if (!inv.statusByOwner.has(owner) || !(await inv.declaration(owner)).items.some(i => i.image === rel)) return new Response(null, { status: 404, headers: noStore })
+            const asset = await readBundleAsset(root(owner), rel)
+            live()
+            return new Response(new Uint8Array(asset.bytes), {
+              status: 200,
+              headers: { ...noStore, 'Content-Type': asset.contentType, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" },
+            })
+          } catch { return new Response(null, { status: 404, headers: noStore }) }
+        },
       },
-    }), 'Atlas bundle asset route')
+    ], { description: 'Atlas standalone profile API' })
   })
 
   return { list, open, openCollection, openInbox: (locale = 'en') => openCollection(ACTIVITY_HUB_INBOX, locale), snapshot, apply: applyBatch, previewInstalls, previewUniverse, installUniverse }

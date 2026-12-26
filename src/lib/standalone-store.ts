@@ -50,20 +50,23 @@ export interface StandaloneTransport {
 }
 export type DeviceInjector = (key: string, install: (scope: { get(k: string): unknown }) => () => void) => (() => void) | { dispose?(): void } | void
 
-const fetcher = (): typeof fetch => {
-  const bridge = (globalThis as { __DSH_TRANSPORT__?: { fetch?: typeof fetch } }).__DSH_TRANSPORT__
-  return bridge?.fetch?.bind(bridge) ?? globalThis.fetch.bind(globalThis)
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
+
+const defaultFetcher: FetchLike = (input, init) => {
+  const bridge = (globalThis as { __DSH_TRANSPORT__?: { fetch?: FetchLike } }).__DSH_TRANSPORT__
+  const send = bridge?.fetch?.bind(bridge) ?? globalThis.fetch.bind(globalThis)
+  return send(input, init)
 }
 
-export function createHttpTransport(): StandaloneTransport {
+export function createHttpTransport(fetchImpl: FetchLike = defaultFetcher): StandaloneTransport {
   return {
     async fetchSnapshot(locale: string) {
-      const res = await fetcher()(`${PROFILE_ROUTE}?locale=${encodeURIComponent(locale)}`, { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
+      const res = await fetchImpl(`${PROFILE_ROUTE}?locale=${encodeURIComponent(locale)}`, { cache: 'no-store', signal: AbortSignal.timeout(10_000) })
       if (!res.ok) throw Error(`Snapshot unavailable (HTTP ${res.status})`)
       return parseSnapshotResponse(await res.json())
     },
     async applyHost(command: ApplyCommand) {
-      const res = await fetcher()(PROFILE_ROUTE, {
+      const res = await fetchImpl(PROFILE_ROUTE, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(command), signal: AbortSignal.timeout(90_000),
       })
@@ -75,7 +78,7 @@ export function createHttpTransport(): StandaloneTransport {
       return parseApplyResponse(data)
     },
     async previewInstalls(locale: string, owners: string[]) {
-      const res = await fetcher()(PROFILE_ROUTE, {
+      const res = await fetchImpl(PROFILE_ROUTE, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ version: 1, action: 'preview-installs', locale, owners }),
         signal: AbortSignal.timeout(30_000),
@@ -85,7 +88,7 @@ export function createHttpTransport(): StandaloneTransport {
       return parseInstallPreviewResponse(data)
     },
     async previewUniverse(locale: string) {
-      const res = await fetcher()(PROFILE_ROUTE, {
+      const res = await fetchImpl(PROFILE_ROUTE, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ version: 1, action: 'preview-universe', locale }),
         signal: AbortSignal.timeout(20_000),
@@ -95,7 +98,7 @@ export function createHttpTransport(): StandaloneTransport {
       return parseUniversePreviewResponse(data)
     },
     async installUniverse(locale: string, ticket: string) {
-      const res = await fetcher()(PROFILE_ROUTE, {
+      const res = await fetchImpl(PROFILE_ROUTE, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ version: 1, action: 'install-universe', locale, ticket }),
         signal: AbortSignal.timeout(120_000),
