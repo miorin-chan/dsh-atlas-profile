@@ -23,7 +23,7 @@
   [catalog-data.ts](../src/lib/catalog-data.ts) 与 [planner.ts](../src/lib/planner.ts)）：
   随 Profile 提供十个标准分组、侧栏待办开放组合元数据、六个默认固定预设（`projects`、
   `sidebar-inbox`、`background`、`archive`、`focus`、`mobile`，顺序与导览一致）、
-  八个用途分组中归入「只看小改动」的 35 个轻量微调插件，以及该版本选定的 53 个随包项目的八语离线资料。
+  八个用途分组中归入「只看小改动」的 36 个轻量微调插件，以及该版本选定的 54 个随包项目的八语离线资料。
   这份目录快照由工作区发布流程扫描各插件的 `atlas/settings.json`、
   语言文件与图标后生成（`node tools/dsh-release/cli.mts catalog`，加 `--check` 核对是否过期），
   [catalog.json](../catalog.json) 只记录本版本选入的核心与微调清单，插件元数据仍在各自仓库维护。

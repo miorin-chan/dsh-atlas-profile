@@ -7,6 +7,7 @@
   and in the location filter.
 - **Take me there** now rings the sidebar list for features that live in it, instead of falling back
   to the map or pointing at the unrelated ⋯ menu in the title bar.
+- Include **Compact top bar** in the bundled catalog under **Layout and appearance**.
 
 ## 0.2.1
 

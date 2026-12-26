@@ -39,6 +39,7 @@
     "@miorin/dsh-session-last-interaction",
     "@miorin/dsh-whale-post",
     "@miorin/dsh-subtle-sidebar",
+    "@miorin/dsh-compact-topbar",
     "@miorin/dsh-preview-file-navigation",
     "@miorin/dsh-close-shortcuts",
     "@miorin/dsh-first-message-motion",

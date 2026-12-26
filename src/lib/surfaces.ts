@@ -121,6 +121,7 @@ const SERIES_META: Readonly<Record<string, { purpose: string; surfaces: readonly
   '@miorin/dsh-session-title-history': { purpose: 'sessions', surfaces: ['sidebar-list'] },
   '@miorin/dsh-session-draft': { purpose: 'sessions', surfaces: ['sidebar-list'] },
   '@miorin/dsh-session-unread': { purpose: 'sessions', surfaces: ['sidebar-list'] },
+  '@miorin/dsh-session-last-interaction': { purpose: 'sessions', surfaces: ['sidebar-list'] },
   '@miorin/dsh-session-list-toggle': { purpose: 'sessions', surfaces: ['sidebar-list'] },
   '@miorin/dsh-auto-pin-session': { purpose: 'sessions', surfaces: ['sidebar-list'] },
   '@miorin/dsh-watched-sessions': { purpose: 'sessions', surfaces: ['sidebar-list'] },
@@ -162,6 +163,7 @@ const SERIES_META: Readonly<Record<string, { purpose: string; surfaces: readonly
   '@miorin/dsh-peak-clock': { purpose: 'activity', surfaces: ['sidebar-bottom'] },
   // layout
   '@miorin/dsh-aggressive-sidebar': { purpose: 'layout', surfaces: ['right'] },
+  '@miorin/dsh-compact-topbar': { purpose: 'layout', surfaces: ['titlebar', 'mobile'] },
   '@miorin/dsh-subtle-sidebar': { purpose: 'layout', surfaces: ['sidebar-list'] },
   '@miorin/dsh-sidebar-brand': { purpose: 'layout', surfaces: ['sidebar-list'] },
   '@miorin/dsh-hide-signed-in-card': { purpose: 'layout', surfaces: ['sidebar-bottom', 'pages'] },
