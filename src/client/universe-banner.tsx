@@ -1,6 +1,6 @@
 import { Button, IconCheckCircleOutlineRegular, IconRightUpOutlineRegular, Modal, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useEffect, useId, useRef, useState } from 'react'
-import { formatErrorDetail } from '../lib/diagnostic.js'
+import { formatErrorDetail, sanitizeDiagnostic } from '../lib/diagnostic.js'
 import { UNIVERSE_OWNER } from '../lib/planner.js'
 import type { createStandaloneStore } from '../lib/standalone-store.js'
 import type { ProfileLabelKey, Translate } from './messages.js'
@@ -67,7 +67,7 @@ export function UniverseBanner({ show, variant = 'banner', onDismiss, store, t, 
       } else if (res.status === 'already-installed') {
         setPhase({ kind: 'done' })
       } else {
-        setPhase({ kind: 'error', messageKey: errorKey(res.status, res.reason), detail: res.detail ?? res.reason })
+        setPhase({ kind: 'error', messageKey: errorKey(res.status, res.reason), detail: res.detail ? sanitizeDiagnostic(res.detail) : undefined })
       }
     } catch (err) {
       if (turn.current === current) setPhase({ kind: 'error', messageKey: 'universeFailed', detail: formatErrorDetail(err) })
@@ -82,7 +82,7 @@ export function UniverseBanner({ show, variant = 'banner', onDismiss, store, t, 
       if (turn.current !== current) return
       if (res.status === 'applied' || res.status === 'already-installed') setPhase({ kind: 'done' })
       else if (res.status === 'restart-required') setPhase({ kind: 'restart' })
-      else setPhase({ kind: 'error', messageKey: errorKey(res.status, res.reason), detail: res.detail ?? res.reason })
+      else setPhase({ kind: 'error', messageKey: errorKey(res.status, res.reason), detail: res.detail ? sanitizeDiagnostic(res.detail) : undefined })
     } catch (err) {
       if (turn.current === current) setPhase({ kind: 'error', messageKey: 'universeFailed', detail: formatErrorDetail(err) })
     }

@@ -3,7 +3,13 @@ import type { ChangeResult, ManagementError } from '@deepseek-ai/dsh-plugin-mana
 const MAX_DIAGNOSTIC_CHARS = 600
 const ANSI_ESCAPE = /\x1b\[[0-9;?]*[ -/]*[@-~]/g
 const URL_USERINFO = /((?:git\+)?https?:\/\/)[^/\s@]+@/gi
-const LOCAL_PATH = /(?:file|link):\S+|\/Users\/[^\s:'")]+|\/private\/[^\s:'")]+|\/var\/folders\/[^\s:'")]+|\/tmp\/[^\s:'")]+|[A-Za-z]:\\Users\\[^\s:'")]+/g
+const URL_QUERY_FRAGMENT = /((?:git\+)?https?:\/\/[^\s'"<>?#)]+)(?:\?[^\s'"<>#)]*)?(?:#[^\s'"<>)]*)?/gi
+const PATH_PREFIX = '(?:(?<![A-Za-z0-9+.-])(?:file|link):(?:\\/\\/)?|(?<![A-Za-z0-9._-])~\\/|(?<![A-Za-z0-9._-])\\/(?:Users|home|root|private|var|tmp|opt|etc|mnt|media|srv|run|Volumes|Applications|Library|System)\\/|(?<![A-Za-z0-9+.-])[A-Za-z]:[\\\\/])'
+const QUOTED_LOCAL_PATH = new RegExp(`(['"\`])${PATH_PREFIX}[^'"\`\\r\\n]+\\1`, 'g')
+const UNQUOTED_LOCAL_PATH = new RegExp(
+  `${PATH_PREFIX}[^\\s:'"),;?]+(?:\\\\ [^\\s:'"),;?]+| (?!from\\s|to\\s|in\\s|at\\s|on\\s|for\\s|with\\s|by\\s|is\\s|was\\s|and\\s|or\\s|(?:git\\+)?https?:\\/\\/)[^\\s:'"),;?]+)*`,
+  'g',
+)
 
 const NOISE_LINES: readonly RegExp[] = [
   /^✓ Lockfile passes/,
@@ -22,7 +28,7 @@ const NOISE_LINES: readonly RegExp[] = [
   /Update available!/,
 ]
 
-/** Strip ANSI escapes, redact URL userinfo and local paths, drop pnpm boilerplate, deduplicate, and bound length. */
+/** Strip ANSI escapes, redact URL userinfo/query/fragment and local paths, drop pnpm boilerplate, deduplicate, and bound length. */
 export function sanitizeDiagnostic(raw: string, maxChars = MAX_DIAGNOSTIC_CHARS): string | undefined {
   const cleaned = raw.replace(ANSI_ESCAPE, '').replace(/\r/g, '\n')
   const seen = new Set<string>()
@@ -30,7 +36,11 @@ export function sanitizeDiagnostic(raw: string, maxChars = MAX_DIAGNOSTIC_CHARS)
   for (const part of cleaned.split('\n')) {
     const trimmed = part.trim()
     if (!trimmed || NOISE_LINES.some(re => re.test(trimmed))) continue
-    const redacted = trimmed.replace(URL_USERINFO, '$1').replace(LOCAL_PATH, '<local-path>')
+    const redacted = trimmed
+      .replace(URL_USERINFO, '$1')
+      .replace(URL_QUERY_FRAGMENT, '$1')
+      .replace(QUOTED_LOCAL_PATH, '<local-path>')
+      .replace(UNQUOTED_LOCAL_PATH, '<local-path>')
     if (!redacted || seen.has(redacted)) continue
     seen.add(redacted)
     lines.push(redacted)
@@ -46,6 +56,16 @@ function formatIncompatible(items: NonNullable<ManagementError['incompatible']>)
     const reqs = Object.entries(inc.requirements).map(([k, v]) => `${k} ${v}`).join(', ')
     return `${inc.name}@${inc.version}: ${reqs} (DSH ${inc.runtimeVersion})`
   })
+}
+
+export function formatManagementError(error: ManagementError | undefined): string | undefined {
+  if (!error) return undefined
+  const parts: string[] = []
+  if (error.incompatible?.length) parts.push(...formatIncompatible(error.incompatible))
+  if (error.platforms?.length) parts.push(`platforms: ${error.platforms.join(', ')}`)
+  if (error.diagnostic) parts.push(error.diagnostic)
+  if (!parts.length) parts.push(error.code)
+  return sanitizeDiagnostic(parts.join('\n'))
 }
 
 export function formatChangeFailure(result: ChangeResult): string | undefined {

@@ -4,7 +4,7 @@ import {
   IconCloseOutlineRegular, IconFlatListOutlineRegular, IconRightUpOutlineRegular, IconSearchOutlineRegular, Modal, StateDot, Switch,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { findMatchingOption } from '../lib/contract.js'
-import { formatErrorDetail } from '../lib/diagnostic.js'
+import { formatErrorDetail, sanitizeDiagnostic } from '../lib/diagnostic.js'
 import { PLATFORMS, presetPlatform, suits, type Platform } from '../lib/platform.js'
 import {
   COMMON_PRESETS, itemPlatforms, searchPlan, UNIVERSE_OWNER,
@@ -55,8 +55,8 @@ const OUTCOME_KEY: Record<ItemApplyOutcome['status'], ProfileLabelKey> = {
 }
 
 function outcomeDetail(o: ItemApplyOutcome): string | undefined {
-  if (o.detail) return o.detail
-  if (o.reason && o.status !== 'installed-only') return o.reason
+  if (o.detail) return sanitizeDiagnostic(o.detail)
+  if (o.reason && o.status !== 'installed-only' && /^[a-z0-9-]+(?::[a-z0-9_.-]+)?$/.test(o.reason)) return o.reason
   return undefined
 }
 
@@ -141,7 +141,7 @@ function InstallModal({ store, t, installs, onApply }: {
           const ver = res.version ?? pkg?.version
           const reg = res.registry ?? pkg?.registry
           const failed = res.status === 'unavailable' || res.status === 'failed'
-          const detail = res.detail ?? res.reason
+          const detail = res.detail ? sanitizeDiagnostic(res.detail) : undefined
           return <li key={res.owner} data-install-status={res.status}>
             <strong>{pkg?.title ?? res.owner}</strong>
             <span className="ap-install-meta"><code>{ver ? `${res.owner}@${ver}` : res.owner}</code></span>

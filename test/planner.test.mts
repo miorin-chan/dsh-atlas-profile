@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseDeclaration, type SavedPreference } from '../lib/contract.js'
-import { formatChangeFailure } from '../lib/diagnostic.js'
+import { formatChangeFailure, sanitizeDiagnostic } from '../lib/diagnostic.js'
 import {
   buildApplyCommand, evaluatePlan, parseApplyCommand, parseApplyResponse, parseInstallPreviewResponse,
   parseSnapshotResponse, parseUniverseInstallResponse, parseUniversePreviewResponse,
@@ -346,6 +346,16 @@ test('searchPlan matches localized titles, keywords, option labels and package n
     },
   })
   assert.equal(diag, 'dsh: installation rejected: incompatible at <local-path> from https://registry.example/')
+  assert.equal(
+    sanitizeDiagnostic('read /home/alice/My Documents/secret dir/pkg and C:\\Users\\Alice Smith\\AppData\\pkg?'),
+    'read <local-path> and <local-path>?',
+  )
+  assert.equal(
+    sanitizeDiagnostic('GET https://u:pw@registry.example/pkg?token=secret&k=v#frag failed'),
+    'GET https://registry.example/pkg failed',
+  )
+  assert.equal(sanitizeDiagnostic('provider timed out at /api/dsh-atlas-profile'), 'provider timed out at /api/dsh-atlas-profile')
+  assert.equal(sanitizeDiagnostic('Progress: resolved 1, reused 0'), undefined)
 })
 
 test('bundled presets only name packages Profile can install offline, and the phone preset leaves desktop input alone', () => {

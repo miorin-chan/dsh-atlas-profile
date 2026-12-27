@@ -184,7 +184,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
         return { resolved }
       } catch (err) {
         if (err instanceof Error && 'code' in err && err.code === 'ENOENT') return null
-        return { problem: { owner, title: status.metaTitle ?? owner, reason: err instanceof Error ? err.message : String(err) } }
+        return { problem: { owner, title: status.metaTitle ?? owner, reason: formatErrorDetail(err) ?? 'unavailable' } }
       }
     }))
     live()
@@ -630,7 +630,8 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
         const detail = formatErrorDetail(err)
         const isUnv = /unverified|binding changed|timed out|unavailable/i.test(msg)
         if (isUnv) unverified = true
-        outcomes.push({ itemId: op.itemId, owner: op.owner, status: /changed/.test(msg) ? 'stale' : isUnv ? 'unverified' : 'failed', reason: msg, ...(detail ? { detail } : {}) })
+        const outcomeStatus = /changed/.test(msg) ? 'stale' as const : isUnv ? 'unverified' as const : 'failed' as const
+        outcomes.push({ itemId: op.itemId, owner: op.owner, status: outcomeStatus, reason: outcomeStatus, ...(detail ? { detail } : {}) })
         failed.add(op.itemId)
       }
     }
@@ -845,7 +846,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
     } catch (err) {
       const after = await snapshot(locale).catch(() => undefined)
       const detail = formatErrorDetail(err)
-      return { version: 1, status: 'failed', reason: err instanceof Error ? err.message : 'failed', ...(detail ? { detail } : {}), ...(after ? { snapshot: after } : {}) }
+      return { version: 1, status: 'failed', reason: 'failed', ...(detail ? { detail } : {}), ...(after ? { snapshot: after } : {}) }
     }
   }
 

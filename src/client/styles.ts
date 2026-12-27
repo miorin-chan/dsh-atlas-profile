@@ -112,7 +112,7 @@ const BASE_CSS = `
 }
 [data-atlas-profile] .ap-banner-cta { flex: none; display: flex; align-items: center; gap: 4px; margin-inline-end: -4px; }
 [data-atlas-profile] .ap-banner-cta button { min-height: 32px; height: auto; }
-.ap-universe-dialog { --ap-accent: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); --ap-secondary: var(--dsw-alias-label-secondary); --ap-divider: .5px solid var(--dsw-alias-border-l2); }
+.ap-universe-dialog.ap-universe-dialog { --ap-accent: var(--dsw-alias-state-business-primary, var(--dsw-alias-brand-primary)); --ap-secondary: var(--dsw-alias-label-secondary); --ap-divider: .5px solid var(--dsw-alias-border-l2); }
 .ap-universe-dialog .ap-universe-intro { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 14px; }
 .ap-universe-dialog .ap-universe-facts { display: flex; flex-direction: column; gap: 10px; }
 .ap-universe-dialog .ap-message { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; line-height: 20px; }
