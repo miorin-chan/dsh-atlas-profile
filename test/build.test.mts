@@ -16,7 +16,9 @@ function fixture(t: TestContext) {
   const path = (file: string) => join(root, file)
   mkdirSync(path('scripts'))
   mkdirSync(path('src/lib/nested'), { recursive: true })
-  copyFileSync(new URL('../scripts/build.mjs', import.meta.url), path('scripts/build.mjs'))
+  for (const tool of ['build.mjs', 'client-panel.mjs']) {
+    copyFileSync(new URL(`../scripts/${tool}`, import.meta.url), path(`scripts/${tool}`))
+  }
   writeFileSync(path('package.json'), JSON.stringify({ name: '@test/atlas' }))
   writeFileSync(path('src/lib/nested/current.ts'), 'export const current = true')
   const run = (...args: string[]) => spawnSync(process.execPath, ['scripts/build.mjs', ...args], {

@@ -38,7 +38,7 @@
   已安装的旧版包缺少该字段时，Host 用 `fallbackPlatformOf` 沿用随包声明中同一设置的平台；
   成员都声明同一平台的预设随之归类（`presetPlatform`）。
   Host 从「DSH 小配置」分组剔除平台项，客户端把平台项和平台预设移出主要分区，放进页底按平台折叠的「平台专属设置」。
-  `devicePlatform` 在客户端启动时读取 `navigator` 判断本设备（手机、macOS、Windows、Linux；平板与未知设备为无），
+  `devicePlatform` 在设置页加载时读取 `navigator` 判断本设备（手机、macOS、Windows、Linux；平板与未知设备为无），
   导览与「全选常用体验」（`selectAllPresetsDraft` 的 `device` 参数）只纳入适合本设备的平台预设；
   万物推荐经 `packageSuits` 排除 Profile 已知只服务其他平台的包。
 - **动态版本核对、逐包推进与一轮设备偏好**（[client-preferences.ts](../src/lib/client-preferences.ts)
@@ -53,8 +53,9 @@
   并执行写前比较、10 秒超时保护与写后显式回读；未确认结果锁定重试，须取消并重新核对。
   重入设置页刷新期间置 `refreshing` 锁，避免基于旧快照触发应用。
 - **独立设置页**（[index.tsx](../src/client/index.tsx) 与 [standalone.tsx](../src/client/standalone.tsx)）：
-  注册 `settings.section` 与 `settings.section.icon`，统一渲染搜索框（支持 `Escape` 清空及「布局示意」定位）、
-  固定预设卡片、开放组合三态开关（[composite-switch.tsx](../src/client/composite-switch.tsx)，
+  注册 `settings.section` 与 `settings.section.icon`，[首次显示时才执行页面代码](IMPLEMENTATION.md#设置页按需加载)，
+  统一渲染搜索框（支持 `Escape` 清空及「布局示意」定位）、固定预设卡片、
+  开放组合三态开关（[composite-switch.tsx](../src/client/composite-switch.tsx)，
   部分开启时使用 `@miorin/dsh-plugin-knobs-ui` 的 `KnobTriSwitch`，构建时内联）、
   保留用户手动开合状态的分组与组合、分组内 `switch` / `choice` / `detail`、
   万物兼容提示与建议（[universe.ts](../src/client/universe.ts) 与 [suggestions.tsx](../src/client/suggestions.tsx)），

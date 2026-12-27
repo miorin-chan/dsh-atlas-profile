@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { test, type TestContext } from 'node:test'
+import { setImmediate as settle } from 'node:timers/promises'
 import * as React from 'react'
 import * as jsx from 'react/jsx-runtime'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
@@ -30,19 +31,19 @@ const primitives = {
   IconCheckCircleOutlineRegular: 'svg', IconCheckOutlineRegular: 'svg', IconChevronDownOutlineRegular: 'svg', IconSearchOutlineRegular: 'svg', IconRefreshOutlineRegular: 'svg', IconChevronUpOutlineRegular: 'svg',
   IconRightUpOutlineRegular: 'svg', IconCloseOutlineRegular: 'svg', IconFlatListOutlineRegular: 'svg',
 }
-const bundle = loadClientBundle(new URL('../client.js', import.meta.url), {
+const load = () => loadClientBundle(new URL('../client.js', import.meta.url), {
   expectedId: '@miorin/dsh-atlas-profile',
   react: React,
   jsxRuntime: jsx,
   primitives,
 })
-const plugin = bundle.plugin
+const { plugin } = load()
 
 const viewKey = 'dsh.atlas-profile.view.v1'
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1'
 const MAC = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 
-/** Profile reads the device once, when the plugin starts. Call this before `mount`. */
+/** Profile reads the device once, when its page loads. Call this before `mount`. */
 function onDevice(t: TestContext, userAgent: string, maxTouchPoints = 0) {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent, platform: '', maxTouchPoints } })
@@ -81,7 +82,6 @@ async function mount(t: TestContext, denied: string[] = [], shell?: unknown, sto
   for (const name of ['settings.section', 'settings.section.icon', 'shell.overlay']) {
     assert.equal(ctx.slots.require(name).options.id, 'atlas-profile')
   }
-  assertEightLocaleParity(ctx.locale.getNamespace('dsh-atlas-profile'))
   let renderer: ReactTestRenderer
   const unmount = async () => act(async () => renderer.unmount())
   async function render(leave: () => void = close) {
@@ -90,6 +90,7 @@ async function mount(t: TestContext, denied: string[] = [], shell?: unknown, sto
       copy = create(React.createElement(ctx.slots.require('settings.section').component, {
         close: leave,
         useRemoteAccess: (name: string) => !denied.includes(name),
+        t: ctx.locale.bind('dsh-atlas-profile.panel'),
       }))
     })
     return copy!
@@ -106,6 +107,15 @@ async function mount(t: TestContext, denied: string[] = [], shell?: unknown, sto
     ctx.assertClean()
   })
   await open()
+  // Only the first appearance waits for `client.panel.js`.
+  await act(async () => { await settle() })
+  const texts = ctx.locale.getNamespace('dsh-atlas-profile.panel')!
+  assertEightLocaleParity(texts)
+  // The name of the page shows before its dictionaries load, so the entry repeats it.
+  assert.deepEqual(
+    ctx.locale.getNamespace('dsh-atlas-profile'),
+    Object.fromEntries(Object.entries(texts).map(([locale, { nav }]) => [locale, { nav }])),
+  )
   const find = (attribute: string, value: string) => renderer.root.findByProps({ [`data-${attribute}`]: value })
   const action = (value: string) => find('action', value)
   const click = (value: string) => act(async () => { await action(value).props.onClick({ detail: 1 }) })
@@ -180,10 +190,38 @@ const incompatibleView = { name: viewOwner, compatibility: 'incompatible' }
 
 const ideas = Array.from({ length: 7 }, (_, i) => ({ name: `@test/idea-${i}`, text: `改良建议 ${i}` }))
 
-test('the browser bundle leaves the bundled preset data to the Host', async () => {
-  const { sources } = JSON.parse(await readFile(new URL('../client.js.map', import.meta.url), 'utf8')) as { sources: string[] }
+test('the browser files leave the bundled preset data to the Host', async () => {
+  const sources = (await Promise.all(['client.js.map', 'client.panel.js.map'].map(async file => (
+    JSON.parse(await readFile(new URL(`../${file}`, import.meta.url), 'utf8')) as { sources: string[] }
+  )))).flatMap(map => map.sources)
   assert.ok(sources.includes('src/lib/contract.ts'), 'the source map names the modules esbuild inlines')
   assert.deepEqual(sources.filter(name => /\/(?:presets|catalog-data)\.ts$/.test(name)), [])
+})
+
+test('the page loads when Settings first shows it', async () => {
+  const { size } = await stat(new URL('../client.js', import.meta.url))
+  assert.ok(size < 16 * 1024, `client.js should hold only the entry (<16 KiB), got ${size} bytes`)
+  const { plugin, loadedChunks } = load()
+  const ctx = createTestContext()
+  plugin.apply(ctx)
+  let overlay: ReactTestRenderer
+  await act(async () => { overlay = create(React.createElement(ctx.slots.require('shell.overlay').component)) })
+  await act(async () => { await settle() })
+  assert.equal(overlay!.toJSON(), null)
+  assert.deepEqual(loadedChunks, [], 'neither the startup nor the idle overlay needs the page')
+
+  const props = { close() {}, useRemoteAccess: () => false, t: ctx.locale.bind('dsh-atlas-profile.panel') }
+  let page: ReactTestRenderer
+  await act(async () => { page = create(React.createElement(ctx.slots.require('settings.section').component, props)) })
+  await act(async () => { await settle() })
+  assert.deepEqual(loadedChunks, ['client.panel.js'])
+  assert.ok(page!.root.findByProps({ 'data-atlas-profile': '' }))
+  await act(async () => {
+    page.unmount()
+    overlay.unmount()
+  })
+  await ctx.dispose()
+  ctx.assertClean()
 })
 
 test('standalone suggestions rotate locally, stay stable on notifications and keep the draft after navigation', async t => {
