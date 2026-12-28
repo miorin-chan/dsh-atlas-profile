@@ -267,9 +267,11 @@ function parseItem(raw: unknown, owner: string, prefs: ReadonlyMap<string, Prefe
 
 export function parseDeclaration(input: unknown, expectedOwner: string, locale = 'en', options: { strict?: boolean } = {}): ParsedDeclaration {
   const strict = options.strict ?? false
-  const doc = checkAllowedKeys(input, 'settings', ['version', 'owner', 'items'], ['preferences'])
+  const doc = checkAllowedKeys(input, 'settings', ['version', 'owner', 'items'], ['preferences', 'flags'])
   if (doc.version !== CONTRACT_VERSION) throw Error(`Unsupported settings version: ${String(doc.version)}`)
   if (!isPackageName(expectedOwner) || doc.owner !== expectedOwner) throw Error('Incompatible settings owner')
+  // Universe validates and displays package flags. They never become settings or targets.
+  if (doc.flags !== undefined && !isPlainObject(doc.flags)) throw Error('Expected object for flags')
   if (!Array.isArray(doc.items) || !doc.items.length) throw Error('Expected at least one setting item')
 
   const problems: { id?: string; reason: string }[] = []
