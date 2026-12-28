@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '@miorin/dsh-client-micro-ui/media'
 import { splitQualifiedId } from '../lib/contract.js'
 import type { StandaloneSnapshot } from '../lib/planner.js'
 import { frame } from './glide.js'
@@ -26,7 +27,7 @@ export function point(page: Element, row: HTMLElement) {
     const room = view.height - (page.querySelector<HTMLElement>('.ap-bar')?.offsetHeight ?? 0) - entry.height
     // Only this column may move. Scrolling into view would take the list beside it along.
     box.scrollBy({ top: entry.top - view.top - Math.max(0, room / 2),
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+      behavior: prefersReducedMotion() ? 'instant' : 'smooth' })
   }
   page.removeAttribute('data-atlas-still')
   const color = 'color-mix(in srgb, var(--ap-accent) 18%, transparent)'

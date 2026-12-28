@@ -1,3 +1,5 @@
+import { prefersReducedMotion } from '@miorin/dsh-client-micro-ui/media'
+
 /** Name shared by the page that leaves and the one that arrives, so the browser moves one to the other. */
 const NAME = 'atlas-profile'
 /** The host commits the destination within a few tasks. Without a place for Profile there, only fade. */
@@ -55,7 +57,7 @@ let gliding = false
  */
 export function glide(from: Element | null, change: () => void): void {
   if (gliding || typeof document === 'undefined' || typeof document.startViewTransition !== 'function' ||
-    matchMedia('(prefers-reduced-motion: reduce)').matches) return change()
+    prefersReducedMotion()) return change()
   const old = frame(from)
   const leaving = !!from?.closest(PANEL)
   const arrived = () => {

@@ -41,7 +41,8 @@
   已安装的旧版包缺少该标志时，Host 用 `fallbackFlagsOf` 沿用随包声明中同一插件的平台；
   预设取全部成员共有的平台（`presetPlatforms`）。
   为多个平台设计的条目由 `homePlatform` 选出唯一的分区。
-  平台图标在 [platform-icon.tsx](../src/client/platform-icon.tsx) 中，与万物的同名文件内容相同，需要一起修改。
+  平台图标由 [`@miorin/dsh-client-micro-ui/platform-icon`](../../../packages/dsh-client-micro-ui/src/platform-icon.tsx)
+  统一提供，与万物共用同一实现。
   Host 从「DSH 小配置」分组剔除平台项，客户端把平台项和平台预设移出主要分区，放进页底按平台折叠的「平台专属设置」。
   `devicePlatform` 在设置页加载时读取 `navigator` 判断本设备（手机、macOS、Windows、Linux；平板与未知设备为无），
   导览与「直接用常用组合」（`commonPresets` 的 `device` 参数）只纳入适合本设备的平台预设；

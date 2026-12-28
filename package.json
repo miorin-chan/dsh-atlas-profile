@@ -42,7 +42,8 @@
   "dsh": {
     "build": {
       "bundledLib": [
-        "preferences-bridge.ts"
+        "preferences-bridge.ts",
+        "platform.ts"
       ]
     },
     "bundle": {
