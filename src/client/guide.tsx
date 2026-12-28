@@ -1,6 +1,9 @@
 import { Button, IconCheckCircleOutlineRegular, IconCheckOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useState, type ReactNode, type Ref } from 'react'
-import { suggestable, type EvaluatedPlan, type PlannedChange, type PresetEvaluation, type StandaloneSnapshot } from '../lib/planner.js'
+import {
+  cautionKind, suggestable,
+  type EvaluatedPlan, type ItemEvaluation, type PlannedChange, type PresetEvaluation, type StandaloneSnapshot,
+} from '../lib/planner.js'
 import { presetPlatform, suits, type Platform } from '../lib/platform.js'
 import type { AppliedSummary } from '../lib/standalone-store.js'
 import { surfaceLabels, type SurfaceId } from '../lib/surfaces.js'
@@ -15,16 +18,24 @@ import { UndoIcon } from './undo-icon.js'
 
 const LIST_VIEW_ITEM = '@miorin/dsh-session-list-toggle#default-view'
 
-interface Step {
-  id: string; label: ProfileLabelKey; ask: ProfileLabelKey; why: ProfileLabelKey; noneLabel: ProfileLabelKey
-  items: readonly string[]; presets: readonly string[]; tip?: TipId
-}
+/** Steps with the same label share one place in the stepper. */
+interface StepBase { id: string; label: ProfileLabelKey }
+interface AskingStep extends StepBase { ask: ProfileLabelKey; why: ProfileLabelKey; noneLabel: ProfileLabelKey; tip?: TipId }
+/** Offers what it lists, as long as nothing there has to be read about first. */
+interface QuestionStep extends AskingStep { kind: 'question'; items: readonly string[]; presets: readonly string[] }
+/** Introduces every plugin that changes familiar actions, found by its flag: those of the sidebar, or all others. */
+interface BoostStep extends AskingStep { kind: 'boost'; sidebar: boolean }
+interface ReviewStep extends StepBase { kind: 'review' }
+type Step = QuestionStep | BoostStep | ReviewStep
+
 export const STEPS: readonly Step[] = [
-  { id: 'projects', label: 'stepProjects', ask: 'askProjects', why: 'whyProjects', noneLabel: 'noneProjects', items: [], presets: ['projects'], tip: 'topic' },
-  { id: 'waiting', label: 'stepWaiting', ask: 'askWaiting', why: 'whyWaiting', noneLabel: 'noneWaiting', items: [], presets: ['sidebar-inbox', 'background', 'changes'], tip: 'done' },
-  { id: 'wrap-up', label: 'stepWrapUp', ask: 'askWrapUp', why: 'whyWrapUp', noneLabel: 'noneWrapUp', items: [], presets: ['archive', 'focus', 'continue'], tip: 'archive' },
-  { id: 'window', label: 'stepWindow', ask: 'askWindow', why: 'whyWindow', noneLabel: 'noneWindow', items: [WIDE_ITEM, LIST_VIEW_ITEM], presets: ['session-list', 'mobile'], tip: 'note' },
-  { id: 'review', label: 'stepReview', ask: 'askReview', why: 'reviewSub', noneLabel: 'noneWrapUp', items: [], presets: [] },
+  { kind: 'question', id: 'projects', label: 'stepProjects', ask: 'askProjects', why: 'whyProjects', noneLabel: 'noneProjects', items: [], presets: ['projects'], tip: 'topic' },
+  { kind: 'question', id: 'waiting', label: 'stepWaiting', ask: 'askWaiting', why: 'whyWaiting', noneLabel: 'noneWaiting', items: [], presets: ['sidebar-inbox', 'background', 'changes'], tip: 'done' },
+  { kind: 'question', id: 'wrap-up', label: 'stepWrapUp', ask: 'askWrapUp', why: 'whyWrapUp', noneLabel: 'noneWrapUp', items: [], presets: ['archive', 'focus', 'continue'], tip: 'archive' },
+  { kind: 'question', id: 'window', label: 'stepWindow', ask: 'askWindow', why: 'whyWindow', noneLabel: 'noneWindow', items: [WIDE_ITEM, LIST_VIEW_ITEM], presets: ['session-list', 'mobile'], tip: 'note' },
+  { kind: 'boost', id: 'boost-sidebar', label: 'stepBoost', ask: 'askBoostSidebar', why: 'whyBoostSidebar', noneLabel: 'noneBoost', sidebar: true },
+  { kind: 'boost', id: 'boost-window', label: 'stepBoost', ask: 'askBoostWindow', why: 'whyBoostWindow', noneLabel: 'noneBoost', sidebar: false },
+  { kind: 'review', id: 'review', label: 'stepReview' },
 ]
 export const REVIEW_STEP = STEPS.length - 1
 
@@ -33,33 +44,50 @@ export const iconDataUri = (owner: string): string | undefined => {
   return svg ? `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` : undefined
 }
 
-/** Settings this step can edit now. Device preferences join as soon as their plugin is active or staged to enable. Cautioned ones wait in All settings. */
-function editable(step: Step, plan: EvaluatedPlan): string[] {
-  return step.items.filter(id => {
-    const ev = plan.items[id]
-    if (!ev || ev.item.problem || ev.cautioned.length) return false
-    if (ev.item.scopes.enabled || ev.bundle.rowState === 'active') return true
-    return Object.values(plan.items).some(
-      other => other.item.owner === ev.item.owner && other.previewOption?.target.enabled === true,
-    )
-  })
-}
+interface Choices { items: ItemEvaluation[]; presets: PresetEvaluation[] }
 
-/** Presets this step offers on this device. Those with a cautioned member wait in All settings. */
-function offered(step: Step, plan: EvaluatedPlan, device: Platform | undefined): PresetEvaluation[] {
-  const platformOf = (id: string) => plan.items[id]?.item.platform
-  return plan.presets.filter(p => step.presets.includes(p.preset.id) && !p.cautioned.length && suits(presetPlatform(p.preset.members, platformOf), device))
+/** Whether a setting can be edited now. Device preferences join as soon as their plugin is active or staged to enable. */
+const editable = (ev: ItemEvaluation, plan: EvaluatedPlan) => !ev.item.problem
+  && (ev.item.scopes.enabled || ev.bundle.rowState === 'active'
+    || Object.values(plan.items).some(other => other.item.owner === ev.item.owner && other.previewOption?.target.enabled === true))
+
+const inSidebar = ({ item }: ItemEvaluation) => Boolean(item.surface?.[0]?.startsWith('sidebar-'))
+
+/** What a step offers on this device. Settings still being tried out never appear in the guide. */
+function choicesOf(step: Step, plan: EvaluatedPlan, device: Platform | undefined): Choices {
+  switch (step.kind) {
+    case 'question': {
+      const platformOf = (id: string) => plan.items[id]?.item.platform
+      return {
+        items: step.items.flatMap(id => plan.items[id] ?? []).filter(ev => !ev.cautioned.length && editable(ev, plan)),
+        presets: plan.presets.filter(p => step.presets.includes(p.preset.id) && !p.cautioned.length && suits(presetPlatform(p.preset.members, platformOf), device)),
+      }
+    }
+    case 'boost': return {
+      items: Object.values(plan.items).filter(ev => ev.item.cautions && cautionKind(ev.cautioned) === 'impact' && ev.item.control !== 'detail'
+        && inSidebar(ev) === step.sidebar && suits(ev.item.platform, device) && editable(ev, plan))
+        // The larger features lead, and small tweaks follow.
+        .sort((a, b) => Number(Boolean(a.item.tweak)) - Number(Boolean(b.item.tweak))),
+      presets: [],
+    }
+    case 'review': return { items: [], presets: [] }
+  }
 }
 
 /** The steps with something to choose on this device, and the review that ends them. */
 export function openSteps(plan: EvaluatedPlan, device: Platform | undefined): number[] {
-  return STEPS.flatMap((step, i) => i === REVIEW_STEP || offered(step, plan, device).length || editable(step, plan).length ? [i] : [])
+  return STEPS.flatMap((step, i) => {
+    const { items, presets } = choicesOf(step, plan, device)
+    return step.kind === 'review' || items.length || presets.length ? [i] : []
+  })
 }
 
+const isOn = (ev: ItemEvaluation) => ev.previewOption?.target.enabled === true
+
+/** Presets and plugins that this step has on, or changes. */
 function stepSelectedCount(step: Step, plan: EvaluatedPlan, device: Platform | undefined): number {
-  const presets = offered(step, plan, device).filter(p => p.previewState !== 'off').length
-  const items = editable(step, plan).filter(id => plan.items[id].pending || plan.items[id].previewOption?.target.enabled === true).length
-  return presets + items
+  const { items, presets } = choicesOf(step, plan, device)
+  return presets.filter(p => p.previewState !== 'off').length + new Set(items.filter(ev => ev.pending || isOn(ev)).map(ev => ev.item.owner)).size
 }
 
 function assignPins(items: readonly { surfaces: readonly SurfaceId[] }[]): { pins: MapPin[]; pinOf: (surfaces: readonly SurfaceId[]) => number | undefined } {
@@ -96,7 +124,8 @@ export function GuideView({
   onDeclineStep: (stepId: string, activeItemIds: readonly string[]) => void
   onClearDecline: (stepId: string) => void
   renderPreset: (preset: PresetEvaluation, hover?: { onEnter: () => void; onLeave: () => void; onToggle?: () => void }) => ReactNode
-  renderItem: (id: string) => ReactNode
+  /** `noted` adds what its plugin asks users to know. */
+  renderItem: (ev: ItemEvaluation, noted?: boolean) => ReactNode
   onRevertItem: (id: string) => void
   tipAction: (tip: Tip, onScreen: readonly string[]) => TipAction | undefined
   more?: () => void
@@ -131,7 +160,8 @@ export function GuideView({
       </section>
       <div className="ap-paths">
         <div className="ap-path">
-          <div className="ap-path-copy"><strong>{t('pathStart')}</strong><small>{t('pathStartDesc', { count: steps.length - 1 })}</small></div>
+          <div className="ap-path-copy"><strong>{t('pathStart')}</strong><small>{t('pathStartDesc', { count: steps.filter(i => STEPS[i].kind === 'question').length })}</small>
+            {steps.some(i => STEPS[i].kind === 'boost') && <small>{t('pathStartBoost')}</small>}</div>
           <Button variant="primary" data-atlas-guide-start="" onClick={onStart}>{t('pathStartBtn')}</Button>
         </div>
         {onQuickCommon && <div className="ap-path">
@@ -219,25 +249,24 @@ export function GuideView({
   // ---- Stepper header ----
   const step = STEPS[index]
   const stepper = <div className="ap-steps" role="group" aria-label={t('guideSteps')}>
-    {steps.map((i, position) => {
-      const s = STEPS[i]
-      const selected = i < REVIEW_STEP ? stepSelectedCount(s, plan, device) : 0
-      const isDeclined = i < REVIEW_STEP && Boolean(declined[s.id]) && selected === 0
+    {[...new Set(steps.map(i => STEPS[i].label))].map((label, position) => {
+      const pages = steps.filter(i => STEPS[i].label === label), here = pages.includes(index), first = STEPS[pages[0]]
+      const selected = pages.reduce((sum, i) => sum + stepSelectedCount(STEPS[i], plan, device), 0)
+      const isDeclined = selected === 0 && pages.every(i => declined[STEPS[i].id])
       const answered = selected > 0 || isDeclined
-      const sub = i === REVIEW_STEP ? undefined
-        : selected > 0 ? t('stepSelected', { count: selected })
+      const sub = selected > 0 ? t('stepSelected', { count: selected })
         : isDeclined ? t('stepDeclined')
-        : visited[s.id] && i !== index ? t('stepSkipped') : undefined
-      return <button key={s.id} type="button" data-atlas-step={s.id} data-done={answered && i !== index ? '' : undefined}
-        aria-current={i === index ? 'step' : undefined} onClick={() => go(i)}>
-        <span className="ap-step-num" aria-hidden="true">{answered && i !== index ? <IconCheckOutlineRegular size={12} /> : position + 1}</span>
-        <span className="ap-step-lbl">{t(s.label)}{sub && <small>{sub}</small>}</span>
+        : !here && pages.some(i => visited[STEPS[i].id]) ? t('stepSkipped') : undefined
+      return <button key={label} type="button" data-atlas-step={first.id} data-done={answered && !here ? '' : undefined}
+        aria-current={here ? 'step' : undefined} onClick={() => go(pages[0])}>
+        <span className="ap-step-num" aria-hidden="true">{answered && !here ? <IconCheckOutlineRegular size={12} /> : position + 1}</span>
+        <span className="ap-step-lbl">{t(label)}{sub && <small>{sub}</small>}</span>
       </button>
     })}
   </div>
 
   // ---- Review step ----
-  if (index === REVIEW_STEP) {
+  if (step.kind === 'review') {
     const groups = ([
       { heading: 'statInstall', list: plan.changes.filter(c => c.enableChange === 'install-and-enable') },
       { heading: 'statEnable', list: plan.changes.filter(c => c.enableChange === 'enable') },
@@ -298,13 +327,15 @@ export function GuideView({
     </div>
   }
 
-  // ---- Question steps ----
-  const items = editable(step, plan), presets = offered(step, plan, device)
+  // ---- Question and boost steps ----
+  const { items, presets } = choicesOf(step, plan, device)
+  const pages = steps.filter(i => STEPS[i].label === step.label)
+  const plugins = [...new Set(items.map(ev => ev.item.owner))].map(owner => ({ owner, settings: items.filter(ev => ev.item.owner === owner) }))
   const tip = TIPS.find(entry => entry.id === step.tip)
-  const onScreen = [...items, ...presets.flatMap(p => p.preset.members)]
+  const onScreen = [...items.map(ev => ev.item.id), ...presets.flatMap(p => p.preset.members)]
   const activeStepItemIds = [
-    ...presets.flatMap(p => p.preset.members.filter(id => plan.items[id]?.previewOption?.target.enabled === true)),
-    ...items.filter(id => plan.items[id]?.previewOption?.target.enabled === true),
+    ...presets.flatMap(p => p.preset.members.filter(id => plan.items[id] && isOn(plan.items[id]))),
+    ...items.filter(isOn).map(ev => ev.item.id),
   ]
   const activeItemNames = [...new Set(activeStepItemIds)].map(id => plan.items[id]?.item.title ?? id)
   const noneActive = activeStepItemIds.length === 0
@@ -312,7 +343,7 @@ export function GuideView({
 
   const selectedSurfaces: SurfaceId[] = [...new Set([
     ...presets.filter(p => p.previewState !== 'off').flatMap(p => p.surfaces),
-    ...items.filter(id => plan.items[id]?.pending || plan.items[id]?.previewOption?.target.enabled === true).flatMap(id => plan.items[id]?.item.surface ?? []),
+    ...items.filter(ev => ev.pending || isOn(ev)).flatMap(ev => ev.item.surface ?? []),
   ].filter(s => s !== 'none'))]
 
   const places = (surfaces: readonly SurfaceId[]) => surfaces.map(s => labels[s]).join(' · ')
@@ -324,15 +355,26 @@ export function GuideView({
     {stepper}
     <div className="ap-step" key={step.id}>
       <div className="ap-step-head">
-        <h3 ref={askRef} tabIndex={-1}>{t(step.ask)}</h3>
+        <h3 ref={askRef} tabIndex={-1}>{t(step.ask)}{pages.length > 1 && <span className="ap-step-page">{pages.indexOf(index) + 1} / {pages.length}</span>}</h3>
         <p className="ap-step-why">{t(step.why)}</p>
       </div>
       <div className="ap-qgrid">
         <div className="ap-qleft">
-          {items.length > 0 && <div className="ap-section">
-            <StandaloneLayoutPreview groupId={LAYOUT_GROUP} visibleItems={items.map(id => plan.items[id])} plan={plan} t={t} />
-            {items.map(renderItem)}
+          {step.kind === 'question' && items.length > 0 && <div className="ap-section">
+            <StandaloneLayoutPreview groupId={LAYOUT_GROUP} visibleItems={items} plan={plan} t={t} />
+            {items.map(ev => renderItem(ev))}
           </div>}
+          {step.kind === 'boost' && plugins.map(({ owner, settings }) => {
+            const icon = iconDataUri(owner), show = () => setHoveredSurfaces(settings.flatMap(ev => ev.item.surface ?? [])), hide = () => setHoveredSurfaces([])
+            return <div key={owner} className="ap-boost" data-atlas-boost={owner} data-on={settings.some(isOn) ? '' : undefined}
+              onMouseEnter={show} onMouseLeave={hide} onFocus={show} onBlur={hide}>
+              {icon && <img src={icon} alt="" />}
+              <div>
+                {settings.map((ev, i) => renderItem(ev, i === 0))}
+                <StandaloneLayoutPreview groupId={LAYOUT_GROUP} visibleItems={settings} plan={plan} t={t} />
+              </div>
+            </div>
+          })}
           {presets.length > 0 && <div className="ap-scene-stack">
             {presets.map(p => renderPreset(p, {
               onEnter: () => setHoveredSurfaces(p.surfaces),

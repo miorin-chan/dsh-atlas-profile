@@ -8,6 +8,7 @@ to configure independent DeepSeek Harness plugins by experience:
 - **Follow the guide**: a first visit asks a few questions about projects,
   waiting and wrapping up, then lets you review.
   A phone gets one more, about the window.
+  A last step, **Speed up**, introduces the plugins that change your habits, with none of them chosen for you.
   Skip any step, or use **Select common presets** to stage the common presets that suit this device in one click.
   Plugins only change when you apply at the end.
   Afterwards this device opens **All settings** first, and you can return to the guide at any time.
@@ -21,7 +22,7 @@ to configure independent DeepSeek Harness plugins by experience:
   saving staged device preferences in the same pass.
 - **Turn settings on without second thoughts**: settings that change familiar actions
   or are still experimental wait in **Read before turning on**, each with the notice its plugin wrote.
-  The guide, common presets and group switches skip them.
+  Common presets and group switches skip them, and the guide keeps them to its **Speed up** step.
 - **Fold the presets**: select the **Your workspace** heading to fold the cards at the top.
   This device remembers your choice.
 - **Keep platform-specific settings out of the way**: settings whose plugin declares a `platform`

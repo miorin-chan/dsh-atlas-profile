@@ -1330,7 +1330,7 @@ test('the guide leaves out a step with nothing to choose, and a visit resumes at
   const ui = await mount(t, [], undefined, createMemoryStorage())
   assert.match(ui.text(), /4 个问题，约一分钟/)
   await act(async () => ui.find('atlas-guide-start', '').props.onClick())
-  assert.deepEqual(ui.values('atlas-step'), ['projects', 'waiting', 'wrap-up', 'window', 'review'])
+  assert.deepEqual(ui.values('atlas-step'), ['projects', 'waiting', 'wrap-up', 'window', 'boost-sidebar', 'review'])
   await ui.step('window')
   assert.deepEqual(ui.values('atlas-guide'), ['window'])
 
@@ -1338,11 +1338,63 @@ test('the guide leaves out a step with nothing to choose, and a visit resumes at
   await ui.unmount()
   presets = snap.presets.filter(p => p.id !== 'mobile')
   await ui.open()
-  assert.deepEqual(ui.values('atlas-step'), ['projects', 'waiting', 'wrap-up', 'review'])
-  assert.deepEqual(ui.values('atlas-guide'), ['review'])
+  assert.deepEqual(ui.values('atlas-step'), ['projects', 'waiting', 'wrap-up', 'boost-sidebar', 'review'])
+  assert.deepEqual(ui.values('atlas-guide'), ['boost-sidebar'])
   await ui.click('back')
   assert.deepEqual(ui.values('atlas-guide'), ['wrap-up'])
   await ui.click('next')
+  assert.deepEqual(ui.values('atlas-guide'), ['boost-sidebar'])
+})
+
+test('the guide ends by introducing every plugin that changes habits, with none of them chosen', async t => {
+  onDevice(t, MAC)
+  const trial = '@x/dsh-trial', wide = '@miorin/dsh-aggressive-sidebar', pin = '@miorin/dsh-auto-pin-session'
+  const snap = buildBundledSnap([], {
+    extraBundles: { [trial]: { owner: trial, installed: true, enabled: false, rowState: 'disabled', rowId: 'row-trial', entryId: 'entry-trial' } },
+    extraItems: [{
+      id: `${trial}#enabled`, localId: 'enabled', owner: trial, control: 'switch', title: '试验插件', keywords: [], group: '@miorin/dsh-atlas-profile#layout',
+      cautions: [{ kind: 'experimental' }], joins: [],
+      options: [{ id: 'on', label: '开启', target: { enabled: true }, requires: [], conflicts: [] }, { id: 'off', label: '关闭', target: { enabled: false }, requires: [], conflicts: [] }],
+      preferences: [], scopes: { enabled: true, profile: false, device: false }, source: 'installed', profileSaved: {}, profileWritable: {},
+    }],
+  })
+  t.mock.method(globalThis, 'fetch', async () => Response.json(snap))
+  const ui = await mount(t, [], undefined, createMemoryStorage())
+  assert.match(ui.text(), /3 个问题[\s\S]*改变习惯的加速插件/)
+  await act(async () => ui.find('atlas-guide-start', '').props.onClick())
+  assert.deepEqual(ui.values('atlas-step'), ['projects', 'waiting', 'wrap-up', 'boost-sidebar', 'review'])
+
+  // Two pages share one place in the stepper. Each plugin stands on one of them, with its notice.
+  const cards = () => ui.values('atlas-boost').map(owner => {
+    const card = ui.find('atlas-boost', owner)
+    assert.equal(card.findAllByProps({ className: 'ap-caution' }).length, 1, owner)
+    assert.equal(card.props['data-on'], undefined, owner)
+    return owner
+  })
+  await ui.step('boost-sidebar')
+  assert.match(ui.text(), /现在开始要加速了！/)
+  const first = cards()
+  await ui.click('next')
+  assert.deepEqual(ui.values('atlas-guide'), ['boost-window'])
+  assert.equal(ui.find('atlas-step', 'boost-sidebar').props['aria-current'], 'step')
+  const second = cards()
+  const expected = snap.items.filter(i => i.owner !== trial && i.cautions && i.platform !== 'mobile').map(i => i.owner)
+  assert.deepEqual([...first, ...second].sort(), [...new Set(expected)].sort())
+  assert.ok(first.includes(pin) && second.includes(wide))
+  assert.ok(!ui.values('action').includes('review'), 'nothing is drafted')
+
+  // A choice is drafted, counted under the shared step, and taken back by the negative answer.
+  await act(async () => ui.find('option', 'keep-left').props.onClick())
+  assert.equal(ui.find('atlas-boost', wide).props['data-on'], '')
+  assert.match(JSON.stringify(ui.find('atlas-step', 'boost-sidebar').findByType('small').props.children), /1/)
+  await act(async () => ui.find('atlas-step-none', 'boost-window').props.onClick())
+  assert.equal(ui.find('atlas-boost', wide).props['data-on'], undefined)
+  assert.ok(!ui.values('action').includes('review'))
+
+  // Skipping from the first page passes the second one too.
+  await ui.click('back')
+  assert.deepEqual(ui.values('atlas-guide'), ['boost-sidebar'])
+  await ui.click('skip')
   assert.deepEqual(ui.values('atlas-guide'), ['review'])
 })
 

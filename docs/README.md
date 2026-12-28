@@ -47,7 +47,7 @@
 - **需要先了解的设置**（[planner.ts](../src/lib/planner.ts) 与 [standalone.tsx](../src/client/standalone.tsx)）：
   `evaluatePlan` 为每个设置项和预设算出 `cautioned`，即打开它会一并打开的、
   带 `cautions` 的设置，沿 `requires` 递归，每个包取一项。
-  页面据此把条目移进 `data-atlas-cautions`，导览、整组开关和 `commonPresets` 据此跳过它们。
+  页面据此把条目移进 `data-atlas-cautions`，导览的问题、整组开关和 `commonPresets` 据此跳过它们。
   步骤表和常用预设名单不必随标志增减：`openSteps` 算出本设备上有内容可选的步骤，其余步骤不显示。
   已安装的旧版包没有 `flags` 时，Host 用 `fallbackCautionsOf` 沿用随包声明。
 - **动态版本核对、逐包推进与一轮设备偏好**（[client-preferences.ts](../src/lib/client-preferences.ts)
@@ -75,8 +75,10 @@
   并随 DSH 主题 token 同步深浅配色。
 
 - **导览与小贴士**（[guide.tsx](../src/client/guide.tsx)、
-  [guide-state.ts](../src/client/guide-state.ts) 与 [tips.tsx](../src/client/tips.tsx)）：导览的步骤是一张静态表，
-  每步列出问题、预设、设置 ID 和小贴士，沿用「全部设置」的渲染函数、草稿与操作栏。
+  [guide-state.ts](../src/client/guide-state.ts) 与 [tips.tsx](../src/client/tips.tsx)）：
+  导览的步骤是一张静态表，`question` 步列出预设、设置 ID 和小贴士；`boost` 步没有名单，
+  `choicesOf` 从草稿规划里取出适合本设备的「须知」设置，按首个位置是否在侧栏分到两页。
+  `label` 相同的步骤在步骤条里合为一格。各步沿用「全部设置」的渲染函数、草稿与操作栏。
   视图、步骤和当前小贴士保存在客户端实例中，「设置」与万物里的两份页面共用。
   写入本机的有三项：以后直接打开全部设置（`dsh.atlas-profile.view.v1`）、不再提示安装万物
   （`dsh.atlas-profile.dismiss-universe.v1`）和收起「你的工作区」（`dsh.atlas-profile.fold-presets.v1`）。

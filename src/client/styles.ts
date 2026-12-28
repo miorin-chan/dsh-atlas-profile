@@ -150,8 +150,8 @@ const BASE_CSS = `
 [data-atlas-profile] .ap-chevron { color: var(--ap-secondary); flex: none; }
 [data-atlas-profile] [aria-expanded=true] > .ap-chevron { transform: rotate(180deg); }
 [data-atlas-profile] .ap-scene-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-/* Presets and the "not needed" answer are the same kind of card. */
-[data-atlas-profile] :is(.ap-scene,.ap-none-card) {
+/* Presets, the plugins that change habits and the "not needed" answer are the same kind of card. */
+[data-atlas-profile] :is(.ap-scene,.ap-boost,.ap-none-card) {
   box-sizing: border-box; padding: 12px 14px; border: var(--ap-card-border); border-radius: var(--dsw-radius-md, 12px);
 }
 [data-atlas-profile] .ap-scene { position: relative; display: flex; flex-direction: column; }
@@ -175,7 +175,15 @@ const BASE_CSS = `
   display: block; box-sizing: border-box; width: 100%; height: auto; color: var(--ap-secondary);
   border: var(--ap-divider); border-radius: var(--dsw-radius-sm, 8px);
 }
-[data-atlas-profile] :is(.ap-scene:has(input:is(:checked,:indeterminate):enabled),.ap-none-card[aria-pressed="true"]) {
+[data-atlas-profile] .ap-boost { display: flex; align-items: flex-start; gap: 10px; }
+[data-atlas-profile] .ap-boost > img { width: 20px; height: 20px; flex: none; margin-top: 1px; }
+[data-atlas-profile] .ap-boost > div { flex: 1; min-width: 0; }
+[data-atlas-profile] .ap-boost .ap-feature:first-child { border-top: 0; }
+[data-atlas-profile] .ap-boost .ap-feature:first-child :is(.ap-toggle .ap-copy,.ap-wide) { padding-top: 0; }
+[data-atlas-profile] .ap-boost .ap-feature:last-child :is(.ap-toggle .ap-copy,.ap-wide) { padding-bottom: 0; }
+[data-atlas-profile] .ap-boost .ap-layout-preview { padding-block: 4px 0; }
+[data-atlas-profile] .ap-boost .ap-diagrams { margin-bottom: 0; padding-bottom: 0; }
+[data-atlas-profile] :is(.ap-scene:has(input:is(:checked,:indeterminate):enabled),.ap-boost[data-on],.ap-none-card[aria-pressed="true"]) {
   background: var(--dsw-alias-appearance-selected-fill, var(--dsw-alias-interactive-bg-active));
   border-color: var(--dsw-alias-appearance-selected-border, var(--ap-secondary));
 }
@@ -453,7 +461,11 @@ const PAGE_EXTRA_CSS = `
 [data-atlas-profile] .ap-steps button[data-done] .ap-step-num { background: var(--ap-accent); border-color: var(--ap-accent); color: var(--ap-on-accent); }
 [data-atlas-profile] .ap-step-lbl small { margin-top: 0; font-size: 11px; line-height: 16px; }
 [data-atlas-profile] .ap-step-head { margin-bottom: 12px; }
+[data-atlas-profile] .ap-step-page { margin-inline-start: 8px; font-size: 12px; font-weight: 400; color: var(--ap-secondary); }
 [data-atlas-profile] .ap-qgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(210px, 260px); gap: 16px; align-items: start; }
+/* These cards carry more text, and a page of them is long: the map gives up some width and stays in view. */
+[data-atlas-profile] .ap-qgrid:has(> .ap-qleft > .ap-boost) { grid-template-columns: minmax(0, 1fr) 180px; }
+[data-atlas-profile] .ap-qgrid:has(> .ap-qleft > .ap-boost) > .ap-qmap { position: sticky; top: 8px; }
 [data-atlas-profile] :is(.ap-qleft,.ap-scene-stack) { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 [data-atlas-profile] .ap-qleft > .ap-section { border-radius: var(--dsw-radius-md, 12px); }
 [data-atlas-profile] .ap-none-card { display: flex; align-items: flex-start; gap: 10px; width: 100%; font: inherit; text-align: start; background: none; color: inherit; cursor: pointer; }
@@ -559,9 +571,13 @@ const PAGE_EXTRA_CSS = `
 @container atlas-profile (max-width: 480px) {
   [data-atlas-profile] :is(.ap-welcome-hero,.ap-qgrid,.ap-surface-pop) { grid-template-columns: minmax(0, 1fr); }
   [data-atlas-profile] :is(.ap-rv-top,.ap-done-hero) { flex-direction: column; align-items: stretch; }
+  [data-atlas-profile] .ap-qgrid:has(> .ap-qleft > .ap-boost) { grid-template-columns: minmax(0, 1fr); }
+  [data-atlas-profile] .ap-qgrid:has(> .ap-qleft > .ap-boost) > .ap-qmap { position: static; }
   [data-atlas-profile] .ap-map { max-width: none; }
-  /* All five steps stay on one line, each number above its name. */
-  [data-atlas-profile] .ap-steps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; margin-inline: 0; }
+  /* All steps stay on one line, each number above its name. */
+  [data-atlas-profile] .ap-steps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: 0; margin-inline: 0; }
+  /* A long name may take more than its share. The status below it wraps instead. */
+  [data-atlas-profile] .ap-step-lbl small { overflow-wrap: anywhere; }
   [data-atlas-profile] .ap-steps button { flex-direction: column; align-items: center; gap: 4px; min-height: 64px; padding: 4px 2px; text-align: center; font-size: 12px; line-height: 16px; }
 }
 `

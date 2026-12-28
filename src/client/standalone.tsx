@@ -161,7 +161,7 @@ function InstallModal({ store, t, installs, badge, onApply }: {
 }
 
 /** In the guide the bar also moves between steps. Only its review step applies the draft. */
-interface GuideNav { review: boolean; back?: () => void; next: () => void; skip?: () => void; toReview: () => void; finish: () => void }
+interface GuideNav { review: boolean; back?: () => void; next: () => void; skip?: { label: ProfileLabelKey; run: () => void }; toReview: () => void; finish: () => void }
 
 function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesById, presetsById, nav, badge }: {
   store: Store; state: StandaloneStoreState; plan: EvaluatedPlan; t: Translate
@@ -264,7 +264,7 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
           </Button>}
           <div className="ap-actions" aria-live="polite">
             {editing && nav ? <>
-              {nav.skip && <Button variant="ghost" data-action="skip" onClick={nav.skip}>{t('skipQuestion')}</Button>}
+              {nav.skip && <Button variant="ghost" data-action="skip" onClick={nav.skip.run}>{t(nav.skip.label)}</Button>}
               {nav.back && <Button variant="outline" data-action="back" onClick={nav.back}>{t('back')}</Button>}
               <Button variant="primary" data-action="next" onClick={nav.next}>{t('next')}</Button>
             </> : <>
@@ -587,7 +587,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
         onClearDecline={stepId => guide.setDeclined(stepId, false)}
         tipAction={(tipItem, onScreen) => tipAction(tipItem, onScreen, false)}
         renderPreset={renderPreset}
-        renderItem={itemId => renderItem(plan.items[itemId])}
+        renderItem={renderItem}
         onRevertItem={itemId => store.revertItem(itemId)}
         onTakeMeThere={(stops, idx) => { close(); spotlight?.start(stops, idx) }}
         onRestorePrevious={state.lastApplied?.baseline.length ? () => { store.restoreLastApplied(); go(REVIEW_STEP) } : undefined}
@@ -606,7 +606,11 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
         review: current === REVIEW_STEP,
         back: position > 0 ? () => go(steps[position - 1]) : undefined,
         next: () => go(steps[position + 1], curStep.id),
-        skip: current < REVIEW_STEP ? () => go(steps[position + 1], curStep.id) : undefined,
+        // Skipping leaves every page under this label behind.
+        skip: curStep.kind === 'review' ? undefined : {
+          label: curStep.kind === 'boost' ? 'skipBoost' : 'skipQuestion',
+          run: () => go(steps.slice(position).find(i => STEPS[i].label !== curStep.label) ?? REVIEW_STEP, curStep.id),
+        },
         toReview: () => go(REVIEW_STEP, curStep.id),
         finish: () => { arrive.current = 'view'; guide.finish() },
       })}

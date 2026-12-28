@@ -278,7 +278,9 @@ export function toggleGroupDraft(
   snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap, draft: DraftState,
   itemIds: readonly string[], enable: boolean, source = 'group',
 ): DraftState {
-  return itemIds.reduce((d, id) => selectItemDraft(snapshot, prefs, d, id, enable ? 'on' : 'off', source), draft)
+  // A choice names the option that stops its plugin itself, such as the native layout.
+  const off = (id: string) => snapshot.items.find(i => i.id === id)?.options.find(o => o.target.enabled === false)?.id ?? 'off'
+  return itemIds.reduce((d, id) => selectItemDraft(snapshot, prefs, d, id, enable ? 'on' : off(id), source), draft)
 }
 
 /** Populate an editable draft from a pre-apply baseline without writing anything. */
