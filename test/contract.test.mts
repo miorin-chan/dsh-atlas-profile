@@ -66,7 +66,7 @@ test('parses generic switches, choices, details, preferences, keywords, group, i
   }
 
   const parsed = parseDeclaration(raw, owner, 'zh-CN', { strict: true })
-  const flags = { significantWorkflowChange: enZh('Change', '变化') }
+  const flags = { experimental: true, workflowImpact: enZh('Change', '变化') }
   assert.deepEqual(parseDeclaration({ ...raw, flags }, owner, 'zh-CN', { strict: true }), parsed)
   assert.throws(() => parseDeclaration({ ...raw, flags: true }, owner), /flags/)
   assert.throws(() => parseDeclaration({ ...raw, flag: flags }, owner), /Unsupported settings field: flag/)

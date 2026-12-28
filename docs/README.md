@@ -61,7 +61,7 @@
   保留用户手动开合状态的分组与组合、分组内 `switch` / `choice` / `detail`、万物提供的兼容提示、
   插件须知与建议（[universe.ts](../src/client/universe.ts) 与 [suggestions.tsx](../src/client/suggestions.tsx)），
   以及吸底变更栏、逐项应用结果展示与逐项还原。
-  仅在核对安装项的弹窗中按完整包名调用万物的可选 `workflowBadge`，同一插件只显示一次「须知」。
+  仅在核对安装项的弹窗中按完整包名调用万物的可选 `workflowBadge`，同一插件的「须知」与「实验性」各显示一次。
   在「外观与布局」分组顶部通过 [StandaloneLayoutPreview](../src/client/preview.tsx) 的内联 SVG 渲染启动时
   与打开右栏后的两幅跨插件联动布局图，直接根据共享草稿与当前生效配置（含 `inherited` 默认偏好）实时更新，
   并随 DSH 主题 token 同步深浅配色。
