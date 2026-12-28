@@ -1328,24 +1328,24 @@ test('the guide leaves out a step with nothing to choose, and a visit resumes at
   assert.match(ui.text(), /4 个问题，约一分钟/)
   await act(async () => ui.find('atlas-guide-start', '').props.onClick())
   assert.deepEqual(ui.values('atlas-step'), ['projects', 'waiting', 'wrap-up', 'window', 'boost-sidebar', 'review'])
-  await ui.step('window')
-  assert.deepEqual(ui.values('atlas-guide'), ['window'])
+  await ui.step('waiting')
+  assert.deepEqual(ui.values('atlas-guide'), ['waiting'])
 
   // After an update the page can load the new client while the host still runs the previous version.
   await ui.unmount()
-  presets = snap.presets.filter(p => p.id !== 'mobile' && p.id !== 'session-list')
+  presets = snap.presets.filter(p => !['background', 'changes'].includes(p.id))
   await ui.open()
-  assert.deepEqual(ui.values('atlas-step'), ['projects', 'waiting', 'wrap-up', 'boost-sidebar', 'review'])
-  assert.deepEqual(ui.values('atlas-guide'), ['boost-sidebar'])
-  await ui.click('back')
+  assert.deepEqual(ui.values('atlas-step'), ['projects', 'wrap-up', 'window', 'boost-sidebar', 'review'])
   assert.deepEqual(ui.values('atlas-guide'), ['wrap-up'])
+  await ui.click('back')
+  assert.deepEqual(ui.values('atlas-guide'), ['projects'])
   await ui.click('next')
-  assert.deepEqual(ui.values('atlas-guide'), ['boost-sidebar'])
+  assert.deepEqual(ui.values('atlas-guide'), ['wrap-up'])
 })
 
 test('the guide ends by introducing every plugin that changes habits, with none of them chosen', async t => {
   onDevice(t, MAC)
-  const trial = '@x/dsh-trial', wide = '@miorin/dsh-aggressive-sidebar', pin = '@miorin/dsh-auto-pin-session'
+  const trial = '@x/dsh-trial', keys = '@miorin/dsh-close-shortcuts', pin = '@miorin/dsh-auto-pin-session'
   const snap = buildBundledSnap([], {
     extraBundles: { [trial]: { owner: trial, installed: true, enabled: false, rowState: 'disabled', rowId: 'row-trial', entryId: 'entry-trial' } },
     extraItems: [{
@@ -1377,15 +1377,15 @@ test('the guide ends by introducing every plugin that changes habits, with none 
   const second = cards()
   const expected = snap.items.filter(i => i.owner !== trial && i.cautions && i.platform !== 'mobile').map(i => i.owner)
   assert.deepEqual([...first, ...second].sort(), [...new Set(expected)].sort())
-  assert.ok(first.includes(pin) && second.includes(wide))
+  assert.ok(first.includes(pin) && second.includes(keys))
   assert.ok(!ui.values('action').includes('review'), 'nothing is drafted')
 
   // A choice is drafted, counted under the shared step, and taken back by the negative answer.
-  await act(async () => ui.find('option', 'keep-left').props.onClick())
-  assert.equal(ui.find('atlas-boost', wide).props['data-on'], '')
+  await act(async () => ui.find('atlas-boost', keys).findByType('switch-stub' as any).props.onChange(true))
+  assert.equal(ui.find('atlas-boost', keys).props['data-on'], '')
   assert.match(JSON.stringify(ui.find('atlas-step', 'boost-sidebar').findByType('small').props.children), /1/)
   await act(async () => ui.find('atlas-step-none', 'boost-window').props.onClick())
-  assert.equal(ui.find('atlas-boost', wide).props['data-on'], undefined)
+  assert.equal(ui.find('atlas-boost', keys).props['data-on'], undefined)
   assert.ok(!ui.values('action').includes('review'))
 
   // Skipping from the first page passes the second one too.
@@ -1765,8 +1765,8 @@ test('on a phone the guide offers the phone preset and the phone section leads t
   await ui.show('all')
   assert.deepEqual(ui.values('platform'), ['mobile'])
   assert.equal(ui.find('platform', 'mobile').props.open, true)
-  // Quick-common staged both members of the phone preset.
-  assert.equal(note(ui, 'mobile'), '本设备 · 2 项待应用')
+  // Quick-common staged every member of the phone preset.
+  assert.equal(note(ui, 'mobile'), '本设备 · 3 项待应用')
 })
 
 test('settings users should read about first wait in a section of their own, out of every shared switch', async t => {
@@ -1798,7 +1798,7 @@ test('settings users should read about first wait in a section of their own, out
   }
   const forPhones = inside('impact', 'atlas-item').map(id => snap.items.find(i => i.id === id)!.platform === 'mobile')
   assert.deepEqual(forPhones, forPhones.toSorted(), 'settings for other devices come last')
-  assert.equal(forPhones.filter(Boolean).length, 3)
+  assert.equal(forPhones.filter(Boolean).length, 2)
 
   // Each package says once what to know, however many settings it has.
   const notes = ui.find('caution', 'impact').findAll(n => n.type === 'div' && n.props['data-atlas-item'])

@@ -308,10 +308,10 @@ test('unified group toggle, incremental preset installs, restoreBaselineDraft an
   assert.deepEqual(desktopPlan.presets.filter(p => p.previewState !== 'on').map(p => p.preset.id), ['sidebar-inbox', 'changes', 'continue', 'session-list', 'models', 'mobile'])
   assert.equal(evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {})).installs.length, 10)
 
-  // On a phone it adds the phone preset as well (12 packages), still with zero conflicts.
+  // On a phone it adds the phone preset as well (13 packages), still with zero conflicts.
   const allPresetsPlan = evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {}, 'mobile'))
   assert.equal(allPresetsPlan.canApply, true)
-  assert.equal(allPresetsPlan.installs.length, 12)
+  assert.equal(allPresetsPlan.installs.length, 13)
   assert.equal(allPresetsPlan.presets.find(p => p.preset.id === 'mobile')!.previewState, 'on')
 
   // Choosing every preset on top still has no conflict.
@@ -327,19 +327,19 @@ test('unified group toggle, incremental preset installs, restoreBaselineDraft an
 test('installed settings carry their own cautions, and versions without flags keep the bundled ones', async t => {
   const host = makeHostFixture()
   t.after(() => host.close())
-  const topbar = '@miorin/dsh-compact-topbar', sidebar = '@miorin/dsh-aggressive-sidebar'
-  host.seedInstalled(topbar, raw => { delete raw.flags })
+  const pin = '@miorin/dsh-auto-pin-session', sidebar = '@miorin/dsh-aggressive-sidebar'
+  host.seedInstalled(pin, raw => { delete raw.flags })
   host.seedInstalled(sidebar, raw => { raw.flags = { experimental: true } })
   const snap: StandaloneSnapshot = await host.svc.snapshot('zh')
   const item = (from: StandaloneSnapshot, owner: string) => from.items.find(i => i.owner === owner && i.source === 'installed')
-  assert.equal(item(snap, topbar)?.cautions?.[0].kind, 'impact')
+  assert.equal(item(snap, pin)?.cautions?.[0].kind, 'impact')
   assert.deepEqual(item(snap, sidebar)!.cautions, [{ kind: 'experimental' }])
 
   // Flags Profile cannot read keep only that package's settings out.
   host.seedInstalled(sidebar, raw => { raw.flags = { experimental: 'yes' } })
   const broken: StandaloneSnapshot = await host.svc.snapshot('zh')
   assert.ok(!item(broken, sidebar))
-  assert.ok(item(broken, topbar))
+  assert.ok(item(broken, pin))
 })
 
 test('an installed declaration decides the platform, and one without the field keeps the bundled platform', async t => {

@@ -5,9 +5,8 @@
 Install and enable this plugin on its own, then open **Settings → Atlas**
 to configure independent DeepSeek Harness plugins by experience:
 
-- **Follow the guide**: a first visit asks a few questions about projects,
-  waiting and wrapping up, then lets you review.
-  A phone gets one more, about the window.
+- **Follow the guide**: a first visit asks a few questions about projects, waiting,
+  wrapping up and the window, then lets you review.
   A last step, **Speed up**, introduces the plugins that change your habits, with none of them chosen for you.
   Skip any step, or use **Select common presets** to stage the common presets that suit this device in one click.
   Plugins only change when you apply at the end.
