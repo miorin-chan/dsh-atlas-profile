@@ -1333,7 +1333,7 @@ test('the guide leaves out a step with nothing to choose, and a visit resumes at
 
   // After an update the page can load the new client while the host still runs the previous version.
   await ui.unmount()
-  presets = snap.presets.filter(p => p.id !== 'mobile')
+  presets = snap.presets.filter(p => p.id !== 'mobile' && p.id !== 'session-list')
   await ui.open()
   assert.deepEqual(ui.values('atlas-step'), ['projects', 'waiting', 'wrap-up', 'boost-sidebar', 'review'])
   assert.deepEqual(ui.values('atlas-guide'), ['boost-sidebar'])
@@ -1357,9 +1357,9 @@ test('the guide ends by introducing every plugin that changes habits, with none 
   })
   t.mock.method(globalThis, 'fetch', async () => Response.json(snap))
   const ui = await mount(t, [], undefined, createMemoryStorage())
-  assert.match(ui.text(), /3 个问题[\s\S]*改变习惯的加速插件/)
+  assert.match(ui.text(), /4 个问题[\s\S]*改变习惯的加速插件/)
   await act(async () => ui.find('atlas-guide-start', '').props.onClick())
-  assert.deepEqual(ui.values('atlas-step'), ['projects', 'waiting', 'wrap-up', 'boost-sidebar', 'review'])
+  assert.deepEqual(ui.values('atlas-step'), ['projects', 'waiting', 'wrap-up', 'window', 'boost-sidebar', 'review'])
 
   // Two pages share one place in the stepper. Each plugin stands on one of them, with its notice.
   const cards = () => ui.values('atlas-boost').map(owner => {
@@ -1759,7 +1759,7 @@ test('on a phone the guide offers the phone preset and the phone section leads t
   const ui = await mount(t, [], undefined, createMemoryStorage())
   await act(async () => { ui.find('atlas-quick-select', '').props.onClick() })
   await ui.step('window')
-  assert.deepEqual(ui.values('preset'), ['mobile'])
+  assert.deepEqual(ui.values('preset'), ['session-list', 'mobile'])
   assert.equal(ui.find('preset', 'mobile').props['data-state'], 'on')
 
   await ui.show('all')
@@ -1791,7 +1791,7 @@ test('settings users should read about first wait in a section of their own, out
   assert.deepEqual(ui.values('caution'), ['impact', 'experimental'])
   assert.deepEqual(inside('experimental', 'atlas-item'), [`${trial}#enabled`])
   assert.deepEqual([...inside('impact', 'atlas-item'), `${trial}#enabled`].sort(), [...cautioned].sort())
-  assert.deepEqual(inside('impact', 'preset'), ['sidebar-inbox', 'session-list'])
+  assert.deepEqual(inside('impact', 'preset'), ['sidebar-inbox'])
   for (const attribute of ['atlas-item', 'preset']) {
     const all = ui.values(attribute)
     assert.equal(new Set(all).size, all.length, attribute)
