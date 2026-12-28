@@ -344,7 +344,7 @@ test('installed settings carry their own cautions, and versions without flags ke
 test('an installed declaration decides the platforms, and one without the flag keeps the bundled platforms', async t => {
   const host = makeHostFixture()
   t.after(() => host.close())
-  const swipe = '@miorin/dsh-swipe-back', sidebar = '@miorin/dsh-mobile-full-sidebar'
+  const swipe = '@miorin/dsh-mobile-swipe-back', sidebar = '@miorin/dsh-mobile-full-sidebar'
   // An older swipe back release lacks the flag. A full-width sidebar build claims macOS instead of phones.
   host.seedInstalled(swipe, raw => { delete raw.flags })
   host.seedInstalled(sidebar, raw => { raw.flags = { platforms: ['macos'] } })

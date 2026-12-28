@@ -13,7 +13,7 @@
     "@miorin/dsh-workspace-after-archive",
     "@miorin/dsh-archived-session-viewer",
     "@miorin/dsh-mobile-full-sidebar",
-    "@miorin/dsh-swipe-back",
+    "@miorin/dsh-mobile-swipe-back",
     "@miorin/dsh-ios-top-clearance",
     "@miorin/dsh-session-list-toggle",
     "@miorin/dsh-aggressive-sidebar",

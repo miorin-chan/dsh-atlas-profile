@@ -1669,7 +1669,7 @@ test('settings for one platform wait at the bottom, and only that device sees th
   onDevice(t, MAC)
   const mac = '@miorin/dsh-macos-window-projection', notes = '@x/dsh-mobile-notes', tray = '@x/dsh-tray'
   const phoneItems = [
-    '@miorin/dsh-mobile-full-sidebar#enabled', '@miorin/dsh-swipe-back#enabled', '@miorin/dsh-ios-top-clearance#enabled',
+    '@miorin/dsh-mobile-full-sidebar#enabled', '@miorin/dsh-mobile-swipe-back#enabled', '@miorin/dsh-ios-top-clearance#enabled',
     '@miorin/dsh-mobile-composer-collapse#enabled', '@miorin/dsh-mobile-composer-focus#enabled',
   ]
   const snap = buildBundledSnap([], {
@@ -1729,7 +1729,7 @@ test('settings for one platform wait at the bottom, and only that device sees th
   await ui.search('侧滑')
   assert.deepEqual(ui.values('platform'), ['mobile'])
   assert.equal(ui.find('platform', 'mobile').props.open, true)
-  assert.deepEqual(ui.values('atlas-item'), ['@miorin/dsh-swipe-back#enabled'])
+  assert.deepEqual(ui.values('atlas-item'), ['@miorin/dsh-mobile-swipe-back#enabled'])
   await ui.search('windows')
   assert.deepEqual(ui.values('atlas-item'), [`${tray}#detail`], 'a platform finds what is made for it')
   await ui.search('')
@@ -1748,7 +1748,7 @@ test('settings for one platform wait at the bottom, and only that device sees th
   // Universe suggestions for another platform stay out of view.
   await act(async () => { ui.attach('atlasUniverse', {
     refresh: async () => {}, getSnapshot: () => ({ members: [] }), subscribe: () => () => {}, open: () => {}, openDiscovery: () => {},
-    suggestions: () => [{ name: '@miorin/dsh-swipe-back', text: '侧滑返回' }, { name: '@x/dsh-android-share', text: '安卓分享' }, { name: '@miorin/dsh-sideby-note', text: '随手记笔记' }],
+    suggestions: () => [{ name: '@miorin/dsh-mobile-swipe-back', text: '侧滑返回' }, { name: '@x/dsh-android-share', text: '安卓分享' }, { name: '@miorin/dsh-sideby-note', text: '随手记笔记' }],
   }) })
   // Profile knows swipe back serves phones. It knows nothing about the Android package, so its name does not hide it.
   assert.deepEqual(ui.values('suggestion').sort(), ['@miorin/dsh-sideby-note', '@x/dsh-android-share'])

@@ -4,7 +4,7 @@ import { parseDeclaration } from '../lib/contract.js'
 import { devicePlatform, homePlatform, isPlatform, presetPlatforms, suits } from '../lib/platform.js'
 import { bundledPresets, fallbackFlagsOf } from '../lib/presets.js'
 
-const phoneItems = ['dsh-mobile-full-sidebar', 'dsh-swipe-back', 'dsh-ios-top-clearance', 'dsh-mobile-composer-collapse', 'dsh-mobile-composer-focus']
+const phoneItems = ['dsh-mobile-full-sidebar', 'dsh-mobile-swipe-back', 'dsh-ios-top-clearance', 'dsh-mobile-composer-collapse', 'dsh-mobile-composer-focus']
   .map(name => `@miorin/${name}#enabled`)
 const title = { en: 'Fixture' }
 const declare = (owner: string, platforms?: unknown) => parseDeclaration({

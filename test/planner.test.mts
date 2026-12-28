@@ -373,7 +373,7 @@ test('bundled presets only name packages Profile can install offline, and the ph
 })
 
 test('a caution counts for whatever turns the setting on, including through what it requires', () => {
-  const base = '@x/base', user = '@x/user', plain = '@x/plain', phone = '@miorin/dsh-swipe-back'
+  const base = '@x/base', user = '@x/user', plain = '@x/plain', phone = '@miorin/dsh-mobile-swipe-back'
   const declare = (owner: string, flags?: object, requires: string[] = []) => parseDeclaration({
     version: 1, owner, ...(flags ? { flags } : {}),
     items: [{ id: 'enabled', control: 'switch', title: { en: owner }, options: [
