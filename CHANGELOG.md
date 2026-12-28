@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4 — 2026-12-28
+
+- Refresh the bundled catalog with the new patch versions of 48 plugins.
+
 ## 0.2.3 — 2026-12-28
 
 - Move settings that change familiar actions or are still experimental into **Read before turning on**,
