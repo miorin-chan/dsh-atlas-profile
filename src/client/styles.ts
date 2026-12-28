@@ -69,6 +69,15 @@ const BASE_CSS = `
 [data-atlas-profile] .ap-group > .ap-scene-list { gap: 4px; margin: 0 -8px 8px 8px; }
 [data-atlas-profile] .ap-group > .ap-scene-list .ap-scene:not(:has(input:is(:checked,:indeterminate):enabled)) { border-color: transparent; }
 [data-atlas-profile] .ap-tweaks-head p { margin-top: 2px; }
+/* The heading of the presets folds them. It keeps the size and place of the other headings. */
+[data-atlas-profile] .ap-scenes > summary {
+  display: flex; align-items: center; gap: 6px; list-style: none; cursor: pointer; border-radius: 4px; scroll-margin-block: 32px 200px;
+}
+[data-atlas-profile] .ap-scenes > summary::-webkit-details-marker { display: none; }
+[data-atlas-profile] .ap-scenes > summary > small { margin: 0 0 0 auto; text-align: end; }
+[data-atlas-profile] .ap-scenes > summary:focus-visible { outline: 2px solid var(--ap-accent); outline-offset: 2px; }
+[data-atlas-profile] .ap-scenes[open] > summary { margin-bottom: 10px; }
+[data-atlas-profile] .ap-scenes:not([open]) > summary .ap-chevron { transform: rotate(180deg); }
 [data-atlas-profile] .ap-caution { text-wrap: pretty; }
 [data-atlas-profile] .ap-caution strong { margin-inline-end: 6px; font-weight: 500; color: var(--dsw-alias-label-primary); }
 [data-atlas-profile] .ap-link { padding-block: 10px; flex-wrap: nowrap; }

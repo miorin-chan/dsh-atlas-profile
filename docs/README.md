@@ -78,8 +78,9 @@
   [guide-state.ts](../src/client/guide-state.ts) 与 [tips.tsx](../src/client/tips.tsx)）：导览的步骤是一张静态表，
   每步列出问题、预设、设置 ID 和小贴士，沿用「全部设置」的渲染函数、草稿与操作栏。
   视图、步骤和当前小贴士保存在客户端实例中，「设置」与万物里的两份页面共用。
-  只有「以后直接打开全部设置」写入本机，键为 `dsh.atlas-profile.view.v1`；读写失败时只在本次页面有效。
-  增加小贴士时，在 `TIPS` 添加一项并补齐八种语言的主张与理由。
+  写入本机的有三项：以后直接打开全部设置（`dsh.atlas-profile.view.v1`）、不再提示安装万物
+  （`dsh.atlas-profile.dismiss-universe.v1`）和收起「你的工作区」（`dsh.atlas-profile.fold-presets.v1`）。
+  读写失败时只在本次页面有效。增加小贴士时，在 `TIPS` 添加一项并补齐八种语言的主张与理由。
 
 ```ts
 const view = await atlasSettings.open('@miorin/dsh-session-draft#enabled', 'zh-CN')

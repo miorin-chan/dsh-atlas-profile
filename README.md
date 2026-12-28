@@ -22,6 +22,8 @@ to configure independent DeepSeek Harness plugins by experience:
 - **Turn settings on without second thoughts**: settings that change familiar actions
   or are still experimental wait in **Read before turning on**, each with the notice its plugin wrote.
   The guide, common presets and group switches skip them.
+- **Fold the presets**: select the **Your workspace** heading to fold the cards at the top.
+  This device remembers your choice.
 - **Keep platform-specific settings out of the way**: settings whose plugin declares a `platform`
   in `atlas/settings.json`, such as `mobile` or `macos`, wait in **Platform-specific settings**
   at the bottom of the page, one folded section per platform.

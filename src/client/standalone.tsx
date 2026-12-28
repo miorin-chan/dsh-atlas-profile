@@ -308,7 +308,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
   const [beside, setBeside] = useState(false)
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({})
   const sLabels = useMemo(() => surfaceLabels(locale), [locale])
-  const { view: rawView, phase, step, tip, declined, visited, universeDismissed } = useSyncExternalStore(guide.subscribe, guide.snapshot)
+  const { view: rawView, phase, step, tip, declined, visited, universeDismissed, presetsFolded } = useSyncExternalStore(guide.subscribe, guide.snapshot)
   const view: ProfileView = allowGuide ? rawView : 'all'
   useEffect(() => {
     if (!surfaceOpen || view !== 'all' || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return
@@ -712,12 +712,18 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
     {!universeDismissed && <UniverseBanner show={showUniverseBanner} onDismiss={guide.dismissUniverse}
       store={store} t={t} canInstall={canInstall} locked={locked} openUniverse={openUniverse} openPlugins={open ? () => open() : undefined} />}
     {!mainPresets.length && !sections.length && !cautionSections.length && !platformSections.length && <p className="ap-message">{t('noMatches')}</p>}
-    {mainPresets.length > 0 && <section className="ap-scenes" data-atlas-presets="">
-      <h3 className="ap-heading">{t('workspaceHeading')}</h3>
+    {mainPresets.length > 0 && <details className="ap-scenes" data-atlas-presets="" open={filtering || !presetsFolded}
+      onToggle={e => { if (!filtering) guide.foldPresets(!e.currentTarget.open) }}>
+      {/* The click comes before the change. The page itself knows the state even when two clicks outrun the toggle event. */}
+      <summary onClick={e => { if (!filtering) guide.rememberFold(e.currentTarget.closest('details')!.open) }}>
+        <h3>{t('workspaceHeading')}</h3>
+        <IconChevronUpOutlineRegular className="ap-chevron" size={14} />
+        {foldNote(mainPresets.map(p => p.previewState === 'on'), mainPresets)}
+      </summary>
       <div className="ap-scene-list">
         {mainPresets.map(p => renderPreset(p))}
       </div>
-    </section>}
+    </details>}
     {sections.length > 0 && <section className="ap-more" data-atlas-groups="">
       <h3 className="ap-heading">{t('adjust')}</h3>
       <div className="ap-section">

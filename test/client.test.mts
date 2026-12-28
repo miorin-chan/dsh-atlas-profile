@@ -1769,6 +1769,34 @@ test('settings users should read about first wait in a section of their own, out
   assert.ok(ui.values('atlas-change').includes(`${trial}#enabled`))
 })
 
+test('the workspace presets fold, stay folded on this device and unfold for a search', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json(buildBundledSnap([])))
+  const storage = createMemoryStorage({ [viewKey]: 'all' })
+  const ui = await mount(t, [], undefined, storage)
+  const presets = () => ui.find('atlas-presets', '').props
+  const toggle = (open: boolean) => act(async () => presets().onToggle({ currentTarget: { open } }))
+  const press = () => act(async () => ui.find('atlas-presets', '').findByType('summary').props.onClick({ currentTarget: { closest: () => presets() } }))
+  assert.equal(presets().open, true)
+  await press()
+  await toggle(false)
+  assert.equal(presets().open, false)
+
+  // Unfolding for a search is not the user's choice, so clearing the search folds them again.
+  await ui.search('归档')
+  assert.equal(presets().open, true)
+  await press()
+  await toggle(true)
+  await ui.search('')
+  assert.equal(presets().open, false)
+
+  // Locating a preset unfolds them for now, and the next visit still starts folded.
+  await toggle(true)
+  assert.equal(presets().open, true)
+  await ui.unmount()
+  const later = await mount(t, [], undefined, storage)
+  assert.equal(later.find('atlas-presets', '').props.open, false)
+})
+
 test('SpotlightOverlay mounts on shell.overlay, highlights exact landmarks or falls back to DSH Map, advances and closes on Esc', async t => {
   const prevWin = globalThis.window, prevDoc = globalThis.document
   const keyListeners = new Set<(e: any) => void>()

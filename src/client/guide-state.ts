@@ -12,10 +12,13 @@ export interface GuideState {
   visited: Readonly<Record<string, boolean>>
   /** Whether the user chose "don't show again" on the Universe recommendation banner. */
   universeDismissed: boolean
+  /** Whether the presets above all settings are folded. */
+  presetsFolded: boolean
 }
 
 const KEY = 'dsh.atlas-profile.view.v1'
 const DISMISS_UNIVERSE_KEY = 'dsh.atlas-profile.dismiss-universe.v1'
+const FOLD_PRESETS_KEY = 'dsh.atlas-profile.fold-presets.v1'
 
 function readStorage(key: string): string | null {
   try { return localStorage.getItem(key) } catch { return null }
@@ -33,6 +36,7 @@ export function createGuide(tipCount: number) {
     declined: {},
     visited: {},
     universeDismissed: readStorage(DISMISS_UNIVERSE_KEY) === '1',
+    presetsFolded: readStorage(FOLD_PRESETS_KEY) === '1',
   }
   const listeners = new Set<() => void>()
   const publish = (patch: Partial<GuideState>) => {
@@ -63,6 +67,9 @@ export function createGuide(tipCount: number) {
     finish() { remember(); publish({ view: 'all', phase: 'welcome', step: 0 }) },
     remember,
     dismissUniverse() { writeStorage(DISMISS_UNIVERSE_KEY, '1'); publish({ universeDismissed: true }) },
+    foldPresets(presetsFolded: boolean) { if (presetsFolded !== state.presetsFolded) publish({ presetsFolded }) },
+    /** Keeps the user's own choice for later visits. Pointing at a preset also unfolds them, but only for now. */
+    rememberFold(presetsFolded: boolean) { writeStorage(FOLD_PRESETS_KEY, presetsFolded ? '1' : '0') },
     nextTip() { publish({ tip: (state.tip + 1) % tipCount }) },
   }
 }
