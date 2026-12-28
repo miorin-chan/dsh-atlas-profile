@@ -1375,7 +1375,7 @@ test('the guide ends by introducing every plugin that changes habits, with none 
   assert.deepEqual(ui.values('atlas-guide'), ['boost-window'])
   assert.equal(ui.find('atlas-step', 'boost-sidebar').props['aria-current'], 'step')
   const second = cards()
-  const expected = snap.items.filter(i => i.owner !== trial && i.cautions && i.platform !== 'mobile').map(i => i.owner)
+  const expected = snap.items.filter(i => i.owner !== trial && i.cautions && !i.platforms?.includes('mobile')).map(i => i.owner)
   assert.deepEqual([...first, ...second].sort(), [...new Set(expected)].sort())
   assert.ok(first.includes(pin) && second.includes(keys))
   assert.ok(!ui.values('action').includes('review'), 'nothing is drafted')
@@ -1667,7 +1667,7 @@ const note = (ui: Awaited<ReturnType<typeof mount>>, platform: string) =>
 
 test('settings for one platform wait at the bottom, and only that device sees them in the guide', async t => {
   onDevice(t, MAC)
-  const mac = '@miorin/dsh-macos-window-projection', notes = '@x/dsh-mobile-notes'
+  const mac = '@miorin/dsh-macos-window-projection', notes = '@x/dsh-mobile-notes', tray = '@x/dsh-tray'
   const phoneItems = [
     '@miorin/dsh-mobile-full-sidebar#enabled', '@miorin/dsh-swipe-back#enabled', '@miorin/dsh-ios-top-clearance#enabled',
     '@miorin/dsh-mobile-composer-collapse#enabled', '@miorin/dsh-mobile-composer-focus#enabled',
@@ -1677,10 +1677,14 @@ test('settings for one platform wait at the bottom, and only that device sees th
     extraBundles: {
       [mac]: { owner: mac, installed: true, enabled: true, rowState: 'active', metaTitle: '打开 macOS 外部应用' },
       [notes]: { owner: notes, installed: true, enabled: true, rowState: 'active', metaTitle: '手机便笺' },
+      [tray]: { owner: tray, installed: true, enabled: true, rowState: 'active', metaTitle: '托盘' },
     },
     extraItems: [{
+      id: `${tray}#detail`, localId: 'detail', owner: tray, control: 'detail', title: '托盘', keywords: [], group: '@miorin/dsh-atlas-profile#layout',
+      platforms: ['macos', 'windows'], joins: [], options: [], preferences: [], scopes: { enabled: false, profile: false, device: false }, source: 'installed', profileSaved: {}, profileWritable: {},
+    }, {
       id: `${mac}#detail`, localId: 'detail', owner: mac, control: 'detail', title: '打开 macOS 外部应用', keywords: [], group: '@miorin/dsh-atlas-profile#workspace',
-      platform: 'macos', surface: ['right'], joins: [], options: [], preferences: [], scopes: { enabled: false, profile: false, device: false }, source: 'installed', profileSaved: {}, profileWritable: {},
+      platforms: ['macos'], surface: ['right'], joins: [], options: [], preferences: [], scopes: { enabled: false, profile: false, device: false }, source: 'installed', profileSaved: {}, profileWritable: {},
     }, {
       // A package name proves nothing. Without a declared platform this setting stays among the main sections.
       id: `${notes}#detail`, localId: 'detail', owner: notes, control: 'detail', title: '手机便笺', keywords: [], group: '@miorin/dsh-atlas-profile#shortcuts',
@@ -1701,7 +1705,11 @@ test('settings for one platform wait at the bottom, and only that device sees th
   assert.equal(ui.find('platform', 'macos').props.open, true)
   assert.equal(ui.find('platform', 'mobile').props.open, false)
   assert.equal(note(ui, 'macos'), '本设备')
-  assert.deepEqual(inside('platform', 'macos', 'atlas-item'), [`${mac}#detail`])
+  // Made for two systems, the tray still appears once. Its icons tell what the heading leaves out.
+  assert.deepEqual(inside('platform', 'macos', 'atlas-item').sort(), [`${mac}#detail`, `${tray}#detail`])
+  assert.deepEqual(inside('platform', 'macos', 'atlas-made-for'), ['macos windows'])
+  assert.equal(ui.find('atlas-made-for', 'macos windows').props['aria-label'], '面向平台：macOS · Windows')
+  assert.deepEqual(inside('platform', 'mobile', 'atlas-made-for'), [])
   assert.deepEqual(inside('group', '@miorin/dsh-atlas-profile#shortcuts', 'atlas-item'), [`${notes}#detail`, '@miorin/dsh-close-shortcuts#enabled', '@miorin/dsh-quiet-context-menu#enabled'].sort().filter(x => inside('group', '@miorin/dsh-atlas-profile#shortcuts', 'atlas-item').includes(x)))
   assert.ok(inside('group', '@miorin/dsh-atlas-profile#shortcuts', 'atlas-item').includes(`${notes}#detail`))
   assert.deepEqual(inside('platform', 'mobile', 'preset'), ['mobile'])
@@ -1722,6 +1730,8 @@ test('settings for one platform wait at the bottom, and only that device sees th
   assert.deepEqual(ui.values('platform'), ['mobile'])
   assert.equal(ui.find('platform', 'mobile').props.open, true)
   assert.deepEqual(ui.values('atlas-item'), ['@miorin/dsh-swipe-back#enabled'])
+  await ui.search('windows')
+  assert.deepEqual(ui.values('atlas-item'), [`${tray}#detail`], 'a platform finds what is made for it')
   await ui.search('')
 
   // Surface counts on the DSH map include non-mobile platform items (e.g. macOS window projection on `right`).
@@ -1796,8 +1806,9 @@ test('settings users should read about first wait in a section of their own, out
     const all = ui.values(attribute)
     assert.equal(new Set(all).size, all.length, attribute)
   }
-  const forPhones = inside('impact', 'atlas-item').map(id => snap.items.find(i => i.id === id)!.platform === 'mobile')
+  const forPhones = inside('impact', 'atlas-item').map(id => snap.items.find(i => i.id === id)!.platforms?.includes('mobile') === true)
   assert.deepEqual(forPhones, forPhones.toSorted(), 'settings for other devices come last')
+  assert.deepEqual(inside('impact', 'atlas-made-for'), forPhones.filter(Boolean).map(() => 'mobile'), 'icons mark them there')
   assert.equal(forPhones.filter(Boolean).length, 2)
 
   // Each package says once what to know, however many settings it has.

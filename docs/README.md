@@ -35,11 +35,13 @@
   共享草稿按操作顺序合并显式目标，改选同一控件会撤下上次附带的隐含依赖；手动预装缺包后返回可按实际声明重算而不重复补装。
   `requires` 递归展开去重并检测环、悬空与冲突，`conflicts` 做顺序无关检测；启用时按拓扑序先依赖后消费方，
   停用时反向执行。
-- **平台归类**（[platform.ts](../src/lib/platform.ts)）：设置项的可选 `platform`（`mobile`、
-  `macos`、`windows`、`linux`）由 [contract.ts](../src/lib/contract.ts) 严格解析，
+- **平台归类**（[platform.ts](../src/lib/platform.ts)）：包级的可选 `flags.platforms`（`mobile`、`macos`、
+  `windows`、`linux`）由 [contract.ts](../src/lib/contract.ts) 严格解析后写到该包每个设置项的 `platforms`，
   非法值只撤下该包的设置；没有声明即适用于所有设备，不从包名推断。
-  已安装的旧版包缺少该字段时，Host 用 `fallbackPlatformOf` 沿用随包声明中同一设置的平台；
-  成员都声明同一平台的预设随之归类（`presetPlatform`）。
+  已安装的旧版包缺少该标志时，Host 用 `fallbackFlagsOf` 沿用随包声明中同一插件的平台；
+  预设取全部成员共有的平台（`presetPlatforms`）。
+  为多个平台设计的条目由 `homePlatform` 选出唯一的分区。
+  平台图标在 [platform-icon.tsx](../src/client/platform-icon.tsx) 中，与万物的同名文件内容相同，需要一起修改。
   Host 从「DSH 小配置」分组剔除平台项，客户端把平台项和平台预设移出主要分区，放进页底按平台折叠的「平台专属设置」。
   `devicePlatform` 在设置页加载时读取 `navigator` 判断本设备（手机、macOS、Windows、Linux；平板与未知设备为无），
   导览与「直接用常用组合」（`commonPresets` 的 `device` 参数）只纳入适合本设备的平台预设；
@@ -49,7 +51,7 @@
   带 `cautions` 的设置，沿 `requires` 递归，每个包取一项。
   页面据此把条目移进 `data-atlas-cautions`，导览的问题、整组开关和 `commonPresets` 据此跳过它们。
   步骤表和常用预设名单不必随标志增减：`openSteps` 算出本设备上有内容可选的步骤，其余步骤不显示。
-  已安装的旧版包没有 `flags` 时，Host 用 `fallbackCautionsOf` 沿用随包声明。
+  已安装的旧版包没有 `flags` 时，Host 用 `fallbackFlagsOf` 沿用随包声明。
 - **动态版本核对、逐包推进与一轮设备偏好**（[client-preferences.ts](../src/lib/client-preferences.ts)
   与 [standalone-store.ts](../src/lib/standalone-store.ts)）：点按「核对安装项」后，
   通过 `preview-installs` 按当前 DSH 发布线查询兼容版本并签发按包核销的确认票据，

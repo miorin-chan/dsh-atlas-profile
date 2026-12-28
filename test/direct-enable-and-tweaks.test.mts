@@ -9,7 +9,7 @@ import {
   restoreBaselineDraft, searchPlan, selectCommonPresetsDraft, selectItemDraft, toggleGroupDraft, togglePresetDraft,
   type StandaloneSnapshot,
 } from '../lib/planner.js'
-import { BUNDLED_PACKAGE_FALLBACKS, fallbackPlatformOf, isTweakOwner, standardGroups } from '../lib/presets.js'
+import { BUNDLED_PACKAGE_FALLBACKS, fallbackFlagsOf, isTweakOwner, standardGroups } from '../lib/presets.js'
 import { createStandaloneStore } from '../lib/standalone-store.js'
 
 function makeHostFixture(opts: {
@@ -109,8 +109,7 @@ test('bundled catalog covers the 54 offered plugins (18 core + 36 tweaks) across
   const tweakOwners = Object.keys(BUNDLED_PACKAGE_FALLBACKS).filter(isTweakOwner)
   assert.equal(tweakOwners.length, 36)
   // Phone composer tweaks declare mobile platform so group switches never pull them in.
-  assert.equal(fallbackPlatformOf('@miorin/dsh-mobile-composer-collapse#enabled'), 'mobile')
-  assert.equal(fallbackPlatformOf('@miorin/dsh-mobile-composer-focus#enabled'), 'mobile')
+  for (const tweak of ['collapse', 'focus']) assert.deepEqual(fallbackFlagsOf(`@miorin/dsh-mobile-composer-${tweak}`, 'en').platforms, ['mobile'])
 })
 
 test('previewInstalls resolves DSH release-line versions, issues per-owner tickets, and directly enables legacy and default-disabled bundles', async t => {
@@ -275,7 +274,7 @@ test('unified group toggle, incremental preset installs, restoreBaselineDraft an
 
   // Toggling lightweight switches in the activity group pulls in whale-post's required Activity hub automatically.
   const activityTweaks = snap.items
-    .filter(i => i.group === '@miorin/dsh-atlas-profile#activity' && i.tweak && !i.platform && i.control === 'switch')
+    .filter(i => i.group === '@miorin/dsh-atlas-profile#activity' && i.tweak && !i.platforms && i.control === 'switch')
     .map(i => i.id)
   const activityDraft = toggleGroupDraft(snap, {}, {}, activityTweaks, true)
   const activityPlan = evaluatePlan(snap, {}, activityDraft)
@@ -342,22 +341,22 @@ test('installed settings carry their own cautions, and versions without flags ke
   assert.ok(item(broken, pin))
 })
 
-test('an installed declaration decides the platform, and one without the field keeps the bundled platform', async t => {
+test('an installed declaration decides the platforms, and one without the flag keeps the bundled platforms', async t => {
   const host = makeHostFixture()
   t.after(() => host.close())
   const swipe = '@miorin/dsh-swipe-back', sidebar = '@miorin/dsh-mobile-full-sidebar'
-  // An older swipe back release lacks the field. A full-width sidebar build claims macOS instead of phones.
-  host.seedInstalled(swipe, raw => { for (const item of raw.items) delete item.platform })
-  host.seedInstalled(sidebar, raw => { raw.items[0].platform = 'macos' })
+  // An older swipe back release lacks the flag. A full-width sidebar build claims macOS instead of phones.
+  host.seedInstalled(swipe, raw => { delete raw.flags })
+  host.seedInstalled(sidebar, raw => { raw.flags = { platforms: ['macos'] } })
   const snap: StandaloneSnapshot = await host.svc.snapshot('zh')
-  const platform = (id: string) => snap.items.find(i => i.id === id)
-  assert.equal(platform(`${swipe}#enabled`)?.source, 'installed')
-  assert.equal(platform(`${swipe}#enabled`)?.platform, 'mobile')
-  assert.equal(platform(`${sidebar}#enabled`)?.platform, 'macos')
+  const setting = (id: string) => snap.items.find(i => i.id === id)
+  assert.equal(setting(`${swipe}#enabled`)?.source, 'installed')
+  assert.deepEqual(setting(`${swipe}#enabled`)?.platforms, ['mobile'])
+  assert.deepEqual(setting(`${sidebar}#enabled`)?.platforms, ['macos'])
 
   // An invalid platform only takes down that package's settings.
-  host.seedInstalled(sidebar, raw => { raw.items[0].platform = 'ios' })
+  host.seedInstalled(sidebar, raw => { raw.flags = { platforms: ['ios'] } })
   const broken: StandaloneSnapshot = await host.svc.snapshot('zh')
   assert.equal(broken.items.some(i => i.id === `${sidebar}#enabled` && i.source === 'installed'), false)
-  assert.equal(broken.items.find(i => i.id === `${swipe}#enabled`)?.platform, 'mobile')
+  assert.deepEqual(broken.items.find(i => i.id === `${swipe}#enabled`)?.platforms, ['mobile'])
 })

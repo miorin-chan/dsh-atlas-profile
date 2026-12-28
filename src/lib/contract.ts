@@ -1,6 +1,6 @@
 /** Generic version 1 Atlas settings contract: pure types, strict parsing, and preference helpers. */
 
-import { isPlatform, type Platform } from './platform.js'
+import { PLATFORMS, isPlatform, type Platform } from './platform.js'
 import {
   ATLAS_PREFERENCE_CONTRACT_VERSION,
   sameSavedPreference,
@@ -39,14 +39,14 @@ export interface ParsedLandmark { text: string; anchor?: string; when?: string }
 export interface ParsedSettingItem {
   id: string; localId: string; owner: string; control: SettingControl; title: string
   description?: string; keywords: string[]; group?: string; image?: string
-  /** The only device or operating system this setting serves. Absent means every device. */
-  platform?: Platform
   /** DSH interface surfaces where this improvement appears; first is primary. Absent when undeclared. */
   surface?: SurfaceId[]
   /** Optional post-apply guidance text and stable UI anchor (`data-atlas-landmark`). */
   landmark?: ParsedLandmark
   /** The package flags, repeated on each of its settings. Absent when there are none. */
   cautions?: Caution[]
+  /** The only devices or operating systems the package is made for, repeated likewise. Absent means every device. */
+  platforms?: Platform[]
   joins: string[]; options: SettingOption[]; preferences: PreferenceSpec[]; scopes: SettingScopes
 }
 export interface ParsedDeclaration {
@@ -211,7 +211,7 @@ function parseItem(raw: unknown, owner: string, prefs: ReadonlyMap<string, Prefe
   if (!isPlainObject(raw)) throw Error('Item must be an object')
   const control = raw.control
   if (control !== 'switch' && control !== 'choice' && control !== 'detail') throw Error(`Unsupported control: ${String(control)}`)
-  const optFields = ['description', 'keywords', 'group', 'image', 'platform', 'surface', 'landmark']
+  const optFields = ['description', 'keywords', 'group', 'image', 'surface', 'landmark']
   const item = control === 'detail'
     ? checkAllowedKeys(raw, 'detail item', ['id', 'control', 'title'], optFields)
     : checkAllowedKeys(raw, `${control} item`, ['id', 'control', 'title', 'options'], control === 'switch' ? [...optFields, 'joins'] : optFields)
@@ -222,13 +222,12 @@ function parseItem(raw: unknown, owner: string, prefs: ReadonlyMap<string, Prefe
   const keywords = item.keywords !== undefined ? parseKeywords(item.keywords, `${id}.keywords`) : []
   const group = item.group !== undefined ? (isQualifiedId(item.group) ? item.group : (() => { throw Error(`Invalid group on ${id}`) })()) : undefined
   const image = item.image !== undefined ? (isSafeRelativeAssetPath(item.image) ? item.image : (() => { throw Error(`Unsafe image on ${id}`) })()) : undefined
-  const platform = item.platform !== undefined ? (isPlatform(item.platform) ? item.platform : (() => { throw Error(`Invalid platform on ${id}`) })()) : undefined
   const surface = item.surface !== undefined ? parseSurface(item.surface, `${id}.surface`) : undefined
   const landmark = item.landmark !== undefined ? parseLandmark(item.landmark, `${id}.landmark`, locale) : undefined
   if (control === 'detail') {
     return {
       id, localId: item.id, owner, control, title, ...(description ? { description } : {}), keywords, ...(group ? { group } : {}),
-      ...(image ? { image } : {}), ...(platform ? { platform } : {}), ...(surface ? { surface } : {}), ...(landmark ? { landmark } : {}),
+      ...(image ? { image } : {}), ...(surface ? { surface } : {}), ...(landmark ? { landmark } : {}),
       joins: [], options: [], preferences: [], scopes: { enabled: false, profile: false, device: false },
     }
   }
@@ -263,20 +262,28 @@ function parseItem(raw: unknown, owner: string, prefs: ReadonlyMap<string, Prefe
   const preferences = [...usedPrefs].map(k => prefs.get(k)!)
   return {
     id, localId: item.id, owner, control, title, ...(description ? { description } : {}), keywords, ...(group ? { group } : {}),
-    ...(image ? { image } : {}), ...(platform ? { platform } : {}), ...(surface ? { surface } : {}), ...(landmark ? { landmark } : {}),
+    ...(image ? { image } : {}), ...(surface ? { surface } : {}), ...(landmark ? { landmark } : {}),
     joins, options, preferences,
     scopes: { enabled, profile: preferences.some(p => p.scope === 'profile'), device: preferences.some(p => p.scope === 'device') },
   }
 }
 
-function parseCautions(raw: unknown, locale: string): Caution[] {
-  if (raw === undefined) return []
-  const flags = checkAllowedKeys(raw, 'flags', [], ['workflowImpact', 'experimental'])
+/** Unique platforms in one fixed order, so their icons look the same everywhere. */
+function parsePlatforms(raw: unknown): Platform[] {
+  if (!Array.isArray(raw) || !raw.length || !raw.every(isPlatform)
+    || raw.some((p, i) => i > 0 && PLATFORMS.indexOf(raw[i - 1]) >= PLATFORMS.indexOf(p))) throw Error('Invalid flags.platforms')
+  return raw
+}
+
+function parseFlags(raw: unknown, locale: string): Pick<ParsedSettingItem, 'cautions' | 'platforms'> {
+  if (raw === undefined) return {}
+  const flags = checkAllowedKeys(raw, 'flags', [], ['workflowImpact', 'experimental', 'platforms'])
   if (flags.experimental !== undefined && flags.experimental !== true) throw Error('Invalid flags.experimental')
-  return [
+  const cautions: Caution[] = [
     ...(flags.workflowImpact !== undefined ? [{ kind: 'impact' as const, text: pickText(flags.workflowImpact, locale, 'flags.workflowImpact') }] : []),
     ...(flags.experimental ? [{ kind: 'experimental' as const }] : []),
   ]
+  return { ...(cautions.length ? { cautions } : {}), ...(flags.platforms !== undefined ? { platforms: parsePlatforms(flags.platforms) } : {}) }
 }
 
 export function parseDeclaration(input: unknown, expectedOwner: string, locale = 'en', options: { strict?: boolean } = {}): ParsedDeclaration {
@@ -285,7 +292,7 @@ export function parseDeclaration(input: unknown, expectedOwner: string, locale =
   if (doc.version !== CONTRACT_VERSION) throw Error(`Unsupported settings version: ${String(doc.version)}`)
   if (!isPackageName(expectedOwner) || doc.owner !== expectedOwner) throw Error('Incompatible settings owner')
   // Without a reliable answer to what users should know first, the whole package stays out.
-  const cautions = parseCautions(doc.flags, locale)
+  const flags = parseFlags(doc.flags, locale)
   if (!Array.isArray(doc.items) || !doc.items.length) throw Error('Expected at least one setting item')
 
   const problems: { id?: string; reason: string }[] = []
@@ -320,7 +327,7 @@ export function parseDeclaration(input: unknown, expectedOwner: string, locale =
       if (seenItems.has(item.id)) {
         if (strict) throw Error(`Duplicate item id: ${item.id}`)
         dupes.add(item.id); problems.push({ id: item.id, reason: `Duplicate item id: ${item.id}` })
-      } else { seenItems.add(item.id); items.push(cautions.length ? { ...item, cautions } : item) }
+      } else { seenItems.add(item.id); items.push({ ...item, ...flags }) }
     } catch (err) {
       if (strict) throw err
       problems.push({ ...(rawId ? { id: rawId } : {}), reason: err instanceof Error ? err.message : String(err) })

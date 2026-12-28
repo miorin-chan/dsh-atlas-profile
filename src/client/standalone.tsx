@@ -5,7 +5,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { findMatchingOption, type Caution } from '../lib/contract.js'
 import { formatErrorDetail, sanitizeDiagnostic } from '../lib/diagnostic.js'
-import { PLATFORMS, presetPlatform, suits, type Platform } from '../lib/platform.js'
+import { homePlatform, PLATFORMS, presetPlatforms, suits, type Platform } from '../lib/platform.js'
 import {
   cautionKind, commonPresets, itemPlatforms, searchPlan, UNIVERSE_OWNER,
   type ApplyResponse, type CollectionEvaluation, type EvaluatedPlan, type InstallPreviewPackage,
@@ -19,6 +19,7 @@ import type { Guide, ProfileView } from './guide-state.js'
 import { GuideView, openSteps, REVIEW_STEP, STEPS, iconDataUri } from './guide.js'
 import { entriesOf, ownersOf, point } from './locate.js'
 import type { ProfileLabelKey, Translate } from './messages.js'
+import { PlatformIcon } from './platform-icon.js'
 import { LAYOUT_PREVIEW_ITEMS, StandaloneLayoutPreview } from './preview.js'
 import type { Spotlight } from './spotlight.js'
 import { Suggestions } from './suggestions.js'
@@ -380,7 +381,10 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
 
   const searching = Boolean(query.trim())
   const previewTerms = [t('preview'), t('start'), t('open'), '布局预览', '示意图', 'layout preview']
-  const matched = searchPlan(snapshot, query, Object.fromEntries(LAYOUT_PREVIEW_ITEMS.map(k => [k, previewTerms])))
+  const matched = searchPlan(snapshot, query, Object.fromEntries([
+    ...LAYOUT_PREVIEW_ITEMS.map(k => [k, previewTerms] as const),
+    ...snapshot.items.flatMap(i => i.platforms ? [[i.id, i.platforms.map(p => t(PLATFORM_LABEL[p]))] as const] : []),
+  ]))
   const detailsProps = (key: string, defaultOpen: boolean) => ({
     open: searching || (openMap[key] ?? defaultOpen),
     onToggle: (e: SyntheticEvent<HTMLDetailsElement>) => {
@@ -390,7 +394,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
     },
   })
   const titlesById = new Map(snapshot.items.map(i => [i.id, i.title]))
-  const platformOf = itemPlatforms(snapshot)
+  const platformsOf = itemPlatforms(snapshot)
   const isCautioned = (item: SnapshotItem) => plan.items[item.id].cautioned.length > 0
   const presetsById = new Map(snapshot.presets.map(p => [p.id, p.title]))
   const visiblePresets = plan.presets.filter(p => matched.presetIds.has(p.preset.id))
@@ -422,16 +426,25 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
   const cautionNotes = (cautioned: readonly SnapshotItem[], self?: string) => cautioned.flatMap(item => (item.cautions ?? []).flatMap(c => c.kind === 'impact'
     ? [<small key={item.id} className="ap-caution"><strong>{item.id === self ? t('cautionImpact') : item.title}</strong>{c.text}</small>] : []))
 
+  /** What the plugin is made for, as icons beside the title. The heading of a platform section already tells it. */
+  const platformIcons = ({ platforms }: SnapshotItem, section?: Platform) => {
+    if (!platforms || platforms.every(p => p === section)) return null
+    const label = t('platformNote', { names: platforms.map(p => t(PLATFORM_LABEL[p])).join(' · ') })
+    return <span className="ap-platforms" role="img" aria-label={label} title={label} data-atlas-made-for={platforms.join(' ')}>
+      {platforms.map(p => <PlatformIcon key={p} platform={p} size={14} />)}
+    </span>
+  }
+
   /** `noted` adds what the plugin asks users to know. Its first setting in a list carries it for the rest. */
-  function renderItem(ev: ItemEvaluation, noted = false) {
+  function renderItem(ev: ItemEvaluation, noted = false, section?: Platform) {
     const { item, bundle, previewOption, savedPrefs, writablePrefs, explicitDraft, pending, stale, blocked, cautioned } = ev
-    const cover = locator(item.id, item.title, [item.owner]), note = noted && cautionNotes(cautioned, item.id)
+    const cover = locator(item.id, item.title, [item.owner]), note = noted && cautionNotes(cautioned, item.id), icons = platformIcons(item, section)
     if (item.control === 'detail') {
       return <div key={item.id} className="ap-row ap-link" data-atlas-item={item.id} data-state={bundle.rowState}>
         {cover}
         <span className="ap-copy">
           {item.imageUrl && <img className="ap-item-image" src={item.imageUrl} alt="" />}
-          <span>{item.title}{item.description && <small>{item.description}</small>}{note}{item.problem && <small className="ap-warning">{item.problem}</small>}{incompatBanner(item.owner)}</span>
+          <span>{item.title}{icons}{item.description && <small>{item.description}</small>}{note}{item.problem && <small className="ap-warning">{item.problem}</small>}{incompatBanner(item.owner)}</span>
         </span>
         {detailBtn(item.owner, item.title, bundle.installed)}
       </div>
@@ -447,7 +460,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
             <span className="ap-copy">
               {item.imageUrl && <img className="ap-item-image" src={item.imageUrl} alt="" />}
               <span>
-                {item.title}{status && <span className={`ap-state${pending ? ' ap-pending' : ''}`}>{status}</span>}
+                {item.title}{icons}{status && <span className={`ap-state${pending ? ' ap-pending' : ''}`}>{status}</span>}
                 {item.description && <small>{item.description}</small>}
                 {note}
                 {reqNames && <small>{t('requiresItems', { names: reqNames })}</small>}
@@ -479,7 +492,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
       <div className="ap-wide" data-atlas-device={item.scopes.device ? item.id : undefined} data-saved={saved?.state ?? (item.scopes.device ? 'unavailable' : undefined)}
         data-value={saved && 'value' in saved ? String(saved.value) : undefined} data-draft={explicitDraft?.optionId} data-error={itemErr}>
         <div className="ap-row ap-pref">
-          <span className="ap-copy">{item.imageUrl && <img className="ap-item-image" src={item.imageUrl} alt="" />}<span>{item.title}{pending && <span className="ap-state ap-pending">{t('pending')}</span>}</span></span>
+          <span className="ap-copy">{item.imageUrl && <img className="ap-item-image" src={item.imageUrl} alt="" />}<span>{item.title}{icons}{pending && <span className="ap-state ap-pending">{t('pending')}</span>}</span></span>
           <div className="ap-segments" role="group" aria-label={item.title}>
             {item.options.map(o => <button key={o.id} type="button" data-option={o.id} data-view-option={item.scopes.device ? o.id : undefined}
               aria-pressed={pressed === o.id} disabled={disabled} onClick={() => store.selectItem(item.id, o.id)}>{o.label}</button>)}
@@ -631,31 +644,31 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
   }
 
   const shownPresets = tweaksOnly ? [] : visiblePresets.filter(p => matchesSurface(p.surfaces))
-  const mainPresets = shownPresets.filter(p => !p.cautioned.length && !presetPlatform(p.preset.members, platformOf))
+  const mainPresets = shownPresets.filter(p => !p.cautioned.length && !presetPlatforms(p.preset.members, platformsOf))
   const knownGroups = new Set(snapshot.groups.map(g => g.id))
   const sections = snapshot.groups.flatMap(g => {
     const cols = tweaksOnly ? [] : visibleCollections.filter(c => c.collection.group === g.id && c.members.some(m => matchesItem(m)))
     const colMembers = new Set(cols.flatMap(c => c.members.map(m => m.id)))
-    const items = snapshot.items.filter(i => i.group === g.id && !i.platform && worryFree(i) && !colMembers.has(i.id)).map(i => plan.items[i.id])
+    const items = snapshot.items.filter(i => i.group === g.id && !i.platforms && worryFree(i) && !colMembers.has(i.id)).map(i => plan.items[i.id])
     return cols.length || items.length ? [{ id: g.id, title: g.title, cols, items, hasInstalled: cols.length > 0 || items.some(e => e.item.source === 'installed') }] : []
   })
   const ungroupedCols = tweaksOnly ? [] : visibleCollections.filter(c => (!c.collection.group || !knownGroups.has(c.collection.group)) && c.members.some(m => matchesItem(m)))
-  const ungroupedItems = snapshot.items.filter(i => (!i.group || !knownGroups.has(i.group)) && !i.platform && worryFree(i) && !inCollection.has(i.id)).map(i => plan.items[i.id])
+  const ungroupedItems = snapshot.items.filter(i => (!i.group || !knownGroups.has(i.group)) && !i.platforms && worryFree(i) && !inCollection.has(i.id)).map(i => plan.items[i.id])
   const visibleProblems = filtering ? [] : snapshot.problems.filter(p => !query.trim() || `${p.title} ${p.owner}`.toLowerCase().includes(query.trim().toLowerCase()))
   if (ungroupedCols.length || ungroupedItems.length || visibleProblems.length) {
     sections.push({ id: 'other', title: t('otherGroup'), cols: ungroupedCols, items: ungroupedItems, hasInstalled: true })
   }
   const installedSectionCount = sections.filter(s => s.hasInstalled).length
   const platformSections = [...PLATFORMS].sort((a, b) => Number(b === device) - Number(a === device)).flatMap(platform => {
-    const presets = shownPresets.filter(p => !p.cautioned.length && presetPlatform(p.preset.members, platformOf) === platform)
-    const items = snapshot.items.filter(i => i.platform === platform && worryFree(i) && !inCollection.has(i.id)).map(i => plan.items[i.id])
+    const presets = shownPresets.filter(p => !p.cautioned.length && homePlatform(presetPlatforms(p.preset.members, platformsOf), device) === platform)
+    const items = snapshot.items.filter(i => homePlatform(i.platforms, device) === platform && worryFree(i) && !inCollection.has(i.id)).map(i => plan.items[i.id])
     return presets.length || items.length ? [{ platform, presets, items }] : []
   })
   // Settings for other devices come last. Those of one package stay together, so the first can carry its note.
   const cautionSections = (['impact', 'experimental'] as const).flatMap(kind => {
     const presets = shownPresets.filter(p => p.cautioned.length > 0 && cautionKind(p.cautioned) === kind)
     const items = snapshot.items.filter(i => isCautioned(i) && cautionKind(plan.items[i.id].cautioned) === kind && matchesItem(i))
-      .sort((a, b) => Number(suits(b.platform, device)) - Number(suits(a.platform, device))).map(i => plan.items[i.id])
+      .sort((a, b) => Number(suits(b.platforms, device)) - Number(suits(a.platforms, device))).map(i => plan.items[i.id])
     return presets.length || items.length ? [{ kind, presets, items }] : []
   })
 
@@ -798,10 +811,11 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
           const here = platform === device, pendingCount = items.filter(e => e.pending).length
           const note = [here && t('thisDevice'), pendingCount > 0 && t('pendingCount', { count: pendingCount })].filter(Boolean).join(' · ')
           return <details key={platform} className="ap-group ap-item" data-platform={platform} {...detailsProps(`p:${platform}`, filtering || here)}>
-            <summary><IconChevronUpOutlineRegular className="ap-chevron" size={14} /><span>{t(PLATFORM_LABEL[platform])}</span>
+            <summary><IconChevronUpOutlineRegular className="ap-chevron" size={14} />
+              <span className="ap-platforms"><PlatformIcon platform={platform} size={14} /></span><span>{t(PLATFORM_LABEL[platform])}</span>
               {note && <small className={pendingCount > 0 ? 'ap-pending' : undefined}>{note}</small>}</summary>
             {presets.length > 0 && <div className="ap-scene-list">{presets.map(p => renderPreset(p))}</div>}
-            {items.map(ev => renderItem(ev))}
+            {items.map(ev => renderItem(ev, false, platform))}
           </details>
         })}
       </div>

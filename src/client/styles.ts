@@ -201,6 +201,8 @@ const BASE_CSS = `
 [data-atlas-profile] .ap-copy small { text-wrap: pretty; }
 [data-atlas-profile] .ap-icon { padding: 0; flex: none; width: var(--ap-icon); color: var(--ap-secondary); }
 [data-atlas-profile] .ap-state { margin-inline-start: 8px; font-size: 12px; line-height: 18px; white-space: nowrap; color: var(--dsw-alias-label-tertiary); }
+[data-atlas-profile] .ap-platforms { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--ap-secondary); }
+[data-atlas-profile] .ap-platforms[role] { margin-inline-start: 8px; vertical-align: -2px; }
 [data-atlas-profile] .ap-pending { color: var(--ap-accent); }
 [data-atlas-profile] progress { min-width: 0; height: 4px; flex: 1; }
 /* The scroll pane reserves 24px on desktop (16px on narrow sheets). Offset the sticky position and the end equally. */

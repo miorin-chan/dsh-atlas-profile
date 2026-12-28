@@ -5,7 +5,7 @@ import {
   type Caution, type CollectionSpec, type GroupSpec, type OptionRef, type ParsedSettingItem, type PreferenceScope,
   type PreferenceValue, type SavedPreference, type SettingOption,
 } from './contract.js'
-import { presetPlatform, suits, type Platform } from './platform.js'
+import { presetPlatforms, suits, type Platform, type PlatformsOf } from './platform.js'
 import type { PackageInstallInfo, PresetSpec } from './presets.js'
 import type { SurfaceId } from './surfaces.js'
 
@@ -247,16 +247,16 @@ export function togglePresetDraft(snapshot: StandaloneSnapshot, prefs: ClientPre
   return preset ? preset.members.reduce((d, id) => selectItemDraft(snapshot, prefs, d, id, enable ? 'on' : 'off', `preset:${presetId}`), draft) : draft
 }
 
-/** Looks up the platform each setting declares. */
-export function itemPlatforms(snapshot: StandaloneSnapshot): (itemId: string) => Platform | undefined {
-  const byId = new Map(snapshot.items.map(i => [i.id, i.platform]))
+/** Looks up the platforms each setting is made for. */
+export function itemPlatforms(snapshot: StandaloneSnapshot): PlatformsOf {
+  const byId = new Map(snapshot.items.map(i => [i.id, i.platforms]))
   return id => byId.get(id)
 }
 
 /** Whether to suggest a package here: it serves this device and needs no caution. Packages Profile knows nothing about pass. */
 export function suggestable(snapshot: StandaloneSnapshot | undefined, owner: string, device: Platform | undefined): boolean {
   const byId = new Map(snapshot?.items.map(i => [i.id, i])), items = [...byId.values()].filter(i => i.owner === owner)
-  return !items.length || items.some(i => suits(i.platform, device) && !cautionedAmong([i.id], id => byId.get(id)).length)
+  return !items.length || items.some(i => suits(i.platforms, device) && !cautionedAmong([i.id], id => byId.get(id)).length)
 }
 
 /** Presets that work side by side for most people. The rest answer a particular need, so they are chosen one by one. */
@@ -264,8 +264,8 @@ export const COMMON_PRESETS: ReadonlySet<string> = new Set(['projects', 'sidebar
 
 /** The common presets to offer on this device. One that would turn on a cautioned setting is left to the user. */
 export function commonPresets(snapshot: StandaloneSnapshot, device?: Platform): PresetSpec[] {
-  const platformOf = itemPlatforms(snapshot), byId = new Map(snapshot.items.map(i => [i.id, i]))
-  return snapshot.presets.filter(p => COMMON_PRESETS.has(p.id) && suits(presetPlatform(p.members, platformOf), device)
+  const platformsOf = itemPlatforms(snapshot), byId = new Map(snapshot.items.map(i => [i.id, i]))
+  return snapshot.presets.filter(p => COMMON_PRESETS.has(p.id) && suits(presetPlatforms(p.members, platformsOf), device)
     && !cautionedAmong(p.members, id => byId.get(id)).length)
 }
 

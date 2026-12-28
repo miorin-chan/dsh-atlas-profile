@@ -23,7 +23,7 @@ import {
 } from '../lib/planner.js'
 import {
   BUNDLED_PACKAGE_FALLBACKS, builtinCollections, bundledFallbackItems, bundledInstallInfo,
-  bundledPresets, fallbackCautionsOf, fallbackGroupOf, fallbackPlatformOf, isTweakOwner, standardGroups,
+  bundledPresets, fallbackFlagsOf, fallbackGroupOf, isTweakOwner, standardGroups,
 } from '../lib/presets.js'
 import { canonicalGroup, fallbackLandmarkOf, fallbackSurfacesOf } from '../lib/surfaces.js'
 
@@ -161,7 +161,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
       const owner = b.name, status = inv.statusByOwner.get(owner)!
       try {
         const parsed = await inv.declaration(owner)
-        const resolved: SnapshotItem[] = []
+        const resolved: SnapshotItem[] = [], fallback = fallbackFlagsOf(owner, locale)
         for (const [idx, item] of parsed.items.entries()) {
           const okImg = item.image ? await inv.validAsset(owner, item.image) : false
           const imageUrl = okImg && item.image ? `${ASSET_ROUTE}?owner=${encodeURIComponent(owner)}&path=${encodeURIComponent(item.image)}` : undefined
@@ -169,14 +169,13 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
           const problem = item.control !== 'detail' && (item.scopes.enabled || item.scopes.profile)
             && ['multi-row', 'ambiguous', 'unverified'].includes(status.rowState) ? (status.problem ?? status.rowState) : undefined
           // Installed versions that predate these fields keep the fallback Profile bundles for them.
-          const cautions = item.cautions ?? fallbackCautionsOf(owner, locale)
-          const platform = item.platform ?? fallbackPlatformOf(item.id)
+          const { cautions = fallback.cautions, platforms = fallback.platforms } = item
           const surface = item.surface ?? fallbackSurfacesOf(owner)
           const landmark = item.landmark ?? fallbackLandmarkOf(item.id, locale)
           const group = canonicalGroup(item.group ?? fallbackGroupOf(owner), owner)
           resolved.push({
             ...item, description: item.description ?? (idx === 0 ? status.metaDescription : undefined), group,
-            ...(platform ? { platform } : {}), surface, ...(landmark ? { landmark } : {}), ...(cautions ? { cautions } : {}),
+            ...(platforms ? { platforms } : {}), surface, ...(landmark ? { landmark } : {}), ...(cautions ? { cautions } : {}),
             ...(isTweakOwner(owner) ? { tweak: true } : {}),
             ...(okImg ? { image: item.image, imageUrl } : { image: undefined }),
             source: 'installed', profileSaved: saved, profileWritable: writable, ...(problem ? { problem } : {}),

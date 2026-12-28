@@ -1,42 +1,49 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseDeclaration } from '../lib/contract.js'
-import { devicePlatform, isPlatform, presetPlatform, suits } from '../lib/platform.js'
-import { bundledPresets, fallbackPlatformOf } from '../lib/presets.js'
+import { devicePlatform, homePlatform, isPlatform, presetPlatforms, suits } from '../lib/platform.js'
+import { bundledPresets, fallbackFlagsOf } from '../lib/presets.js'
 
 const phoneItems = ['dsh-mobile-full-sidebar', 'dsh-swipe-back', 'dsh-ios-top-clearance', 'dsh-mobile-composer-collapse', 'dsh-mobile-composer-focus']
   .map(name => `@miorin/${name}#enabled`)
 const title = { en: 'Fixture' }
-const declare = (owner: string, platform?: unknown) => parseDeclaration({
-  version: 1, owner, items: [{ id: 'detail', control: 'detail', title, ...(platform === undefined ? {} : { platform }) }],
+const declare = (owner: string, platforms?: unknown) => parseDeclaration({
+  version: 1, owner, ...(platforms === undefined ? {} : { flags: { platforms } }), items: [{ id: 'detail', control: 'detail', title }],
 }, owner, 'en', { strict: true }).items[0]
+const bundled = (itemId: string) => fallbackFlagsOf(itemId.split('#')[0], 'en').platforms
 
-test('a setting serves a platform only when it declares one, never because of its package name', () => {
-  assert.equal(declare('@x/plain', 'mobile').platform, 'mobile')
-  assert.equal(declare('@x/plain', 'macos').platform, 'macos')
-  assert.equal(declare('@x/dsh-mobile-notes').platform, undefined)
-  assert.equal(declare('@x/dsh-macos-tray').platform, undefined)
-  for (const bad of ['ios', 'Mobile', '', ['mobile'], true]) {
-    assert.throws(() => declare('@x/plain', bad), /Invalid platform on @x\/plain#detail/, String(bad))
-  }
+test('a setting is made for a platform only when its package declares one, never because of the package name', () => {
+  assert.deepEqual(declare('@x/plain', ['mobile']).platforms, ['mobile'])
+  assert.deepEqual(declare('@x/plain', ['macos', 'windows']).platforms, ['macos', 'windows'])
+  assert.equal(declare('@x/dsh-mobile-notes').platforms, undefined)
+  assert.equal(declare('@x/dsh-macos-tray').platforms, undefined)
   assert.ok(isPlatform('linux') && !isPlatform('android'))
 })
 
-test('bundled declarations carry the platform for installed versions that predate the field', () => {
-  assert.deepEqual(phoneItems.map(fallbackPlatformOf), phoneItems.map(() => 'mobile'))
-  assert.equal(fallbackPlatformOf('@miorin/dsh-session-list-toggle#enabled'), undefined)
-  assert.equal(fallbackPlatformOf('@x/dsh-mobile-notes#enabled'), undefined)
+test('bundled declarations carry the platforms for installed versions that predate the flag', () => {
+  assert.deepEqual(phoneItems.map(bundled), phoneItems.map(() => ['mobile']))
+  assert.equal(bundled('@miorin/dsh-session-list-toggle#enabled'), undefined)
+  assert.equal(bundled('@x/dsh-mobile-notes#enabled'), undefined)
 })
 
-test('a preset belongs to a platform only when all of its members declare it', () => {
-  const lookup = (id: string) => fallbackPlatformOf(id) ?? (id === '@x/tray#detail' ? 'macos' as const : undefined)
-  assert.equal(presetPlatform(phoneItems.slice(0, 2), lookup), 'mobile')
-  assert.equal(presetPlatform([phoneItems[0], '@miorin/dsh-session-list-toggle#enabled'], lookup), undefined)
-  assert.equal(presetPlatform([phoneItems[0], '@x/tray#detail'], lookup), undefined)
-  assert.equal(presetPlatform([], lookup), undefined)
-  assert.deepEqual(bundledPresets('en').filter(p => presetPlatform(p.members, lookup)).map(p => p.id), ['mobile'])
-  assert.ok(suits(undefined, undefined) && suits(undefined, 'macos') && suits('mobile', 'mobile'))
-  assert.ok(!suits('mobile', undefined) && !suits('mobile', 'macos'))
+test('a preset is made for the platforms that all of its members share', () => {
+  const lookup = (id: string) => bundled(id) ?? (id === '@x/tray#detail' ? ['macos'] as const
+    : id === '@x/keys#detail' ? ['macos', 'windows', 'linux'] as const : undefined)
+  assert.deepEqual(presetPlatforms(phoneItems.slice(0, 2), lookup), ['mobile'])
+  assert.deepEqual(presetPlatforms(['@x/keys#detail', '@x/tray#detail'], lookup), ['macos'])
+  assert.equal(presetPlatforms([phoneItems[0], '@miorin/dsh-session-list-toggle#enabled'], lookup), undefined)
+  assert.equal(presetPlatforms([phoneItems[0], '@x/tray#detail'], lookup), undefined)
+  assert.equal(presetPlatforms([], lookup), undefined)
+  assert.deepEqual(bundledPresets('en').filter(p => presetPlatforms(p.members, lookup)).map(p => p.id), ['mobile'])
+})
+
+test('a device suits what is made for it, and several platforms still share one section', () => {
+  assert.ok(suits(undefined, undefined) && suits(undefined, 'macos') && suits(['macos', 'linux'], 'linux'))
+  assert.ok(!suits(['mobile'], undefined) && !suits(['macos', 'linux'], 'windows'))
+  assert.equal(homePlatform(undefined, 'macos'), undefined)
+  assert.equal(homePlatform(['macos', 'linux'], 'linux'), 'linux')
+  assert.equal(homePlatform(['macos', 'linux'], 'mobile'), 'macos')
+  assert.equal(homePlatform(['macos', 'linux'], undefined), 'macos')
 })
 
 test('the device platform follows what the browser reports, with tablets and unknown devices on none', () => {

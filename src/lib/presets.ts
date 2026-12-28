@@ -3,7 +3,6 @@ import {
   ACTIVITY_HUB_INBOX, PROFILE_OWNER, parseDeclaration, pickText,
   type Caution, type CollectionSpec, type GroupSpec, type LocalizedText, type ParsedSettingItem,
 } from './contract.js'
-import type { Platform } from './platform.js'
 import { PURPOSE_GROUPS, canonicalGroup, fallbackLandmarkOf, fallbackSurfacesOf } from './surfaces.js'
 import { CATALOG_PACKAGES } from './catalog-data.js'
 
@@ -65,18 +64,12 @@ export const bundledPresets = (locale: string): PresetSpec[] =>
     members: [...p.members], ...(PRESET_RELATED[p.id] ? { related: [...PRESET_RELATED[p.id]] } : {}),
   }))
 
-let bundledPlatforms: ReadonlyMap<string, Platform> | undefined
-/** The platform a bundled setting declares. Installed versions that predate the field fall back to it. */
-export function fallbackPlatformOf(itemId: string): Platform | undefined {
-  bundledPlatforms ??= new Map(FALLBACKS.flatMap(p => parseDeclaration(p.declaration(), p.owner, 'en', { strict: true }).items
-    .flatMap(item => item.platform ? [[item.id, item.platform] as const] : [])))
-  return bundledPlatforms.get(itemId)
-}
-
-/** What a bundled package asks users to know. Installed versions that predate the flags fall back to it. */
-export function fallbackCautionsOf(owner: string, locale: string): Caution[] | undefined {
+/** The flags of a bundled package. Installed versions that predate a flag fall back to it. */
+export function fallbackFlagsOf(owner: string, locale: string): Pick<ParsedSettingItem, 'cautions' | 'platforms'> {
   const entry = BUNDLED_PACKAGE_FALLBACKS[owner]
-  return entry && parseDeclaration(entry.declaration(), owner, locale, { strict: true }).items[0].cautions
+  if (!entry) return {}
+  const { cautions, platforms } = parseDeclaration(entry.declaration(), owner, locale, { strict: true }).items[0]
+  return { cautions, platforms }
 }
 
 export function bundledInstallInfo(locale: string): Record<string, PackageInstallInfo> {

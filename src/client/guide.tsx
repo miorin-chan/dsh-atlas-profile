@@ -4,7 +4,7 @@ import {
   cautionKind, suggestable,
   type EvaluatedPlan, type ItemEvaluation, type PlannedChange, type PresetEvaluation, type StandaloneSnapshot,
 } from '../lib/planner.js'
-import { presetPlatform, suits, type Platform } from '../lib/platform.js'
+import { presetPlatforms, suits, type Platform } from '../lib/platform.js'
 import type { AppliedSummary } from '../lib/standalone-store.js'
 import { surfaceLabels, type SurfaceId } from '../lib/surfaces.js'
 import { DshMap, type MapPin } from './dsh-map.js'
@@ -57,15 +57,15 @@ const inSidebar = ({ item }: ItemEvaluation) => Boolean(item.surface?.[0]?.start
 function choicesOf(step: Step, plan: EvaluatedPlan, device: Platform | undefined): Choices {
   switch (step.kind) {
     case 'question': {
-      const platformOf = (id: string) => plan.items[id]?.item.platform
+      const platformsOf = (id: string) => plan.items[id]?.item.platforms
       return {
         items: step.items.flatMap(id => plan.items[id] ?? []).filter(ev => !ev.cautioned.length && editable(ev, plan)),
-        presets: plan.presets.filter(p => step.presets.includes(p.preset.id) && !p.cautioned.length && suits(presetPlatform(p.preset.members, platformOf), device)),
+        presets: plan.presets.filter(p => step.presets.includes(p.preset.id) && !p.cautioned.length && suits(presetPlatforms(p.preset.members, platformsOf), device)),
       }
     }
     case 'boost': return {
       items: Object.values(plan.items).filter(ev => ev.item.cautions && cautionKind(ev.cautioned) === 'impact' && ev.item.control !== 'detail'
-        && inSidebar(ev) === step.sidebar && suits(ev.item.platform, device) && editable(ev, plan))
+        && inSidebar(ev) === step.sidebar && suits(ev.item.platforms, device) && editable(ev, plan))
         // The larger features lead, and small tweaks follow.
         .sort((a, b) => Number(Boolean(a.item.tweak)) - Number(Boolean(b.item.tweak))),
       presets: [],

@@ -155,6 +155,7 @@ export const pt: Messages = {
   cautionExperimental: 'Experimental',
   platformHeading: 'Ajustes específicos da plataforma',
   platformDesc: 'Estes recursos só têm efeito em determinados dispositivos ou sistemas operacionais.',
+  platformNote: 'Para {names}',
   platformMobile: 'Celular',
   platformMacos: 'macOS',
   platformWindows: 'Windows',
