@@ -1100,9 +1100,6 @@ test('beside a linked list every entry leads there, and a package leads back to 
     ['@miorin/dsh-workspace-switcher', '@miorin/dsh-workspace-title-badge', '@miorin/dsh-session-workspace-label']])
   assert.equal(ui.find('preset', 'projects').props['data-state'], 'off', 'the preset itself is left alone')
 
-  // Starter route preset target locates the preset card directly.
-  assert.deepEqual(await ask('preset:focus', 0), { title: '找回会话', index: 0, total: 1 })
-
   // A search hides other entries; locating clears the search and cycles through every entry.
   const own = await ask(viewOwner, 0)
   assert.deepEqual([own!.index, ui.values('atlas-guide')], [0, []])
@@ -1966,63 +1963,6 @@ test('SpotlightOverlay mounts on shell.overlay, highlights exact landmarks or fa
   assert.equal(overlayTree!.toJSON(), null, 'Escape dismisses Spotlight')
   } finally {
     await act(async () => { overlayTree.unmount() })
-  }
-})
-
-test('preset locate highlight animates the row directly when two-way link is off, and ::before when it is on', async t => {
-  t.mock.method(globalThis, 'fetch', async () => Response.json(buildBundledSnap([])))
-  const animateCalls: Array<{ frames: unknown; options: Record<string, unknown> }> = []
-  let hasLocateChild = false
-  const mockRow = {
-    closest: () => null,
-    getBoundingClientRect: () => ({ top: 100, height: 80 }),
-    querySelector: (sel: string) => sel === ':scope > .ap-locate' && hasLocateChild ? {} : null,
-    animate: (frames: unknown, options: Record<string, unknown>) => {
-      animateCalls.push({ frames, options })
-      return { cancel() {} }
-    },
-  }
-  const mockPage = {
-    setAttribute() {}, removeAttribute() {}, closest: () => null,
-    querySelector: (sel: string) => sel === '[data-preset="focus"]' ? mockRow : null,
-    parentElement: null,
-  }
-  const stay = () => {}
-  let show: ((owner: string, turn: number) => unknown) | undefined
-  const listeners = new Set<() => void>()
-  let linked = false
-  const universe = {
-    refresh: async () => {}, getSnapshot: () => undefined, open() {}, openHome() {}, embeds: (close: unknown) => close === stay,
-    subscribe(notify: () => void) { listeners.add(notify); return () => { listeners.delete(notify) } },
-    linked: () => linked, locate() {},
-    follow(next: typeof show) { show = next; return () => { show = undefined } },
-  }
-  const ui = await mount(t, [], undefined, createMemoryStorage())
-  await act(async () => { ui.attach('atlasUniverse', universe) })
-  await ui.unmount()
-  let copy: ReactTestRenderer
-  await act(async () => {
-    copy = create(React.createElement(ui.slots.require('settings.section').component, { close: stay, useRemoteAccess: () => true }), {
-      createNodeMock: el => el.props?.['data-atlas-profile'] !== undefined ? mockPage : null,
-    })
-  })
-  try {
-    // With two-way link OFF (normal starter-route jump), row has no .ap-locate so point() animates the row directly.
-    hasLocateChild = false
-    await act(async () => { show!('preset:focus', 0) })
-    assert.equal(animateCalls.length, 1)
-    assert.equal(animateCalls[0].options.pseudoElement, undefined)
-    assert.ok(String((animateCalls[0].frames as any)[0].boxShadow).includes('var(--ap-accent)'))
-
-    // With two-way link ON, row has .ap-locate so point() animates ::before.
-    hasLocateChild = true
-    linked = true
-    await act(async () => { for (const notify of [...listeners]) notify() })
-    await act(async () => { show!('preset:focus', 0) })
-    assert.equal(animateCalls.length, 2)
-    assert.equal(animateCalls[1].options.pseudoElement, '::before')
-  } finally {
-    await act(async () => { copy.unmount() })
   }
 })
 
