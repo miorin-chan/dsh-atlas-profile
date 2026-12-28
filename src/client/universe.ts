@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import type { PlannedInstall } from '../lib/planner.js'
 
 type Suggestion = { name: string; text: string }
 
-// Optional Client service. Profile only uses local status and navigation.
+// Optional Client service. Profile uses local status, workflow notices and navigation.
 interface Universe {
   refresh(): Promise<void>
   getSnapshot(): { members: { name: string; compatibility: string }[]; error?: string } | undefined
   subscribe(listener: () => void): () => void
   open(name: string): void
+  workflowBadge?(name: string, title: string): ReactNode
   suggestions?(locale: string): readonly Suggestion[]
   openDiscovery?(name: string): void
   openHome?(): void
@@ -27,6 +29,16 @@ function available(value: unknown): value is Universe {
     && 'getSnapshot' in value && typeof value.getSnapshot === 'function'
     && 'subscribe' in value && typeof value.subscribe === 'function'
     && 'open' in value && typeof value.open === 'function'
+}
+
+export type WorkflowBadge = (pkg: PlannedInstall) => ReactNode
+
+/** The local notice is useful even when Universe cannot read the current inventory. */
+export function workflowBadge(service: unknown): WorkflowBadge | undefined {
+  if (!available(service) || typeof service.workflowBadge !== 'function') return
+  return ({ owner, title }) => {
+    try { return service.workflowBadge?.(owner, title) } catch { return null }
+  }
 }
 
 /**

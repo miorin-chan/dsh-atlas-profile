@@ -25,7 +25,7 @@ import { Suggestions } from './suggestions.js'
 import { TIPS, TipSection, type Tip, type TipAction } from './tips.js'
 import { UndoIcon } from './undo-icon.js'
 import { UniverseBanner } from './universe-banner.js'
-import { useLink, type UniverseActions } from './universe.js'
+import { useLink, workflowBadge, type UniverseActions, type WorkflowBadge } from './universe.js'
 
 type Store = ReturnType<typeof createStandaloneStore>
 
@@ -66,8 +66,8 @@ type InstallModalPhase =
   | { kind: 'already' }
   | { kind: 'error'; packages: InstallPreviewPackage[]; detail?: string }
 
-function InstallModal({ store, t, installs, onApply }: {
-  store: Store; t: Translate; installs: readonly PlannedInstall[]
+function InstallModal({ store, t, installs, badge, onApply }: {
+  store: Store; t: Translate; installs: readonly PlannedInstall[]; badge?: WorkflowBadge
   onApply: (ticket?: string, resolved?: Record<string, { version: string; registry?: string }>) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -143,7 +143,7 @@ function InstallModal({ store, t, installs, onApply }: {
           const failed = res.status === 'unavailable' || res.status === 'failed'
           const detail = res.detail ? sanitizeDiagnostic(res.detail) : undefined
           return <li key={res.owner} data-install-status={res.status}>
-            <strong>{pkg?.title ?? res.owner}</strong>
+            <strong>{pkg?.title ?? res.owner}</strong>{pkg && badge?.(pkg)}
             <span className="ap-install-meta"><code>{ver ? `${res.owner}@${ver}` : res.owner}</code></span>
             {pkg?.description && <span className="ap-install-meta">{pkg.description}</span>}
             {res.status === 'already-installed' && <span className="ap-install-meta">{t('installPkgAlready')}</span>}
@@ -161,10 +161,10 @@ function InstallModal({ store, t, installs, onApply }: {
 /** In the guide the bar also moves between steps. Only its review step applies the draft. */
 interface GuideNav { review: boolean; back?: () => void; next: () => void; skip?: () => void; toReview: () => void; finish: () => void }
 
-function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesById, presetsById, nav }: {
+function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesById, presetsById, nav, badge }: {
   store: Store; state: StandaloneStoreState; plan: EvaluatedPlan; t: Translate
   canToggle: boolean; canInstall: boolean
-  titlesById: ReadonlyMap<string, string>; presetsById: ReadonlyMap<string, string>; nav?: GuideNav
+  titlesById: ReadonlyMap<string, string>; presetsById: ReadonlyMap<string, string>; nav?: GuideNav; badge?: WorkflowBadge
 }) {
   const listId = useId(), listRef = useRef<HTMLUListElement>(null), toggleRef = useRef<HTMLButtonElement>(null)
   const focusRow = useRef<number | undefined>(undefined)
@@ -269,7 +269,7 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
               {(count > 0 || error) && <Button variant="outline" data-action="cancel" data-atlas-cancel="" title={t('discard')} onClick={() => void store.cancel()}>{t('cancel')}</Button>}
               {nav && !count && <Button variant="primary" data-action="finish" onClick={nav.finish}>{t('finish')}</Button>}
               {count > 0 && (installing && canApply
-                ? <InstallModal store={store} t={t} installs={plan.installs} onApply={(ticket, resolved) => void store.apply(ticket, resolved)} />
+                ? <InstallModal store={store} t={t} installs={plan.installs} badge={badge} onApply={(ticket, resolved) => void store.apply(ticket, resolved)} />
                 : <Button variant="primary" data-action="apply" data-atlas-apply="" title={blockedReason} disabled={!canApply} onClick={() => void store.apply()}>
                   {installing ? t('reviewInstall') : t('applyCount', { count })}
                 </Button>)}
@@ -549,7 +549,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
       data-atlas-view={value} aria-pressed={view === value} onClick={() => guide.show(value)}>{t(value === 'guide' ? 'guide' : 'allSettings')}</button>)}
   </div> : null
   const bar = (nav?: GuideNav) => <StandaloneBar key={nav ? nav.review ? 'review' : 'steps' : 'all'} store={store} state={state} plan={plan} t={t}
-    canToggle={canToggle} canInstall={canInstall} titlesById={titlesById} presetsById={presetsById} nav={nav} />
+    canToggle={canToggle} canInstall={canInstall} titlesById={titlesById} presetsById={presetsById} nav={nav} badge={workflowBadge(service)} />
 
   if (view === 'guide') {
     const go = (next: number, markVisited?: string) => { arrive.current = 'ask'; guide.go(next, markVisited) }

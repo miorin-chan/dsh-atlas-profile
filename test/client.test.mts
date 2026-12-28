@@ -576,6 +576,37 @@ function buildBundledSnap(
   }
 }
 
+test('the install review shows one Universe workflow badge for a plugin shared by two presets', async t => {
+  const snap = buildBundledSnap([])
+  const owner = '@miorin/dsh-archived-session-viewer'
+  t.mock.method(globalThis, 'fetch', async (_url: string, init?: RequestInit) => {
+    if (!init?.body) return Response.json(snap)
+    const command = JSON.parse(String(init.body))
+    assert.equal(command.action, 'preview-installs')
+    return Response.json(mockPreviewInstalls(command, snap))
+  })
+  const ui = await mount(t)
+  let detach: () => void
+  await act(async () => {
+    detach = ui.attach('atlasUniverse', {
+      refresh: async () => {}, getSnapshot: () => undefined, subscribe: () => () => {}, open() {},
+      workflowBadge(name: string, title: string) {
+        return name === owner ? React.createElement('button', { 'data-notice': title }) : null
+      },
+    })
+  })
+  for (const id of ['archive', 'focus']) {
+    await act(async () => ui.find('preset', id).findByType('checkbox-stub' as any).props.onChange())
+  }
+  assert.deepEqual(ui.values('notice'), [], 'settings, presets and their pending changes have no package badges')
+  await ui.click('apply')
+  assert.deepEqual(ui.values('notice'), [snap.installInfo[owner].title])
+  await act(async () => detach())
+  assert.deepEqual(ui.values('notice'), [])
+  await ui.click('cancel-install')
+  assert.ok(ui.values('atlas-change').includes(`${owner}#enabled`))
+})
+
 test('standalone profile previews offline presets, confirms installs with cancel focus, and merges shared drafts', async t => {
   const applyPosts: Array<{ operations: Array<{ itemId: string; owner: string }>; ticket?: string }> = []
   const previewPosts: Array<{ owners: string[] }> = []

@@ -261,6 +261,7 @@ const BASE_CSS = `
 .ap-install-dialog ul { margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 20px; }
 .ap-install-dialog li { padding: 6px 10px; background: var(--dsw-alias-bg-module-platform); border-radius: var(--dsw-radius-sm); }
 .ap-install-dialog li + li { margin-top: 4px; }
+.ap-install-dialog li button { vertical-align: middle; }
 .ap-install-dialog .ap-actions { flex-wrap: wrap; }
 /* Two-way locating. The cover takes the clicks of its row, except on the controls above it. */
 [data-atlas-profile] :has(> .ap-locate) { position: relative; isolation: isolate; }

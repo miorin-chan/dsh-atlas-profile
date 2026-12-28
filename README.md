@@ -47,6 +47,8 @@ With Atlas Universe enabled, this link moves between Settings and Universe inste
 
 When **Atlas Universe** (`@miorin/dsh-atlas-universe`) is enabled:
 
+- When reviewing an installation, look for a notice icon next to plugins that significantly change how you work.
+  Select the icon to see what changes.
 - Confirmed DSH-incompatible plugins display **View in Universe** beside the affected setting;
   returning in the same client keeps your draft.
 - **More improvements to try** at the bottom of Settings lists up to three uninstalled features
