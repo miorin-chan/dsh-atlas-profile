@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.2.3 — 2026-12-28
+
+- Move settings that change familiar actions or are still experimental into **Read before turning on**,
+  each with the notice its plugin wrote.
+  Common presets and group switches skip them, so everything else can be turned on without second thoughts.
+- Add a last step to the guide, **Speed up**, for plugins that change your habits.
+  None is chosen for you.
+- Fold the preset cards by selecting the **Your workspace** heading.
+  This device remembers your choice.
+- Show platform icons, and keep settings made for other devices in **Platform-specific settings** with their notices.
+- Show in the installation review which plugins significantly change how you work.
+- Accept package-wide `flags` in Atlas declarations.
+  Earlier versions reject a declaration that carries them, so update Atlas Profile before the plugins it configures.
+- Follow the rename of **Swipe back** to `@miorin/dsh-mobile-swipe-back`.
+- Load the settings page from its own file on first opening, so DSH starts with less to load.
+- Redact more kinds of file paths in diagnostics, and stop showing raw error text.
+
 ## 0.2.2 — 2026-12-26
 
 - Install missing preset plugins, DSH tweaks, and Atlas Universe by the exact version shown in preview,
