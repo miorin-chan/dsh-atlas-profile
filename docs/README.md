@@ -14,7 +14,9 @@
 
 - **通用声明解析**（[contract.ts](../src/lib/contract.ts) 与 [declaration.ts](../src/lib/declaration.ts)）：
   无需启用插件，直接按有界只读方式从 DSH 已安装清单读取各包内的 `atlas/settings.json`（`version: 1`）。
-  顶层 `flags` 是万物使用的包级标志。Profile 接受该对象，解析设置和生成内置目录时都略过它。
+  顶层 `flags` 是包级标志，解析为包内每个设置项的 `cautions`：`workflowImpact` 是「须知」及其说明，
+  `experimental` 是「实验性」。
+  标志中有未知字段或无效值时舍弃整个包的声明。
   支持 `switch`、`choice`（任意已声明的 `profile` / `device` 作用域枚举或布尔偏好，
   校验选项 `target` 两两可区分）与 `detail`（单行或多行包均适用），支持可选 `description`、
   `keywords`、`group`、`image`（SVG 禁脚本与外链，PNG/WebP 校验魔数与大小，
@@ -40,8 +42,14 @@
   成员都声明同一平台的预设随之归类（`presetPlatform`）。
   Host 从「DSH 小配置」分组剔除平台项，客户端把平台项和平台预设移出主要分区，放进页底按平台折叠的「平台专属设置」。
   `devicePlatform` 在设置页加载时读取 `navigator` 判断本设备（手机、macOS、Windows、Linux；平板与未知设备为无），
-  导览与「全选常用体验」（`selectAllPresetsDraft` 的 `device` 参数）只纳入适合本设备的平台预设；
-  万物推荐经 `packageSuits` 排除 Profile 已知只服务其他平台的包。
+  导览与「直接用常用组合」（`commonPresets` 的 `device` 参数）只纳入适合本设备的平台预设；
+  万物推荐和完成页的相关功能经 `suggestable` 排除 Profile 已知只服务其他平台或带有 `cautions` 的包。
+- **需要先了解的设置**（[planner.ts](../src/lib/planner.ts) 与 [standalone.tsx](../src/client/standalone.tsx)）：
+  `evaluatePlan` 为每个设置项和预设算出 `cautioned`，即打开它会一并打开的、
+  带 `cautions` 的设置，沿 `requires` 递归，每个包取一项。
+  页面据此把条目移进 `data-atlas-cautions`，导览、整组开关和 `commonPresets` 据此跳过它们。
+  步骤表和常用预设名单不必随标志增减：`openSteps` 算出本设备上有内容可选的步骤，其余步骤不显示。
+  已安装的旧版包没有 `flags` 时，Host 用 `fallbackCautionsOf` 沿用随包声明。
 - **动态版本核对、逐包推进与一轮设备偏好**（[client-preferences.ts](../src/lib/client-preferences.ts)
   与 [standalone-store.ts](../src/lib/standalone-store.ts)）：点按「核对安装项」后，
   通过 `preview-installs` 按当前 DSH 发布线查询兼容版本并签发按包核销的确认票据，

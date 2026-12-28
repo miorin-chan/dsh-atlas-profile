@@ -1,6 +1,6 @@
 import { Button, IconCheckCircleOutlineRegular, IconCheckOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useState, type ReactNode, type Ref } from 'react'
-import type { EvaluatedPlan, PlannedChange, PresetEvaluation, StandaloneSnapshot } from '../lib/planner.js'
+import { suggestable, type EvaluatedPlan, type PlannedChange, type PresetEvaluation, type StandaloneSnapshot } from '../lib/planner.js'
 import { presetPlatform, suits, type Platform } from '../lib/platform.js'
 import type { AppliedSummary } from '../lib/standalone-store.js'
 import { surfaceLabels, type SurfaceId } from '../lib/surfaces.js'
@@ -33,11 +33,11 @@ export const iconDataUri = (owner: string): string | undefined => {
   return svg ? `data:image/svg+xml;utf8,${encodeURIComponent(svg)}` : undefined
 }
 
-/** Settings this step can edit now. Device preferences join as soon as their plugin is active or staged to enable. */
+/** Settings this step can edit now. Device preferences join as soon as their plugin is active or staged to enable. Cautioned ones wait in All settings. */
 function editable(step: Step, plan: EvaluatedPlan): string[] {
   return step.items.filter(id => {
     const ev = plan.items[id]
-    if (!ev || ev.item.problem) return false
+    if (!ev || ev.item.problem || ev.cautioned.length) return false
     if (ev.item.scopes.enabled || ev.bundle.rowState === 'active') return true
     return Object.values(plan.items).some(
       other => other.item.owner === ev.item.owner && other.previewOption?.target.enabled === true,
@@ -45,10 +45,15 @@ function editable(step: Step, plan: EvaluatedPlan): string[] {
   })
 }
 
-/** Presets this step offers on this device. */
+/** Presets this step offers on this device. Those with a cautioned member wait in All settings. */
 function offered(step: Step, plan: EvaluatedPlan, device: Platform | undefined): PresetEvaluation[] {
   const platformOf = (id: string) => plan.items[id]?.item.platform
-  return plan.presets.filter(p => step.presets.includes(p.preset.id) && suits(presetPlatform(p.preset.members, platformOf), device))
+  return plan.presets.filter(p => step.presets.includes(p.preset.id) && !p.cautioned.length && suits(presetPlatform(p.preset.members, platformOf), device))
+}
+
+/** The steps with something to choose on this device, and the review that ends them. */
+export function openSteps(plan: EvaluatedPlan, device: Platform | undefined): number[] {
+  return STEPS.flatMap((step, i) => i === REVIEW_STEP || offered(step, plan, device).length || editable(step, plan).length ? [i] : [])
 }
 
 function stepSelectedCount(step: Step, plan: EvaluatedPlan, device: Platform | undefined): number {
@@ -77,11 +82,12 @@ function assignPins(items: readonly { surfaces: readonly SurfaceId[] }[]): { pin
 }
 
 export function GuideView({
-  phase, index, snapshot, plan, device, t, locale, busy, declined, visited, lastApplied,
+  phase, index, steps, snapshot, plan, device, t, locale, busy, declined, visited, lastApplied,
   askRef, onStart, onQuickCommon, onBrowseAll, go, onDeclineStep, onClearDecline,
   renderPreset, renderItem, onRevertItem, tipAction, more, onTakeMeThere, onRestorePrevious, onFinishDone, onOpenRelated,
 }: {
-  phase: GuidePhase; index: number; snapshot: StandaloneSnapshot; plan: EvaluatedPlan
+  /** The step on screen, one of `steps`. */
+  phase: GuidePhase; index: number; steps: readonly number[]; snapshot: StandaloneSnapshot; plan: EvaluatedPlan
   device: Platform | undefined; t: Translate; locale: string; busy: boolean
   declined: Readonly<Record<string, boolean>>; visited: Readonly<Record<string, boolean>>
   lastApplied?: AppliedSummary; askRef: Ref<HTMLHeadingElement>
@@ -104,7 +110,7 @@ export function GuideView({
 
   // ---- Welcome screen ----
   if (phase === 'welcome') {
-    const activePreset = plan.presets.find(p => p.actualState !== 'off')
+    const activePreset = plan.presets.find(p => p.actualState !== 'off' && !p.cautioned.length)
     const activeCount = activePreset
       ? activePreset.preset.members.filter(id => plan.items[id]?.bundle.rowState === 'active').length
       : 0
@@ -125,7 +131,7 @@ export function GuideView({
       </section>
       <div className="ap-paths">
         <div className="ap-path">
-          <div className="ap-path-copy"><strong>{t('pathStart')}</strong><small>{t('pathStartDesc')}</small></div>
+          <div className="ap-path-copy"><strong>{t('pathStart')}</strong><small>{t('pathStartDesc', { count: steps.length - 1 })}</small></div>
           <Button variant="primary" data-atlas-guide-start="" onClick={onStart}>{t('pathStartBtn')}</Button>
         </div>
         {onQuickCommon && <div className="ap-path">
@@ -155,7 +161,7 @@ export function GuideView({
     const { pins, pinOf } = assignPins(stops)
     const tourable = stops.filter(s => Boolean(s.anchor))
     const relatedOwners = [...new Set((lastApplied?.appliedPresetIds ?? []).flatMap(pid => snapshot.presets.find(p => p.id === pid)?.related ?? []))]
-      .filter(owner => !snapshot.bundles[owner]?.installed)
+      .filter(owner => !snapshot.bundles[owner]?.installed && suggestable(snapshot, owner, device))
       .slice(0, 4)
 
     return <div className="ap-guide ap-done" data-atlas-guide="done">
@@ -213,7 +219,8 @@ export function GuideView({
   // ---- Stepper header ----
   const step = STEPS[index]
   const stepper = <div className="ap-steps" role="group" aria-label={t('guideSteps')}>
-    {STEPS.map((s, i) => {
+    {steps.map((i, position) => {
+      const s = STEPS[i]
       const selected = i < REVIEW_STEP ? stepSelectedCount(s, plan, device) : 0
       const isDeclined = i < REVIEW_STEP && Boolean(declined[s.id]) && selected === 0
       const answered = selected > 0 || isDeclined
@@ -223,7 +230,7 @@ export function GuideView({
         : visited[s.id] && i !== index ? t('stepSkipped') : undefined
       return <button key={s.id} type="button" data-atlas-step={s.id} data-done={answered && i !== index ? '' : undefined}
         aria-current={i === index ? 'step' : undefined} onClick={() => go(i)}>
-        <span className="ap-step-num" aria-hidden="true">{answered && i !== index ? <IconCheckOutlineRegular size={12} /> : i + 1}</span>
+        <span className="ap-step-num" aria-hidden="true">{answered && i !== index ? <IconCheckOutlineRegular size={12} /> : position + 1}</span>
         <span className="ap-step-lbl">{t(s.label)}{sub && <small>{sub}</small>}</span>
       </button>
     })}
@@ -291,7 +298,7 @@ export function GuideView({
     </div>
   }
 
-  // ---- Question steps (0..3) ----
+  // ---- Question steps ----
   const items = editable(step, plan), presets = offered(step, plan, device)
   const tip = TIPS.find(entry => entry.id === step.tip)
   const onScreen = [...items, ...presets.flatMap(p => p.preset.members)]

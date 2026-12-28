@@ -14,7 +14,7 @@ import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { useEffect, useId, useRef, useSyncExternalStore } from 'react'
 import { createLazyTransportFetch } from '@miorin/dsh-http-bridge/client'
 import { devicePlatform } from '../lib/platform.js'
-import { packageSuits } from '../lib/planner.js'
+import { suggestable } from '../lib/planner.js'
 import { createHttpTransport, createStandaloneStore } from '../lib/standalone-store.js'
 import { glide } from './glide.js'
 import { createGuide } from './guide-state.js'
@@ -51,8 +51,8 @@ export function createProfile(ctx: ClientContext, universe: UniverseSource) {
   const guide = createGuide(TIPS.length)
   const spotlight = createSpotlight()
   const device = devicePlatform(globalThis.navigator)
-  // Universe suggests packages. Profile knows the platforms of those it has settings for, installed or bundled.
-  const suitsDevice = (name: string) => packageSuits(standalone.snapshot().snapshot, name, device)
+  // Universe suggests packages. Profile knows the platforms and cautions of those it has settings for, installed or bundled.
+  const accept = (name: string) => suggestable(standalone.snapshot().snapshot, name, device)
   const subscribeLocale = (listener: () => void) => ctx.locale.subscribe(listener)
   const currentLocale = () => {
     const { active, revision } = ctx.locale.getSnapshot()
@@ -74,7 +74,7 @@ export function createProfile(ctx: ClientContext, universe: UniverseSource) {
       ctx.locale.getSnapshot().active,
       suggestionQueue,
       standalone.refresh,
-      suitsDevice,
+      accept,
     )
     useEffect(() => {
       if (canRead) void standalone.refresh(ctx.locale.getSnapshot().active)

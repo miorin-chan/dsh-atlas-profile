@@ -33,6 +33,8 @@ export interface SettingOption {
 export interface GroupSpec { id: string; owner: string; title: string; order: number }
 export interface CollectionSpec { id: string; owner: string; title: string; description?: string; group?: string }
 export interface SettingScopes { enabled: boolean; profile: boolean; device: boolean }
+/** What a package asks users to know before they turn it on: a change to familiar actions, or that it is still being tried out. */
+export type Caution = { kind: 'impact'; text: string } | { kind: 'experimental' }
 export interface ParsedLandmark { text: string; anchor?: string; when?: string }
 export interface ParsedSettingItem {
   id: string; localId: string; owner: string; control: SettingControl; title: string
@@ -43,6 +45,8 @@ export interface ParsedSettingItem {
   surface?: SurfaceId[]
   /** Optional post-apply guidance text and stable UI anchor (`data-atlas-landmark`). */
   landmark?: ParsedLandmark
+  /** The package flags, repeated on each of its settings. Absent when there are none. */
+  cautions?: Caution[]
   joins: string[]; options: SettingOption[]; preferences: PreferenceSpec[]; scopes: SettingScopes
 }
 export interface ParsedDeclaration {
@@ -265,13 +269,23 @@ function parseItem(raw: unknown, owner: string, prefs: ReadonlyMap<string, Prefe
   }
 }
 
+function parseCautions(raw: unknown, locale: string): Caution[] {
+  if (raw === undefined) return []
+  const flags = checkAllowedKeys(raw, 'flags', [], ['workflowImpact', 'experimental'])
+  if (flags.experimental !== undefined && flags.experimental !== true) throw Error('Invalid flags.experimental')
+  return [
+    ...(flags.workflowImpact !== undefined ? [{ kind: 'impact' as const, text: pickText(flags.workflowImpact, locale, 'flags.workflowImpact') }] : []),
+    ...(flags.experimental ? [{ kind: 'experimental' as const }] : []),
+  ]
+}
+
 export function parseDeclaration(input: unknown, expectedOwner: string, locale = 'en', options: { strict?: boolean } = {}): ParsedDeclaration {
   const strict = options.strict ?? false
   const doc = checkAllowedKeys(input, 'settings', ['version', 'owner', 'items'], ['preferences', 'flags'])
   if (doc.version !== CONTRACT_VERSION) throw Error(`Unsupported settings version: ${String(doc.version)}`)
   if (!isPackageName(expectedOwner) || doc.owner !== expectedOwner) throw Error('Incompatible settings owner')
-  // Universe validates and displays package flags. They never become settings or targets.
-  if (doc.flags !== undefined && !isPlainObject(doc.flags)) throw Error('Expected object for flags')
+  // Without a reliable answer to what users should know first, the whole package stays out.
+  const cautions = parseCautions(doc.flags, locale)
   if (!Array.isArray(doc.items) || !doc.items.length) throw Error('Expected at least one setting item')
 
   const problems: { id?: string; reason: string }[] = []
@@ -306,7 +320,7 @@ export function parseDeclaration(input: unknown, expectedOwner: string, locale =
       if (seenItems.has(item.id)) {
         if (strict) throw Error(`Duplicate item id: ${item.id}`)
         dupes.add(item.id); problems.push({ id: item.id, reason: `Duplicate item id: ${item.id}` })
-      } else { seenItems.add(item.id); items.push(item) }
+      } else { seenItems.add(item.id); items.push(cautions.length ? { ...item, cautions } : item) }
     } catch (err) {
       if (strict) throw err
       problems.push({ ...(rawId ? { id: rawId } : {}), reason: err instanceof Error ? err.message : String(err) })

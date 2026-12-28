@@ -3,9 +3,9 @@ import test from 'node:test'
 import { parseDeclaration, type SavedPreference } from '../lib/contract.js'
 import { formatChangeFailure, sanitizeDiagnostic } from '../lib/diagnostic.js'
 import {
-  buildApplyCommand, evaluatePlan, parseApplyCommand, parseApplyResponse, parseInstallPreviewResponse,
+  buildApplyCommand, cautionKind, commonPresets, evaluatePlan, parseApplyCommand, parseApplyResponse, parseInstallPreviewResponse,
   parseSnapshotResponse, parseUniverseInstallResponse, parseUniversePreviewResponse,
-  revertItemDraft, searchPlan, selectItemDraft, toggleCollectionDraft, togglePresetDraft,
+  revertItemDraft, searchPlan, selectItemDraft, suggestable, toggleCollectionDraft, togglePresetDraft,
   type BundleStatus, type ClientPreferencesMap, type DraftState, type SnapshotItem, type StandaloneSnapshot,
 } from '../lib/planner.js'
 import {
@@ -370,4 +370,38 @@ test('bundled presets only name packages Profile can install offline, and the ph
   }
   const phone = snap.presets.find(p => p.id === 'mobile')!.members
   assert.ok(!phone.some(id => id.includes('composer')), 'composer plugins also change wide windows')
+})
+
+test('a caution counts for whatever turns the setting on, including through what it requires', () => {
+  const base = '@x/base', user = '@x/user', plain = '@x/plain', phone = '@miorin/dsh-swipe-back'
+  const declare = (owner: string, flags?: object, requires: string[] = []) => parseDeclaration({
+    version: 1, owner, ...(flags ? { flags } : {}),
+    items: [{ id: 'enabled', control: 'switch', title: { en: owner }, options: [
+      { id: 'on', label: { en: 'On' }, target: { enabled: true }, ...(requires.length ? { requires: requires.map(item => ({ item, option: 'on' })) } : {}) },
+      { id: 'off', label: { en: 'Off' }, target: { enabled: false } },
+    ] }],
+  }, owner, 'en', { strict: true }).items.map((item): SnapshotItem => ({ ...item, source: 'preset-fallback', profileSaved: {}, profileWritable: {} }))
+  const shipped = makeSnapshot()
+  const withFlags = (flags?: object): StandaloneSnapshot => ({
+    ...shipped,
+    items: [...shipped.items, ...declare(base, flags), ...declare(user, undefined, [`${base}#enabled`]), ...declare(plain)],
+    // `projects` stands for a common preset whose member needs the cautioned package.
+    presets: shipped.presets.map(p => p.id === 'projects' ? { ...p, members: [...p.members, `${user}#enabled`] } : p),
+  })
+  const owners = (snap: StandaloneSnapshot, id: string) => evaluatePlan(snap, {}, {}).items[id].cautioned.map(i => i.owner)
+  const common = (snap: StandaloneSnapshot) => commonPresets(snap, 'macos').map(p => p.id)
+
+  const calm = withFlags(), wary = withFlags({ experimental: true, workflowImpact: { en: 'Changes a key' } })
+  assert.deepEqual(owners(calm, `${user}#enabled`), [])
+  assert.deepEqual(owners(wary, `${user}#enabled`), [base])
+  assert.deepEqual(owners(wary, `${plain}#enabled`), [])
+  assert.deepEqual(common(calm), ['projects', 'background', 'archive', 'focus'])
+  assert.deepEqual(common(wary), ['background', 'archive', 'focus'])
+  assert.deepEqual([base, user, plain, '@x/unknown', phone].map(owner => suggestable(wary, owner, 'macos')), [false, false, true, true, false])
+  assert.equal(suggestable(calm, base, 'macos'), true)
+  assert.equal(suggestable(undefined, base, 'macos'), true)
+
+  // A package with both flags is listed once, under the weightier one.
+  assert.equal(cautionKind(evaluatePlan(wary, {}, {}).items[`${base}#enabled`].cautioned), 'experimental')
+  assert.equal(cautionKind(evaluatePlan(withFlags({ workflowImpact: { en: 'Changes a key' } }), {}, {}).items[`${user}#enabled`].cautioned), 'impact')
 })

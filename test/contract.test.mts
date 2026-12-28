@@ -66,9 +66,20 @@ test('parses generic switches, choices, details, preferences, keywords, group, i
   }
 
   const parsed = parseDeclaration(raw, owner, 'zh-CN', { strict: true })
+  // Package flags reach every setting of the package. Without one, the field stays absent.
   const flags = { experimental: true, workflowImpact: enZh('Change', '变化') }
-  assert.deepEqual(parseDeclaration({ ...raw, flags }, owner, 'zh-CN', { strict: true }), parsed)
-  assert.throws(() => parseDeclaration({ ...raw, flags: true }, owner), /flags/)
+  const cautions = [{ kind: 'impact', text: '变化' }, { kind: 'experimental' }]
+  assert.deepEqual(parseDeclaration({ ...raw, flags }, owner, 'zh-CN', { strict: true }), {
+    ...parsed, items: parsed.items.map(item => ({ ...item, cautions })),
+  })
+  assert.deepEqual(parseDeclaration({ ...raw, flags: { experimental: true } }, owner).items[0].cautions, [{ kind: 'experimental' }])
+  assert.deepEqual(parseDeclaration({ ...raw, flags: {} }, owner, 'zh-CN', { strict: true }), parsed)
+  for (const [bad, reason] of [
+    [true, /flags/],
+    [{ experimental: false }, /Invalid flags\.experimental/],
+    [{ workflowImpact: '' }, /flags\.workflowImpact/],
+    [{ experimental: true, retired: true }, /Unsupported flags field: retired/],
+  ] as const) assert.throws(() => parseDeclaration({ ...raw, flags: bad }, owner), reason)
   assert.throws(() => parseDeclaration({ ...raw, flag: flags }, owner), /Unsupported settings field: flag/)
   assert.equal(parsed.owner, owner)
   assert.equal(parsed.problems.length, 0)

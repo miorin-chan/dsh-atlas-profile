@@ -155,7 +155,7 @@ export function useUniverse(
   locale: string,
   queue: ReturnType<typeof createSuggestionQueue>,
   refreshView?: () => Promise<void>,
-  /** Leaves out suggestions that do not suit this device. */
+  /** Leaves out suggestions for other devices, and those that users should read about first. */
   accept: (name: string) => boolean = () => true,
 ): UniverseActions | undefined {
   const [tools, setTools] = useState<UniverseActions>()

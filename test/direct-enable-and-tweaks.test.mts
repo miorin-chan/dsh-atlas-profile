@@ -301,17 +301,17 @@ test('unified group toggle, incremental preset installs, restoreBaselineDraft an
   assert.equal(Object.keys(restored).length, 1)
   assert.equal(restored['@miorin/dsh-session-title-history#enabled'].source, 'restore')
 
-  // Away from a phone, quick-select stages the five common presets for every device and leaves the more particular ones alone (12 packages including the hub).
+  // Away from a phone, quick-select stages the common presets for every device that need no caution and leaves the others alone (10 packages including the hub).
   const desktopPlan = evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {}, 'macos'))
   assert.equal(desktopPlan.canApply, true)
-  assert.equal(desktopPlan.installs.length, 12)
-  assert.deepEqual(desktopPlan.presets.filter(p => p.previewState !== 'on').map(p => p.preset.id), ['changes', 'continue', 'session-list', 'models', 'mobile'])
-  assert.equal(evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {})).installs.length, 12)
+  assert.equal(desktopPlan.installs.length, 10)
+  assert.deepEqual(desktopPlan.presets.filter(p => p.previewState !== 'on').map(p => p.preset.id), ['sidebar-inbox', 'changes', 'continue', 'session-list', 'models', 'mobile'])
+  assert.equal(evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {})).installs.length, 10)
 
-  // On a phone it adds the phone preset as well (15 packages), still with zero conflicts.
+  // On a phone it adds the phone preset as well (12 packages), still with zero conflicts.
   const allPresetsPlan = evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {}, 'mobile'))
   assert.equal(allPresetsPlan.canApply, true)
-  assert.equal(allPresetsPlan.installs.length, 15)
+  assert.equal(allPresetsPlan.installs.length, 12)
   assert.equal(allPresetsPlan.presets.find(p => p.preset.id === 'mobile')!.previewState, 'on')
 
   // Choosing every preset on top still has no conflict.
@@ -322,6 +322,24 @@ test('unified group toggle, incremental preset installs, restoreBaselineDraft an
   // Sanity: selecting a single preset still matches togglePresetDraft.
   const focusPlan = evaluatePlan(snap, {}, togglePresetDraft(snap, {}, {}, 'focus', true))
   assert.equal(focusPlan.installs.length, 3)
+})
+
+test('installed settings carry their own cautions, and versions without flags keep the bundled ones', async t => {
+  const host = makeHostFixture()
+  t.after(() => host.close())
+  const topbar = '@miorin/dsh-compact-topbar', sidebar = '@miorin/dsh-aggressive-sidebar'
+  host.seedInstalled(topbar, raw => { delete raw.flags })
+  host.seedInstalled(sidebar, raw => { raw.flags = { experimental: true } })
+  const snap: StandaloneSnapshot = await host.svc.snapshot('zh')
+  const item = (from: StandaloneSnapshot, owner: string) => from.items.find(i => i.owner === owner && i.source === 'installed')
+  assert.equal(item(snap, topbar)?.cautions?.[0].kind, 'impact')
+  assert.deepEqual(item(snap, sidebar)!.cautions, [{ kind: 'experimental' }])
+
+  // Flags Profile cannot read keep only that package's settings out.
+  host.seedInstalled(sidebar, raw => { raw.flags = { experimental: 'yes' } })
+  const broken: StandaloneSnapshot = await host.svc.snapshot('zh')
+  assert.ok(!item(broken, sidebar))
+  assert.ok(item(broken, topbar))
 })
 
 test('an installed declaration decides the platform, and one without the field keeps the bundled platform', async t => {

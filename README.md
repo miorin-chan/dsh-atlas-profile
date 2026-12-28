@@ -5,8 +5,9 @@
 Install and enable this plugin on its own, then open **Settings → Atlas**
 to configure independent DeepSeek Harness plugins by experience:
 
-- **Follow the guide**: a first visit asks a few questions in five steps: projects,
-  waiting, wrapping up, window and review.
+- **Follow the guide**: a first visit asks a few questions about projects,
+  waiting and wrapping up, then lets you review.
+  A phone gets one more, about the window.
   Skip any step, or use **Select common presets** to stage the common presets that suit this device in one click.
   Plugins only change when you apply at the end.
   Afterwards this device opens **All settings** first, and you can return to the guide at any time.
@@ -18,6 +19,9 @@ to configure independent DeepSeek Harness plugins by experience:
   Choosing **Review installation** checks compatible versions for the current DSH release line
   in a native confirmation dialog; choosing **Install and apply** installs and enables each package directly,
   saving staged device preferences in the same pass.
+- **Turn settings on without second thoughts**: settings that change familiar actions
+  or are still experimental wait in **Read before turning on**, each with the notice its plugin wrote.
+  The guide, common presets and group switches skip them.
 - **Keep platform-specific settings out of the way**: settings whose plugin declares a `platform`
   in `atlas/settings.json`, such as `mobile` or `macos`, wait in **Platform-specific settings**
   at the bottom of the page, one folded section per platform.

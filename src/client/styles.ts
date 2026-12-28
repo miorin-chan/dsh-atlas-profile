@@ -69,6 +69,8 @@ const BASE_CSS = `
 [data-atlas-profile] .ap-group > .ap-scene-list { gap: 4px; margin: 0 -8px 8px 8px; }
 [data-atlas-profile] .ap-group > .ap-scene-list .ap-scene:not(:has(input:is(:checked,:indeterminate):enabled)) { border-color: transparent; }
 [data-atlas-profile] .ap-tweaks-head p { margin-top: 2px; }
+[data-atlas-profile] .ap-caution { text-wrap: pretty; }
+[data-atlas-profile] .ap-caution strong { margin-inline-end: 6px; font-weight: 500; color: var(--dsw-alias-label-primary); }
 [data-atlas-profile] .ap-link { padding-block: 10px; flex-wrap: nowrap; }
 [data-atlas-profile] .ap-composite-switch { display: flex; flex: none; margin-inline-start: auto; }
 [data-atlas-profile] .ap-pref { gap: 8px; }
@@ -550,7 +552,7 @@ const PAGE_EXTRA_CSS = `
   [data-atlas-profile] :is(.ap-rv-top,.ap-done-hero) { flex-direction: column; align-items: stretch; }
   [data-atlas-profile] .ap-map { max-width: none; }
   /* All five steps stay on one line, each number above its name. */
-  [data-atlas-profile] .ap-steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; margin-inline: 0; }
+  [data-atlas-profile] .ap-steps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; margin-inline: 0; }
   [data-atlas-profile] .ap-steps button { flex-direction: column; align-items: center; gap: 4px; min-height: 64px; padding: 4px 2px; text-align: center; font-size: 12px; line-height: 16px; }
 }
 `

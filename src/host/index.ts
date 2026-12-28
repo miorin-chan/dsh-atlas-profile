@@ -23,7 +23,7 @@ import {
 } from '../lib/planner.js'
 import {
   BUNDLED_PACKAGE_FALLBACKS, builtinCollections, bundledFallbackItems, bundledInstallInfo,
-  bundledPresets, fallbackGroupOf, fallbackPlatformOf, isTweakOwner, standardGroups,
+  bundledPresets, fallbackCautionsOf, fallbackGroupOf, fallbackPlatformOf, isTweakOwner, standardGroups,
 } from '../lib/presets.js'
 import { canonicalGroup, fallbackLandmarkOf, fallbackSurfacesOf } from '../lib/surfaces.js'
 
@@ -168,14 +168,15 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
           const { saved, writable } = await inv.readProfilePrefs(item, status)
           const problem = item.control !== 'detail' && (item.scopes.enabled || item.scopes.profile)
             && ['multi-row', 'ambiguous', 'unverified'].includes(status.rowState) ? (status.problem ?? status.rowState) : undefined
-          // Installed versions that predate platform/surface/landmark keep the fallback Profile bundles for them.
+          // Installed versions that predate these fields keep the fallback Profile bundles for them.
+          const cautions = item.cautions ?? fallbackCautionsOf(owner, locale)
           const platform = item.platform ?? fallbackPlatformOf(item.id)
           const surface = item.surface ?? fallbackSurfacesOf(owner)
           const landmark = item.landmark ?? fallbackLandmarkOf(item.id, locale)
           const group = canonicalGroup(item.group ?? fallbackGroupOf(owner), owner)
           resolved.push({
             ...item, description: item.description ?? (idx === 0 ? status.metaDescription : undefined), group,
-            ...(platform ? { platform } : {}), surface, ...(landmark ? { landmark } : {}),
+            ...(platform ? { platform } : {}), surface, ...(landmark ? { landmark } : {}), ...(cautions ? { cautions } : {}),
             ...(isTweakOwner(owner) ? { tweak: true } : {}),
             ...(okImg ? { image: item.image, imageUrl } : { image: undefined }),
             source: 'installed', profileSaved: saved, profileWritable: writable, ...(problem ? { problem } : {}),

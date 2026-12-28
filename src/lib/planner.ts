@@ -2,7 +2,7 @@
 import {
   CONTRACT_VERSION, checkAllowedKeys, findMatchingOption, isLocalId, isPackageName, isPlainObject,
   isQualifiedId, sameSaved, targetMatches,
-  type CollectionSpec, type GroupSpec, type OptionRef, type ParsedSettingItem, type PreferenceScope,
+  type Caution, type CollectionSpec, type GroupSpec, type OptionRef, type ParsedSettingItem, type PreferenceScope,
   type PreferenceValue, type SavedPreference, type SettingOption,
 } from './contract.js'
 import { presetPlatform, suits, type Platform } from './platform.js'
@@ -87,6 +87,8 @@ export interface PresetEvaluation {
   additionalInstallOwners: string[]
   /** Visual DSH surfaces touched by this preset (falls back to `['none']` when none). */
   surfaces: SurfaceId[]
+  /** Settings it turns on that users should read about first, one for each package. Guided choices and shared switches leave such entries out. */
+  cautioned: SnapshotItem[]
 }
 export interface CollectionEvaluation {
   collection: CollectionSpec; members: SnapshotItem[]
@@ -97,6 +99,8 @@ export interface ItemEvaluation {
   savedPrefs: Record<string, SavedPreference>; writablePrefs: Record<string, boolean>
   explicitDraft?: DraftEntry; impliedOption?: SettingOption; impliedBy: string[]
   pending: boolean; stale: boolean; blocked?: string
+  /** Itself or a setting it requires, as for presets. */
+  cautioned: SnapshotItem[]
 }
 export interface EvaluatedPlan {
   items: Record<string, ItemEvaluation>; presets: PresetEvaluation[]; collections: CollectionEvaluation[]
@@ -144,6 +148,33 @@ interface ItemCtx {
   item: SnapshotItem; bundle: BundleStatus
   saved: Record<string, SavedPreference>; writable: Record<string, boolean>
   actual?: SettingOption; effective?: SettingOption
+}
+
+/** Where an entry with these cautioned settings is listed. Still being tried out weighs more than a change to familiar actions. */
+export const cautionKind = (cautioned: readonly SnapshotItem[]): Caution['kind'] =>
+  cautioned.some(item => item.cautions?.some(c => c.kind === 'experimental')) ? 'experimental' : 'impact'
+
+/** Members and all that turning them on pulls in, dependencies first. */
+function withRequired(memberIds: readonly string[], itemOf: (id: string) => SnapshotItem | undefined): string[] {
+  const out: string[] = [], seen = new Set<string>()
+  const visit = (id: string) => {
+    if (seen.has(id)) return
+    seen.add(id)
+    for (const r of itemOf(id)?.options.find(o => o.id === 'on')?.requires ?? []) visit(r.item)
+    out.push(id)
+  }
+  for (const id of memberIds) visit(id)
+  return out
+}
+
+/** The settings that turning these on turns on and that users should read about first, one for each package. */
+function cautionedAmong(ids: readonly string[], itemOf: (id: string) => SnapshotItem | undefined): SnapshotItem[] {
+  const byOwner = new Map<string, SnapshotItem>()
+  for (const id of withRequired(ids, itemOf)) {
+    const item = itemOf(id)
+    if (item?.cautions?.length && !byOwner.has(item.owner)) byOwner.set(item.owner, item)
+  }
+  return [...byOwner.values()]
 }
 
 const absentBundle = (owner: string): BundleStatus => ({ owner, installed: false, enabled: false, rowState: 'absent' })
@@ -222,19 +253,25 @@ export function itemPlatforms(snapshot: StandaloneSnapshot): (itemId: string) =>
   return id => byId.get(id)
 }
 
-/** Whether a package suits this device. Packages Profile knows nothing about, or with settings for every device, do. */
-export function packageSuits(snapshot: StandaloneSnapshot | undefined, owner: string, device: Platform | undefined): boolean {
-  const items = snapshot?.items.filter(i => i.owner === owner) ?? []
-  return !items.length || items.some(i => suits(i.platform, device))
+/** Whether to suggest a package here: it serves this device and needs no caution. Packages Profile knows nothing about pass. */
+export function suggestable(snapshot: StandaloneSnapshot | undefined, owner: string, device: Platform | undefined): boolean {
+  const byId = new Map(snapshot?.items.map(i => [i.id, i])), items = [...byId.values()].filter(i => i.owner === owner)
+  return !items.length || items.some(i => suits(i.platform, device) && !cautionedAmong([i.id], id => byId.get(id)).length)
 }
 
 /** Presets that work side by side for most people. The rest answer a particular need, so they are chosen one by one. */
 export const COMMON_PRESETS: ReadonlySet<string> = new Set(['projects', 'sidebar-inbox', 'background', 'archive', 'focus', 'mobile'])
 
-/** Stages the common presets that suit this device. Presets for another platform stay as they are. */
+/** The common presets to offer on this device. One that would turn on a cautioned setting is left to the user. */
+export function commonPresets(snapshot: StandaloneSnapshot, device?: Platform): PresetSpec[] {
+  const platformOf = itemPlatforms(snapshot), byId = new Map(snapshot.items.map(i => [i.id, i]))
+  return snapshot.presets.filter(p => COMMON_PRESETS.has(p.id) && suits(presetPlatform(p.members, platformOf), device)
+    && !cautionedAmong(p.members, id => byId.get(id)).length)
+}
+
+/** Stages the common presets of this device. The others stay as they are. */
 export function selectCommonPresetsDraft(snapshot: StandaloneSnapshot, prefs: ClientPreferencesMap, draft: DraftState, device?: Platform): DraftState {
-  const platformOf = itemPlatforms(snapshot)
-  return snapshot.presets.filter(p => COMMON_PRESETS.has(p.id) && suits(presetPlatform(p.members, platformOf), device)).reduce((d, preset) => togglePresetDraft(snapshot, prefs, d, preset.id, true), draft)
+  return commonPresets(snapshot, device).reduce((d, preset) => togglePresetDraft(snapshot, prefs, d, preset.id, true), draft)
 }
 
 export function toggleGroupDraft(
@@ -367,18 +404,7 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
     }
   }
 
-  const collectRequired = (memberIds: readonly string[]): string[] => {
-    const out: string[] = [], seen = new Set<string>()
-    const visit = (id: string) => {
-      if (seen.has(id)) return
-      seen.add(id)
-      const c = ctx.get(id), on = c?.item.options.find(o => o.id === 'on')
-      if (on) for (const r of on.requires) visit(r.item)
-      out.push(id)
-    }
-    for (const id of memberIds) visit(id)
-    return out
-  }
+  const itemOf = (id: string) => ctx.get(id)?.item
   const stagedOwners = new Set<string>()
   for (const id of new Set([...explicit.keys(), ...implied.keys()])) {
     const c = ctx.get(id), opt = explicit.get(id)?.opt ?? implied.get(id)?.opt
@@ -387,7 +413,7 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
   const presets: PresetEvaluation[] = snapshot.presets.map(preset => {
     const missingMembers = preset.members.filter(id => !(ctx.get(id)?.bundle.installed))
     const { actual, preview } = groupState(preset.members, missingMembers)
-    const requiredItemIds = collectRequired(preset.members)
+    const requiredItemIds = withRequired(preset.members, itemOf)
     const installOwners: string[] = [], seenOwners = new Set<string>()
     const surfaces: SurfaceId[] = [], seenSurfaces = new Set<SurfaceId>()
     for (const id of requiredItemIds) {
@@ -403,7 +429,7 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
       preset, actualState: actual, previewState: preview, missingMembers,
       pending: preset.members.some(id => explicit.has(id) || implied.has(id)),
       requiredItemIds, installOwners, sharedInstallOwners, additionalInstallOwners,
-      surfaces: visualSurfaces.length ? visualSurfaces : ['none'],
+      surfaces: visualSurfaces.length ? visualSurfaces : ['none'], cautioned: cautionedAmong(preset.members, itemOf),
     }
   })
   const collections: CollectionEvaluation[] = snapshot.collections.map(collection => {
@@ -503,6 +529,7 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
       item: c.item, bundle: c.bundle, actualOption: c.actual, previewOption: c.effective,
       savedPrefs: c.saved, writablePrefs: c.writable, explicitDraft: exp?.entry, impliedOption: imp?.opt,
       impliedBy: imp ? [...imp.requiredBy].sort() : [], pending: Boolean(ch), stale: Boolean(exp?.stale), blocked: ch?.blocked ?? c.item.problem,
+      cautioned: cautionedAmong([id], itemOf),
     }
   }
   const installs = [...installsMap.values()]

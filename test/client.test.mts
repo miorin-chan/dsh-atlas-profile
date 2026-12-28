@@ -433,15 +433,16 @@ test('denied read access skips discovery reads and keeps read and install permis
 })
 
 test('mixed collection switch follows the clicked half, keyboard keys and suppresses drag clicks', async t => {
+  const inboxSnap = buildBundledSnap(['@miorin/dsh-activity-hub', '@miorin/dsh-approval-inbox'], { uncautioned: true })
   const snap: StandaloneSnapshot = {
-    ...buildBundledSnap(['@miorin/dsh-activity-hub', '@miorin/dsh-approval-inbox']),
+    ...inboxSnap,
     bundles: {
-      ...buildBundledSnap(['@miorin/dsh-activity-hub', '@miorin/dsh-approval-inbox']).bundles,
+      ...inboxSnap.bundles,
       '@miorin/dsh-question-inbox': {
         owner: '@miorin/dsh-question-inbox', installed: true, enabled: false, rowState: 'disabled', rowId: 'row-q', entryId: 'entry-q',
       },
     },
-    items: buildBundledSnap(['@miorin/dsh-activity-hub', '@miorin/dsh-approval-inbox']).items
+    items: inboxSnap.items
       .map(i => i.owner === '@miorin/dsh-question-inbox' ? { ...i, source: 'installed' as const } : i),
   }
   t.mock.method(globalThis, 'fetch', async () => Response.json(snap))
@@ -539,6 +540,8 @@ function mockPreviewInstalls(cmd: { owners: string[] }, snap: StandaloneSnapshot
 function buildBundledSnap(
   activeOwners: string[],
   opts: {
+    /** Drops what the plugins ask users to know, for tests about shared switches and guide steps that would otherwise stay empty. */
+    uncautioned?: boolean
     wideMode?: { state: 'explicit' | 'inherited'; value: 'left-sidebar' | 'fullscreen' } | { state: 'unavailable'; reason: string }
     extraItems?: StandaloneSnapshot['items']
     extraBundles?: StandaloneSnapshot['bundles']
@@ -567,6 +570,7 @@ function buildBundledSnap(
       })
     }
   }
+  if (opts.uncautioned) for (const [id, { cautions: _, ...item }] of itemsById) itemsById.set(id, item)
   if (opts.extraBundles) Object.assign(bundles, opts.extraBundles)
   if (opts.extraItems) for (const item of opts.extraItems) itemsById.set(item.id, item)
   return {
@@ -814,6 +818,7 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
   let nextApplyResponse: ((cmd: { operations: Array<{ itemId: string; owner: string }> }) => unknown) | undefined
   let currentSnap: StandaloneSnapshot = {
     ...buildBundledSnap(['@miorin/dsh-approval-inbox', '@miorin/dsh-activity-hub'], {
+      uncautioned: true,
       extraBundles: {
         [inputItem.bundle.owner]: inputItem.bundle, [readItem.bundle.owner]: readItem.bundle,
         [findItem.bundle.owner]: findItem.bundle, [layoutItem.bundle.owner]: layoutItem.bundle,
@@ -1224,7 +1229,7 @@ test('the guide asks one question at a time, only drafts until review, and steps
   assert.equal(ui.find('atlas-step-none', 'projects').props['aria-pressed'], false)
   assert.ok(ui.values('action').includes('review'))
   await ui.click('next')
-  assert.deepEqual(ui.values('preset'), ['sidebar-inbox', 'background', 'changes'])
+  assert.deepEqual(ui.values('preset'), ['background', 'changes'])
   // Activity hub already runs, so one of the choices is partly on without a draft of its own.
   assert.equal(ui.find('preset', 'background').props['data-state'], 'partial')
 
@@ -1280,7 +1285,7 @@ test('the guide asks one question at a time, only drafts until review, and steps
 })
 
 test('the guide offers device preferences only while their plugin runs, and leads to plugins that need their own setup', async t => {
-  let currentSnap = buildBundledSnap([])
+  let currentSnap = buildBundledSnap([], { uncautioned: true })
   t.mock.method(globalThis, 'fetch', async () => Response.json(currentSnap))
   const ui = await mount(t, [], undefined, createMemoryStorage())
   const listView = '@miorin/dsh-session-list-toggle#default-view', wide = '@miorin/dsh-aggressive-sidebar#wide-layout'
@@ -1301,6 +1306,7 @@ test('the guide offers device preferences only while their plugin runs, and lead
   await ui.unmount()
   const voice = '@miorin/dsh-qwen3-asr'
   currentSnap = buildBundledSnap(['@miorin/dsh-session-list-toggle'], {
+    uncautioned: true,
     extraBundles: { [voice]: { owner: voice, installed: true, enabled: false, rowState: 'disabled', metaTitle: '语音输入' } },
     extraItems: [{
       id: `${voice}#detail`, localId: 'detail', owner: voice, control: 'detail', title: '语音输入', keywords: [], group: '@miorin/dsh-atlas-profile#writing',
@@ -1316,22 +1322,28 @@ test('the guide offers device preferences only while their plugin runs, and lead
   assert.equal(ui.find('group', '@miorin/dsh-atlas-profile#writing').props.open, true)
 })
 
-test('the guide leaves out the preset card when the host offers none for a step', async t => {
-  // After an update the page can load the new client while the host still runs the previous version.
+test('the guide leaves out a step with nothing to choose, and a visit resumes at the next one', async t => {
   onDevice(t, IPHONE, 5)
-  const snap = buildBundledSnap([]), card = /"className":"ap-scene-stack"/
+  const snap = buildBundledSnap([])
   let presets = snap.presets
   t.mock.method(globalThis, 'fetch', async () => Response.json({ ...snap, presets }))
   const ui = await mount(t, [], undefined, createMemoryStorage())
+  assert.match(ui.text(), /4 个问题，约一分钟/)
   await act(async () => ui.find('atlas-guide-start', '').props.onClick())
+  assert.deepEqual(ui.values('atlas-step'), ['projects', 'waiting', 'wrap-up', 'window', 'review'])
   await ui.step('window')
-  assert.match(ui.text(), card)
+  assert.deepEqual(ui.values('atlas-guide'), ['window'])
 
+  // After an update the page can load the new client while the host still runs the previous version.
   await ui.unmount()
-  presets = snap.presets.filter(p => p.id !== 'mobile' && p.id !== 'session-list')
+  presets = snap.presets.filter(p => p.id !== 'mobile')
   await ui.open()
-  await ui.step('window')
-  assert.doesNotMatch(ui.text(), card)
+  assert.deepEqual(ui.values('atlas-step'), ['projects', 'waiting', 'wrap-up', 'review'])
+  assert.deepEqual(ui.values('atlas-guide'), ['review'])
+  await ui.click('back')
+  assert.deepEqual(ui.values('atlas-guide'), ['wrap-up'])
+  await ui.click('next')
+  assert.deepEqual(ui.values('atlas-guide'), ['review'])
 })
 
 test('tips draft a prompt without sending it, point at known plugins and stay plain text otherwise', async t => {
@@ -1343,6 +1355,7 @@ test('tips draft a prompt without sending it, point at known plugins and stay pl
     preferences: [], scopes: { enabled: true, profile: false, device: false }, source: 'installed', profileSaved: {}, profileWritable: {},
   }
   const snap = buildBundledSnap([], {
+    uncautioned: true,
     extraBundles: { [mention]: { owner: mention, installed: true, enabled: false, rowState: 'disabled', rowId: 'row-mention', entryId: 'entry-mention' } }, extraItems: [known],
   })
   t.mock.method(globalThis, 'fetch', async () => Response.json(snap))
@@ -1495,7 +1508,7 @@ test('Universe banner stays out of guide, is dismissible in All settings, and hi
 
 test('unified purpose groups, location and tweaks-only filters, guide quick-common, and install preview retry', async t => {
   let failPreview = true
-  const currentSnap = buildBundledSnap([])
+  const currentSnap = buildBundledSnap([], { uncautioned: true })
   t.mock.method(globalThis, 'fetch', async (_url: string, init?: RequestInit) => {
     if (!init?.method || init.method === 'GET') return Response.json(currentSnap)
     const cmd = JSON.parse(String(init.body))
@@ -1611,6 +1624,7 @@ test('settings for one platform wait at the bottom, and only that device sees th
     '@miorin/dsh-mobile-composer-collapse#enabled', '@miorin/dsh-mobile-composer-focus#enabled',
   ]
   const snap = buildBundledSnap([], {
+    uncautioned: true,
     extraBundles: {
       [mac]: { owner: mac, installed: true, enabled: true, rowState: 'active', metaTitle: '打开 macOS 外部应用' },
       [notes]: { owner: notes, installed: true, enabled: true, rowState: 'active', metaTitle: '手机便笺' },
@@ -1696,14 +1710,63 @@ test('on a phone the guide offers the phone preset and the phone section leads t
   const ui = await mount(t, [], undefined, createMemoryStorage())
   await act(async () => { ui.find('atlas-quick-select', '').props.onClick() })
   await ui.step('window')
-  assert.deepEqual(ui.values('preset'), ['session-list', 'mobile'])
+  assert.deepEqual(ui.values('preset'), ['mobile'])
   assert.equal(ui.find('preset', 'mobile').props['data-state'], 'on')
 
   await ui.show('all')
   assert.deepEqual(ui.values('platform'), ['mobile'])
   assert.equal(ui.find('platform', 'mobile').props.open, true)
-  // Quick-common staged the three members of the phone preset.
-  assert.equal(note(ui, 'mobile'), '本设备 · 3 项待应用')
+  // Quick-common staged both members of the phone preset.
+  assert.equal(note(ui, 'mobile'), '本设备 · 2 项待应用')
+})
+
+test('settings users should read about first wait in a section of their own, out of every shared switch', async t => {
+  onDevice(t, MAC)
+  const trial = '@x/dsh-trial'
+  const snap = buildBundledSnap([], {
+    extraBundles: { [trial]: { owner: trial, installed: true, enabled: false, rowState: 'disabled', rowId: 'row-trial', entryId: 'entry-trial' } },
+    extraItems: [{
+      id: `${trial}#enabled`, localId: 'enabled', owner: trial, control: 'switch', title: '试验插件', keywords: [], group: '@miorin/dsh-atlas-profile#layout',
+      cautions: [{ kind: 'experimental' }], joins: [],
+      options: [{ id: 'on', label: '开启', target: { enabled: true }, requires: [], conflicts: [] }, { id: 'off', label: '关闭', target: { enabled: false }, requires: [], conflicts: [] }],
+      preferences: [], scopes: { enabled: true, profile: false, device: false }, source: 'installed', profileSaved: {}, profileWritable: {},
+    }],
+  })
+  const cautioned = snap.items.filter(i => i.cautions).map(i => i.id)
+  t.mock.method(globalThis, 'fetch', async () => Response.json(snap))
+  const ui = await mount(t)
+  const inside = (kind: string, key: string) => ui.find('caution', kind)
+    .findAll(node => typeof node.type === 'string' && node.props[`data-${key}`] !== undefined).map(node => node.props[`data-${key}`])
+
+  // They appear there and nowhere else, with the presets that would turn one on.
+  assert.deepEqual(ui.values('caution'), ['impact', 'experimental'])
+  assert.deepEqual(inside('experimental', 'atlas-item'), [`${trial}#enabled`])
+  assert.deepEqual([...inside('impact', 'atlas-item'), `${trial}#enabled`].sort(), [...cautioned].sort())
+  assert.deepEqual(inside('impact', 'preset'), ['sidebar-inbox', 'session-list'])
+  for (const attribute of ['atlas-item', 'preset']) {
+    const all = ui.values(attribute)
+    assert.equal(new Set(all).size, all.length, attribute)
+  }
+  const forPhones = inside('impact', 'atlas-item').map(id => snap.items.find(i => i.id === id)!.platform === 'mobile')
+  assert.deepEqual(forPhones, forPhones.toSorted(), 'settings for other devices come last')
+  assert.equal(forPhones.filter(Boolean).length, 3)
+
+  // Each package says once what to know, however many settings it has.
+  const notes = ui.find('caution', 'impact').findAll(n => n.type === 'div' && n.props['data-atlas-item'])
+    .flatMap(row => row.findAllByProps({ className: 'ap-caution' }).map(() => String(row.props['data-atlas-item']).split('#')[0]))
+  assert.deepEqual([...notes].sort(), [...new Set(cautioned.map(id => id.split('#')[0]))].filter(owner => owner !== trial).sort())
+
+  // Every group switch together leaves all of them as they are.
+  for (const group of ui.values('group')) {
+    const [shared] = ui.find('group', group).findByType('summary').findAllByType('switch-stub' as any)
+    if (shared) await act(async () => shared.props.onChange(true))
+  }
+  assert.ok(ui.values('atlas-change').length > 20)
+  assert.deepEqual(ui.values('atlas-change').filter(id => cautioned.includes(id)), [])
+
+  // One of them turns on by hand.
+  await act(async () => ui.find('atlas-item', `${trial}#enabled`).findByType('switch-stub' as any).props.onChange(true))
+  assert.ok(ui.values('atlas-change').includes(`${trial}#enabled`))
 })
 
 test('SpotlightOverlay mounts on shell.overlay, highlights exact landmarks or falls back to DSH Map, advances and closes on Esc', async t => {
