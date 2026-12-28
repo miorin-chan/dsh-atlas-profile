@@ -10,7 +10,7 @@ import type { SettingsSectionIconOwnerProps } from '@deepseek-ai/dsh-client-ui-s
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { useSyncExternalStore } from 'react'
 import { PANEL_NS, section } from './identity.js'
-import { createLazyPart, LazyPanel, type PanelFile } from './lazy-panel.js'
+import { createLazyPart, LazyPanel, type PanelFile } from '@miorin/dsh-client-micro-ui/lazy-panel'
 import type { ProfileLabelKey } from './messages.js'
 import { NAV_LABELS } from './nav-labels.js'
 import type { ClientContext, SectionProps } from './panel-chunk.js'

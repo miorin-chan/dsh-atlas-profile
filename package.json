@@ -40,6 +40,11 @@
     "dsh": ">=0.2.2-rc.5"
   },
   "dsh": {
+    "build": {
+      "bundledLib": [
+        "preferences-bridge.ts"
+      ]
+    },
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
@@ -79,6 +84,7 @@
     "@deepseek-ai/dsh-client-ui-slots": "0.4.0-rc.1",
     "@deepseek-ai/dsh-plugin-manager": "0.4.0-rc.1",
     "@deepseek-ai/dsh-typert-protocol": "0.4.0-rc.1",
+    "@miorin/dsh-client-micro-ui": "link:../../packages/dsh-client-micro-ui",
     "@miorin/dsh-client-preferences": "0.1.0",
     "@miorin/dsh-http-bridge": "0.1.0",
     "@miorin/dsh-plugin-knobs-ui": "0.1.4",
