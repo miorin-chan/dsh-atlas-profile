@@ -1775,6 +1775,9 @@ test('on a phone the guide offers the phone preset and the phone section leads t
   await ui.show('all')
   assert.deepEqual(ui.values('platform'), ['mobile'])
   assert.equal(ui.find('platform', 'mobile').props.open, true)
+  // Here the phone composer settings have an effect, so they stand with the others to read about first.
+  const cautioned = ui.find('caution', 'impact').findAll(node => typeof node.type === 'string' && node.props['data-atlas-made-for'] === 'mobile')
+  assert.equal(cautioned.length, 2)
   // Quick-common staged every member of the phone preset.
   assert.equal(note(ui, 'mobile'), '本设备 · 3 项待应用')
 })
@@ -1792,29 +1795,33 @@ test('settings users should read about first wait in a section of their own, out
     }],
   })
   const cautioned = snap.items.filter(i => i.cautions).map(i => i.id)
+  const forPhones = snap.items.filter(i => i.cautions && i.platforms?.includes('mobile')).map(i => i.id)
   t.mock.method(globalThis, 'fetch', async () => Response.json(snap))
   const ui = await mount(t)
   const inside = (kind: string, key: string) => ui.find('caution', kind)
     .findAll(node => typeof node.type === 'string' && node.props[`data-${key}`] !== undefined).map(node => node.props[`data-${key}`])
 
-  // They appear there and nowhere else, with the presets that would turn one on.
+  // They appear there and nowhere else, with the presets that would turn one on. What only phones can use waits with the phone settings.
   assert.deepEqual(ui.values('caution'), ['impact', 'experimental'])
   assert.deepEqual(inside('experimental', 'atlas-item'), [`${trial}#enabled`])
-  assert.deepEqual([...inside('impact', 'atlas-item'), `${trial}#enabled`].sort(), [...cautioned].sort())
+  assert.equal(forPhones.length, 2)
+  assert.deepEqual([...inside('impact', 'atlas-item'), `${trial}#enabled`, ...forPhones].sort(), [...cautioned].sort())
+  const phone = ui.find('platform', 'mobile')
+  assert.equal(phone.props.open, false)
+  for (const id of forPhones) {
+    const [row] = phone.findAll(node => node.props['data-atlas-item'] === id)
+    assert.equal(row.findAllByProps({ className: 'ap-caution' }).length, 1, 'what it changes on a phone is still said')
+  }
   assert.deepEqual(inside('impact', 'preset'), ['sidebar-inbox'])
   for (const attribute of ['atlas-item', 'preset']) {
     const all = ui.values(attribute)
     assert.equal(new Set(all).size, all.length, attribute)
   }
-  const forPhones = inside('impact', 'atlas-item').map(id => snap.items.find(i => i.id === id)!.platforms?.includes('mobile') === true)
-  assert.deepEqual(forPhones, forPhones.toSorted(), 'settings for other devices come last')
-  assert.deepEqual(inside('impact', 'atlas-made-for'), forPhones.filter(Boolean).map(() => 'mobile'), 'icons mark them there')
-  assert.equal(forPhones.filter(Boolean).length, 2)
 
   // Each package says once what to know, however many settings it has.
   const notes = ui.find('caution', 'impact').findAll(n => n.type === 'div' && n.props['data-atlas-item'])
     .flatMap(row => row.findAllByProps({ className: 'ap-caution' }).map(() => String(row.props['data-atlas-item']).split('#')[0]))
-  assert.deepEqual([...notes].sort(), [...new Set(cautioned.map(id => id.split('#')[0]))].filter(owner => owner !== trial).sort())
+  assert.deepEqual([...notes].sort(), [...new Set(cautioned.map(id => id.split('#')[0]))].filter(owner => owner !== trial && !forPhones.some(id => id.startsWith(`${owner}#`))).sort())
 
   // Every group switch together leaves all of them as they are.
   for (const group of ui.values('group')) {

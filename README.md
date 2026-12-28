@@ -24,9 +24,9 @@ to configure independent DeepSeek Harness plugins by experience:
   Common presets and group switches skip them, and the guide keeps them to its **Speed up** step.
 - **Fold the presets**: select the **Your workspace** heading to fold the cards at the top.
   This device remembers your choice.
-- **Keep platform-specific settings out of the way**: settings whose plugin declares a `platform`
-  in `atlas/settings.json`, such as `mobile` or `macos`, wait in **Platform-specific settings**
-  at the bottom of the page, one folded section per platform.
+- **Keep platform-specific settings out of the way**: settings whose plugin lists platforms
+  under `flags.platforms` in `atlas/settings.json`, such as `mobile` or `macos`,
+  wait in **Platform-specific settings** at the bottom of the page, one folded section per platform.
   The section for this device comes first and unfolds.
   On a computer, the guide and **Select common presets** leave out **Use DSH on a phone**.
 - **Discover settings from installed plugins automatically**: read `atlas/settings.json` directly

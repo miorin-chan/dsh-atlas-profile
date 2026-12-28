@@ -50,6 +50,7 @@
   `evaluatePlan` 为每个设置项和预设算出 `cautioned`，即打开它会一并打开的、
   带 `cautions` 的设置，沿 `requires` 递归，每个包取一项。
   页面据此把条目移进 `data-atlas-cautions`，导览的问题、整组开关和 `commonPresets` 据此跳过它们。
+  不适合本设备的条目不移走，连同提醒留在平台分区（`cautionsHere`）。
   步骤表和常用预设名单不必随标志增减：`openSteps` 算出本设备上有内容可选的步骤，其余步骤不显示。
   已安装的旧版包没有 `flags` 时，Host 用 `fallbackFlagsOf` 沿用随包声明。
 - **动态版本核对、逐包推进与一轮设备偏好**（[client-preferences.ts](../src/lib/client-preferences.ts)

@@ -659,18 +659,24 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
     sections.push({ id: 'other', title: t('otherGroup'), cols: ungroupedCols, items: ungroupedItems, hasInstalled: true })
   }
   const installedSectionCount = sections.filter(s => s.hasInstalled).length
+  // A setting made for other devices changes nothing here. It waits with its platform, whatever it would change there.
+  const cautionsHere = (cautioned: readonly SnapshotItem[], platforms: readonly Platform[] | undefined) => cautioned.length > 0 && suits(platforms, device)
   const platformSections = [...PLATFORMS].sort((a, b) => Number(b === device) - Number(a === device)).flatMap(platform => {
-    const presets = shownPresets.filter(p => !p.cautioned.length && homePlatform(presetPlatforms(p.preset.members, platformsOf), device) === platform)
-    const items = snapshot.items.filter(i => homePlatform(i.platforms, device) === platform && worryFree(i) && !inCollection.has(i.id)).map(i => plan.items[i.id])
+    const presets = shownPresets.filter(p => !cautionsHere(p.cautioned, presetPlatforms(p.preset.members, platformsOf))
+      && homePlatform(presetPlatforms(p.preset.members, platformsOf), device) === platform)
+    const items = snapshot.items.filter(i => homePlatform(i.platforms, device) === platform && matchesItem(i)
+      && !cautionsHere(plan.items[i.id].cautioned, i.platforms) && !inCollection.has(i.id)).map(i => plan.items[i.id])
     return presets.length || items.length ? [{ platform, presets, items }] : []
   })
-  // Settings for other devices come last. Those of one package stay together, so the first can carry its note.
   const cautionSections = (['impact', 'experimental'] as const).flatMap(kind => {
-    const presets = shownPresets.filter(p => p.cautioned.length > 0 && cautionKind(p.cautioned) === kind)
-    const items = snapshot.items.filter(i => isCautioned(i) && cautionKind(plan.items[i.id].cautioned) === kind && matchesItem(i))
-      .sort((a, b) => Number(suits(b.platforms, device)) - Number(suits(a.platforms, device))).map(i => plan.items[i.id])
+    const presets = shownPresets.filter(p => cautionsHere(p.cautioned, presetPlatforms(p.preset.members, platformsOf)) && cautionKind(p.cautioned) === kind)
+    const items = snapshot.items.filter(i => cautionsHere(plan.items[i.id].cautioned, i.platforms) && cautionKind(plan.items[i.id].cautioned) === kind && matchesItem(i))
+      .map(i => plan.items[i.id])
     return presets.length || items.length ? [{ kind, presets, items }] : []
   })
+
+  /** Settings of one package stand together, so the first carries the note for all of them. */
+  const leads = (items: readonly ItemEvaluation[], i: number) => items[i - 1]?.item.owner !== items[i].item.owner
 
   /** What a folded title still tells: how many are on, and how many wait to be applied. */
   const foldNote = (on: readonly boolean[], entries: readonly { pending: boolean }[]) => {
@@ -796,7 +802,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
             <summary><IconChevronUpOutlineRegular className="ap-chevron" size={14} /><span>{t(CAUTION_LABEL[kind])}</span>
               {foldNote(switches.map(e => e.previewOption?.id === 'on'), items)}</summary>
             {presets.length > 0 && <div className="ap-scene-list">{presets.map(p => renderPreset(p))}</div>}
-            {items.map((ev, i) => renderItem(ev, items[i - 1]?.item.owner !== ev.item.owner))}
+            {items.map((ev, i) => renderItem(ev, leads(items, i)))}
           </details>
         })}
       </div>
@@ -815,7 +821,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
               <span className="ap-platforms"><PlatformIcon platform={platform} size={14} /></span><span>{t(PLATFORM_LABEL[platform])}</span>
               {note && <small className={pendingCount > 0 ? 'ap-pending' : undefined}>{note}</small>}</summary>
             {presets.length > 0 && <div className="ap-scene-list">{presets.map(p => renderPreset(p))}</div>}
-            {items.map(ev => renderItem(ev, false, platform))}
+            {items.map((ev, i) => renderItem(ev, leads(items, i), platform))}
           </details>
         })}
       </div>
