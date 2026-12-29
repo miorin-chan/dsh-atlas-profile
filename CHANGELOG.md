@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.7 — 2026-12-29
+
+- Support bundle sub-plugin row bindings and item-level `flags` in the Atlas settings contract and planner.
+- Switch activity presets and landmarks to the built-in sub-plugins
+  of `@miorin/dsh-activity-hub` `0.1.4` (`./background-jobs`, `./approval`, and `./question`)
+  and retire the three standalone activity collector packages from the bundled catalog (`68 -> 65`).
+- Refresh `@miorin/dsh-plugin-search` to `0.1.4` in the bundled catalog so retired activity collector names route
+  to `@miorin/dsh-activity-hub`.
+
 ## 0.2.6 — 2026-12-29
 
 - Remove retired **Local Instruct Models** (`@miorin/dsh-local-instruct-models`) from the surface mappings
