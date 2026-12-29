@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.8 — 2026-12-29
+
+- Remove embedded leaf package versions and unticketed install fallbacks from the offline catalog snapshot.
+- Refresh catalog metadata and icons for the finalized DSH `0.4.0` lineup.
+
 ## 0.2.7 — 2026-12-29
 
 - Support bundle sub-plugin row bindings and item-level `flags` in the Atlas settings contract and planner.
