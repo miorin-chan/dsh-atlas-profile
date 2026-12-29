@@ -196,7 +196,6 @@ const SERIES_META: Readonly<Record<string, { purpose: string; surfaces: readonly
   '@miorin/dsh-plugin-panel-toggle': { purpose: 'plugins', surfaces: ['none'] },
   '@miorin/dsh-plugin-tab-order': { purpose: 'plugins', surfaces: ['pages'] },
   '@miorin/dsh-plugin-security-audit': { purpose: 'plugins', surfaces: ['pages'] },
-  '@miorin/dsh-atlas-dev': { purpose: 'plugins', surfaces: ['pages'] },
 }
 
 export function fallbackSurfacesOf(owner: string): SurfaceId[] {
