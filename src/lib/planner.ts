@@ -63,7 +63,7 @@ export type PlanConflict =
   | { kind: 'unavailable'; itemId: string; reason: string }
 
 export interface PlannedPreferenceChange { prefId: string; scope: PreferenceScope; before?: SavedPreference; after: PreferenceValue }
-export interface PlannedInstall { owner: string; version: string; registry?: string; dsh?: string; title: string; description: string; reasons: string[] }
+export interface PlannedInstall { owner: string; registry?: string; title: string; description: string; reasons: string[] }
 export interface PlannedChange {
   itemId: string; owner: string; title: string; optionId: string; optionLabel: string
   currentOptionId?: string; currentOptionLabel?: string; explicit: boolean
@@ -485,12 +485,12 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
     if (!enableChange && !profilePrefs.length && !devicePrefs.length) continue
     if (enableChange === 'install-and-enable') {
       const info = snapshot.installInfo[c.item.owner]
-      if (!info?.version) { blocked ??= 'missing-install-info'; conflicts.push({ kind: 'missing-install-info', owner: c.item.owner, itemId: id }) }
+      if (!info) { blocked ??= 'missing-install-info'; conflicts.push({ kind: 'missing-install-info', owner: c.item.owner, itemId: id }) }
       else {
         const reasons = imp ? [...imp.requiredBy].map(r => ctx.get(r)?.item.title ?? r) : [c.item.title]
         const prev = installsMap.get(c.item.owner)
         if (prev) { for (const reason of reasons) if (!prev.reasons.includes(reason)) prev.reasons.push(reason) }
-        else installsMap.set(c.item.owner, { owner: c.item.owner, version: info.version, registry: snapshot.registries.expected, dsh: info.dsh, title: info.title, description: info.description, reasons })
+        else installsMap.set(c.item.owner, { owner: c.item.owner, ...(snapshot.registries.expected ? { registry: snapshot.registries.expected } : {}), title: info.title, description: info.description, reasons })
       }
     }
     if (blocked) conflicts.push({ kind: 'unavailable', itemId: id, reason: blocked })
@@ -593,9 +593,9 @@ export function buildApplyCommandForChanges(
     version: 1, action: 'apply', locale: snapshot.locale, ...(ticket ? { ticket } : {}),
     expectedInstalls: plan.installs.filter(i => owners.has(i.owner)).map(i => {
       const resolved = resolvedVersions?.[i.owner]
-      const version = resolved?.version ?? i.version
-      const registry = resolved ? resolved.registry : i.registry
-      return { owner: i.owner, version, ...(registry ? { registry } : {}) }
+      if (!ticket || !resolved?.version) throw Error(`Missing confirmed install preview for ${i.owner}`)
+      const registry = resolved.registry ?? i.registry
+      return { owner: i.owner, version: resolved.version, ...(registry ? { registry } : {}) }
     }),
     operations: hostOps.map(ch => {
       const item = items.get(ch.itemId)!, opt = item.options.find(o => o.id === ch.optionId)!
@@ -644,6 +644,13 @@ export function parseSnapshotResponse(input: unknown): StandaloneSnapshot {
   for (const [owner, b] of Object.entries(input.bundles)) {
     if (!isPackageName(owner) || !isPlainObject(b) || b.owner !== owner || !VALID_ROWS.has(b.rowState as RowState)) throw Error(`Invalid bundle status: ${owner}`)
   }
+  for (const [owner, info] of Object.entries(input.installInfo)) {
+    if (!isPackageName(owner)) throw Error(`Invalid installInfo owner: ${owner}`)
+    const entry = checkAllowedKeys(info, `installInfo[${owner}]`, ['owner', 'title', 'description'])
+    if (entry.owner !== owner || typeof entry.title !== 'string' || typeof entry.description !== 'string') {
+      throw Error(`Invalid installInfo entry: ${owner}`)
+    }
+  }
   for (const item of input.items) {
     if (!isPlainObject(item)) throw Error('Invalid snapshot item')
     if (item.rowState !== undefined && !VALID_ROWS.has(item.rowState as RowState)) throw Error('Invalid snapshot item rowState')
@@ -662,6 +669,9 @@ export function parseApplyCommand(input: unknown): ApplyCommand {
     if (!isPackageName(e.owner) || typeof e.version !== 'string' || !e.version.trim() || (e.registry !== undefined && typeof e.registry !== 'string')) throw Error(`Invalid install[${i}]`)
     return { owner: e.owner, version: e.version, ...(e.registry ? { registry: e.registry } : {}) }
   })
+  if (expectedInstalls.length > 0 && (typeof cmd.ticket !== 'string' || !cmd.ticket.trim())) {
+    throw Error('Install apply command requires a preview ticket')
+  }
   const operations: ApplyOperation[] = cmd.operations.map((raw, i) => {
     const op = checkAllowedKeys(raw, `operations[${i}]`, ['itemId', 'owner', 'optionId', 'target', 'requires', 'expectedRowState', 'expectedProfilePrefs', 'expectedAffected'], ['expectedRowId'])
     if (!isQualifiedId(op.itemId) || !isPackageName(op.owner) || !op.itemId.startsWith(`${op.owner}#`) || !isLocalId(op.optionId)

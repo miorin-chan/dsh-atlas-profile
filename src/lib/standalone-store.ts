@@ -348,14 +348,11 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
   async function previewInstalls(owners: string[]): Promise<InstallPreviewResponse> {
     if (disposed || !owners.length) return { version: 1, status: 'failed', packages: [] }
     if (!transport.previewInstalls) {
-      const snap = state.snapshot
-      const packages = owners.map(owner => {
-        const info = snap?.installInfo[owner]
-        return info
-          ? { owner, status: 'ready' as const, version: info.version, ...(snap?.registries.expected ? { registry: snap.registries.expected } : {}) }
-          : { owner, status: 'unavailable' as const, reason: 'missing-install-info' }
-      })
-      return { version: 1, status: packages.every(p => p.status === 'ready') ? 'ready' : 'failed', packages }
+      return {
+        version: 1,
+        status: 'failed',
+        packages: owners.map(owner => ({ owner, status: 'failed' as const, reason: 'unavailable' })),
+      }
     }
     const reply = await transport.previewInstalls(locale, owners)
     if (!disposed && reply.snapshot) { syncWatchers(reply.snapshot); recompute({ snapshot: reply.snapshot }) }

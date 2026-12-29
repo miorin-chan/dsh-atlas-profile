@@ -196,6 +196,14 @@ test('previewInstalls rejects registry drift before installing and single-pass s
   })
   t.after(() => host.close())
 
+  // Hosts without pluginManager.inspect fail preview instead of inventing an offline version.
+  const noInspect = makeHostFixture()
+  t.after(() => noInspect.close())
+  const unavailablePreview = await noInspect.svc.previewInstalls('zh', ['@miorin/dsh-reduce-motion'])
+  assert.equal(unavailablePreview.status, 'failed')
+  assert.equal(unavailablePreview.ticket, undefined)
+  assert.deepEqual(unavailablePreview.packages, [{ owner: '@miorin/dsh-reduce-motion', status: 'failed', reason: 'unavailable' }])
+
   // 1. Registry drift check on ticketed apply.
   const initialSnap = await host.svc.snapshot('zh')
   const driftPreview = await host.svc.previewInstalls('zh', [listOwner])

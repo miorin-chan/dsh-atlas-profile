@@ -523,7 +523,7 @@ function mockPreviewInstalls(cmd: { owners: string[] }, snap: StandaloneSnapshot
     packages: cmd.owners.map(owner => ({
       owner,
       status: snap.bundles[owner]?.installed ? 'already-installed' : 'ready',
-      version: snap.installInfo[owner]?.version ?? '0.1.0',
+      version: '0.1.0',
       ...(snap.registries.expected ? { registry: snap.registries.expected } : {}),
     })),
   }

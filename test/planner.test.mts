@@ -306,9 +306,18 @@ test('searchPlan matches localized titles, keywords, option labels and package n
 
   const draft = togglePresetDraft(snap, {}, {}, 'focus', true)
   const plan = evaluatePlan(snap, {}, draft)
-  const cmd = buildApplyCommand(snap, plan)
+  assert.throws(() => buildApplyCommand(snap, plan), /Missing confirmed install preview/)
+  const resolved = Object.fromEntries(plan.installs.map(i => [i.owner, { version: '0.1.0', registry: 'https://registry.npmjs.org/' }]))
+  const cmd = buildApplyCommand(snap, plan, 'ticket-1', resolved)
   assert.deepEqual(parseApplyCommand(cmd), cmd)
+  assert.throws(() => parseApplyCommand({ ...cmd, ticket: undefined }), /ticket/)
   assert.deepEqual(parseSnapshotResponse(snap), snap)
+  assert.throws(() => parseSnapshotResponse({
+    ...snap,
+    installInfo: {
+      '@miorin/dsh-session-draft': { owner: '@miorin/dsh-session-draft', version: '0.1.0', title: 'Draft', description: '' },
+    },
+  }))
 
   for (const bad of [null, {}, { version: 1, managed: true }, { version: 2, managed: true }, { version: 1, managed: false }]) {
     assert.throws(() => parseSnapshotResponse(bad))

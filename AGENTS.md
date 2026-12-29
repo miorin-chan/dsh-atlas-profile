@@ -10,7 +10,9 @@ Bundle-specific rules for `@miorin/dsh-atlas-profile`, supplementing the enclosi
 
 ## Catalog snapshots
 
-- Plugin metadata comes from each plugin's `package.json`, `atlas/settings.json`, `locale/*.json` and `icon.svg`.
+- Plugin metadata comes from each plugin's `package.json` (`name` only),
+  `atlas/settings.json`, `locale/*.json`, and `icon.svg`.
+  Compatible leaf versions are queried dynamically during install review rather than embedded in `catalog-data.ts`.
   `catalog.json` only lists the core and tweak packages this Profile release selects.
 - After changing a selected plugin or `catalog.json`, regenerate from the workspace root
   with `node tools/dsh-release/cli.mts catalog` (or verify with `--check`) and commit `src/lib/catalog-data.ts`

@@ -610,17 +610,13 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
       if (!b.installed) {
         if (op.target.enabled === true) {
           const exp = expectedInstalls.get(op.owner), info = before.installInfo[op.owner]
-          if (cmd.ticket) {
-            if (ticketExpired || !ticketEntry) return abort('stale', op.itemId, op.owner, 'ticket-expired')
-            if (ticketEntry.expectedRegistry && before.registries.expected !== ticketEntry.expectedRegistry) {
-              return abort('conflict', op.itemId, op.owner, 'registry-changed')
-            }
-            const plan = ticketEntry.plans.get(op.owner)
-            const expectedReg = plan?.registry ?? ticketEntry.expectedRegistry
-            if (!exp || !plan || exp.version !== plan.version || exp.registry !== expectedReg) {
-              return abort('conflict', op.itemId, op.owner, 'install-changed')
-            }
-          } else if (!exp || !info || exp.version !== info.version || exp.registry !== before.registries.expected) {
+          if (!cmd.ticket || ticketExpired || !ticketEntry) return abort('stale', op.itemId, op.owner, 'ticket-expired')
+          if (ticketEntry.expectedRegistry && before.registries.expected !== ticketEntry.expectedRegistry) {
+            return abort('conflict', op.itemId, op.owner, 'registry-changed')
+          }
+          const plan = ticketEntry.plans.get(op.owner)
+          const expectedReg = plan?.registry ?? ticketEntry.expectedRegistry
+          if (!exp || !info || !plan || exp.version !== plan.version || exp.registry !== expectedReg) {
             return abort('conflict', op.itemId, op.owner, 'install-changed')
           }
           neededInstalls.add(op.owner)
@@ -682,14 +678,15 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
           }
           const exp = expectedInstalls.get(op.owner)!
           const ticketPlan = cmd.ticket ? ticketEntry?.plans.get(op.owner) : undefined
+          if (!ticketPlan) throw Error('unverified:missing-ticket')
           if (cmd.ticket && ticketEntry) {
             ticketEntry.plans.delete(op.owner)
             if (ticketEntry.plans.size === 0) installTickets.delete(cmd.ticket)
           }
-          const installSpec = ticketPlan ? ticketPlan.spec : `${exp.owner}@${exp.version}`
-          const installVersion = ticketPlan ? ticketPlan.version : exp.version
-          const installRegistry = ticketPlan ? ticketPlan.registry : exp.registry
-          const saveExact = ticketPlan ? ticketPlan.saveExact : true
+          const installSpec = ticketPlan.spec
+          const installVersion = ticketPlan.version
+          const installRegistry = ticketPlan.registry
+          const saveExact = ticketPlan.saveExact
           const res = await pm.installBundle(installSpec, {
             enabled: false, saveExact, expected: { name: exp.owner, version: installVersion },
             ...(installRegistry ? { registry: installRegistry } : {}),
@@ -800,10 +797,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
         return
       }
       if (typeof pm.inspect !== 'function') {
-        results.set(owner, {
-          pkg: { owner, status: 'ready', version: fallback.version, ...(currentRegistry ? { registry: currentRegistry } : {}) },
-          plan: { spec: `${owner}@${fallback.version}`, version: fallback.version, ...(currentRegistry ? { registry: currentRegistry } : {}), saveExact: true },
-        })
+        results.set(owner, { pkg: { owner, status: 'failed', reason: 'unavailable' } })
         return
       }
       const candidates = [...(tag ? [`${owner}@${tag}`] : []), `${owner}@latest`]

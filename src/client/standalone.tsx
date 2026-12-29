@@ -108,7 +108,7 @@ function InstallModal({ store, t, installs, badge, onApply }: {
   }
   const infoByOwner = new Map(snapshotInstalls.current.map(p => [p.owner, p]))
   const displayList: readonly InstallPreviewPackage[] = phase.kind === 'ready' || phase.kind === 'error'
-    ? (phase.packages.length ? phase.packages : snapshotInstalls.current.map((p): InstallPreviewPackage => ({ owner: p.owner, status: 'failed', version: p.version, registry: p.registry })))
+    ? (phase.packages.length ? phase.packages : snapshotInstalls.current.map((p): InstallPreviewPackage => ({ owner: p.owner, status: 'failed', ...(p.registry ? { registry: p.registry } : {}) })))
     : []
 
   return <>
@@ -141,7 +141,7 @@ function InstallModal({ store, t, installs, badge, onApply }: {
         </>}
         <ul>{displayList.map(res => {
           const pkg = infoByOwner.get(res.owner)
-          const ver = res.version ?? pkg?.version
+          const ver = res.version
           const reg = res.registry ?? pkg?.registry
           const failed = res.status === 'unavailable' || res.status === 'failed'
           const detail = res.detail ? sanitizeDiagnostic(res.detail) : undefined

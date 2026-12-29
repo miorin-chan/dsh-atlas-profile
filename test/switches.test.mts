@@ -10,7 +10,7 @@ import {
   buildApplyCommand, commonPresets, evaluatePlan, selectItemDraft, togglePresetDraft,
   type StandaloneSnapshot,
 } from '../lib/planner.js'
-import { BUNDLED_PACKAGE_FALLBACKS, bundledInstallInfo, fallbackFlagsOf } from '../lib/presets.js'
+import { BUNDLED_PACKAGE_FALLBACKS, fallbackFlagsOf } from '../lib/presets.js'
 import { createStandaloneStore } from '../lib/standalone-store.js'
 
 const owner = '@local/independent', id = `${owner}#compact`, hub = surface.split('#')[0]
@@ -365,6 +365,7 @@ test('multi-row bundle with row bindings supports independent toggles, per-item 
       if (options.enabled !== false) await pm.setBundleEnabled(hub, true)
       return { application: 'applied' }
     },
+    inspect: async () => ({ status: 'accepted', kind: 'registry', name: hub, version: '0.2.0', bundle: true }),
   }
   const catalog = atlasSettings({
     pluginManager: pm,
@@ -384,12 +385,12 @@ test('multi-row bundle with row bindings supports independent toggles, per-item 
   assert.deepEqual(fallbackFlagsOf(desktopOwner, 'en', `${desktopOwner}#unknown`).platforms, ['macos', 'windows', 'linux'])
 
   // Evaluate presets & conflicts before installation using the multi-row declaration.
-  const hubVersion = bundledInstallInfo('zh')[hub].version
+  const hubVersion = '0.2.0'
   const parsed = parseDeclaration(multiDecl, hub, 'zh', { strict: true })
   const previewSnap: StandaloneSnapshot = {
     version: 1, locale: 'zh', registries: {},
     bundles: { [hub]: { owner: hub, installed: false, enabled: false, rowState: 'absent' } },
-    installInfo: { [hub]: { owner: hub, version: hubVersion, title: '侧栏中控台', description: '' } },
+    installInfo: { [hub]: { owner: hub, title: '侧栏中控台', description: '' } },
     groups: [], collections: [],
     presets: [
       { id: 'background', title: '让助手在后台工作', description: '', members: [`${hub}#surface`, `${hub}#background-jobs`] },
@@ -432,11 +433,14 @@ test('multi-row bundle with row bindings supports independent toggles, per-item 
   t.after(() => { (BUNDLED_PACKAGE_FALLBACKS as Record<string, typeof prevFallback>)[hub] = prevFallback })
   const store = createStandaloneStore(undefined, {
     fetchSnapshot: async () => previewSnap,
+    previewInstalls: (locale, owners) => catalog.previewInstalls(locale, owners),
     applyHost: async cmd => catalog.apply(cmd),
   })
   await store.refresh('zh')
   store.togglePreset('background', true)
-  await store.apply()
+  const preview = await store.previewInstalls([hub])
+  assert.equal(preview.status, 'ready')
+  await store.apply(preview.ticket, { [hub]: { version: hubVersion } })
   assert.deepEqual(installs, [`${hub}@${hubVersion}`])
   assert.equal(running.get('e-root'), true)
   assert.equal(running.get('e-jobs'), true)

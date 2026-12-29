@@ -56,6 +56,10 @@ function fixture(t: TestContext) {
       ...b.rows[0], patchId: b.rows[0].rowId, enabled: Boolean(b.running), fiberPhase: b.running ? 'active' : null,
     })),
     registries: async () => { registryReads++; return { registry: 'https://registry.npmjs.org/', fallbackRegistries: [], resolved: null } },
+    async inspect(spec: string) {
+      const owner = spec.slice(0, spec.lastIndexOf('@'))
+      return { status: 'accepted', kind: 'registry', name: owner, version: '0.1.0', bundle: true, registry: 'https://registry.npmjs.org/' }
+    },
     async setBundleEnabled(owner: string, enabled: boolean) {
       writes.push(['bundle', owner, enabled])
       bundles.find(b => b.name === owner).enabled = enabled
@@ -147,7 +151,20 @@ test('standalone POST apply validates baselines, installs missing bundles and ch
   // Toggle focus preset (all 3 members missing).
   const draft = togglePresetDraft(snap, {}, {}, 'focus', true)
   const plan = evaluatePlan(snap, {}, draft)
-  const cmd = buildApplyCommand(snap, plan)
+  const previewRes = await f.postProfile({
+    version: 1, action: 'preview-installs', locale: 'zh-CN', owners: plan.installs.map(i => i.owner),
+  })
+  assert.equal(previewRes.status, 200)
+  const preview = await previewRes.json()
+  assert.equal(preview.status, 'ready')
+  const resolved = Object.fromEntries(preview.packages.map((p: { owner: string; version: string; registry?: string }) => [
+    p.owner, { version: p.version, ...(p.registry ? { registry: p.registry } : {}) },
+  ]))
+  const unknownTicketRes = await f.postProfile(buildApplyCommand(snap, plan, 'expired-or-unknown', resolved))
+  assert.equal(unknownTicketRes.status, 409)
+  assert.equal((await unknownTicketRes.json()).status, 'stale')
+  assert.equal(f.installs.length, 0)
+  const cmd = buildApplyCommand(snap, plan, preview.ticket, resolved)
 
   // Prepare real declarations that installed bundles will have on disk:
   // workspace-switcher & archived-session-viewer match; session-title-history introduces an unexpected extra dependency!

@@ -7,15 +7,15 @@ import { PURPOSE_GROUPS, canonicalGroup, fallbackLandmarkOf, fallbackSurfacesOf 
 import { CATALOG_PACKAGES } from './catalog-data.js'
 
 export interface PresetSpec { id: string; title: string; description: string; members: string[]; related?: string[] }
-export interface PackageInstallInfo { owner: string; version: string; dsh?: string; title: string; description: string }
+export interface PackageInstallInfo { owner: string; title: string; description: string }
 
 interface FallbackPkg {
-  owner: string; version: string; dsh?: string; group: string
+  owner: string; group: string
   title: LocalizedText; description: LocalizedText; declaration: () => unknown
 }
 
 const FALLBACKS: readonly FallbackPkg[] = CATALOG_PACKAGES.map(p => ({
-  owner: p.owner, version: p.version, ...(p.dsh ? { dsh: p.dsh } : {}), group: p.group,
+  owner: p.owner, group: p.group,
   title: p.title, description: p.description, declaration: () => p.settings,
 }))
 
@@ -88,7 +88,7 @@ export function fallbackFlagsOf(owner: string, locale: string, itemId?: string):
 
 export function bundledInstallInfo(locale: string): Record<string, PackageInstallInfo> {
   return Object.fromEntries(FALLBACKS.map(p => [p.owner, {
-    owner: p.owner, version: p.version, ...(p.dsh ? { dsh: p.dsh } : {}),
+    owner: p.owner,
     title: pickText(p.title, locale), description: pickText(p.description, locale),
   }]))
 }
