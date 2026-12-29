@@ -1,7 +1,7 @@
 /** Pure shared-draft planner, dependency/conflict resolver, search, and wire validators. */
 import {
   CONTRACT_VERSION, checkAllowedKeys, findMatchingOption, isLocalId, isPackageName, isPlainObject,
-  isQualifiedId, sameSaved, targetMatches,
+  isQualifiedId, rowModuleName, sameSaved, targetMatches,
   type Caution, type CollectionSpec, type GroupSpec, type OptionRef, type ParsedSettingItem, type PreferenceScope,
   type PreferenceValue, type SavedPreference, type SettingOption,
 } from './contract.js'
@@ -23,6 +23,7 @@ export interface BundleStatus {
 }
 export interface SnapshotItem extends ParsedSettingItem {
   source: 'installed' | 'preset-fallback'
+  rowState?: RowState; rowId?: string
   profileSaved: Record<string, SavedPreference>; profileWritable: Record<string, boolean>
   imageUrl?: string; problem?: string; tweak?: boolean
 }
@@ -167,14 +168,16 @@ function withRequired(memberIds: readonly string[], itemOf: (id: string) => Snap
   return out
 }
 
-/** The settings that turning these on turns on and that users should read about first, one for each package. */
+/** The settings that turning these on turns on and that users should read about first, deduplicated per owner and caution text. */
 function cautionedAmong(ids: readonly string[], itemOf: (id: string) => SnapshotItem | undefined): SnapshotItem[] {
-  const byOwner = new Map<string, SnapshotItem>()
+  const byCaution = new Map<string, SnapshotItem>()
   for (const id of withRequired(ids, itemOf)) {
     const item = itemOf(id)
-    if (item?.cautions?.length && !byOwner.has(item.owner)) byOwner.set(item.owner, item)
+    if (!item?.cautions?.length) continue
+    const key = `${item.owner}\0${JSON.stringify(item.cautions)}`
+    if (!byCaution.has(key)) byCaution.set(key, item)
   }
-  return [...byOwner.values()]
+  return [...byCaution.values()]
 }
 
 const absentBundle = (owner: string): BundleStatus => ({ owner, installed: false, enabled: false, rowState: 'absent' })
@@ -182,7 +185,10 @@ const absentBundle = (owner: string): BundleStatus => ({ owner, installed: false
 function buildContextMap(snapshot: StandaloneSnapshot, clientPrefs: ClientPreferencesMap): Map<string, ItemCtx> {
   const map = new Map<string, ItemCtx>()
   for (const item of snapshot.items) {
-    const bundle = snapshot.bundles[item.owner] ?? absentBundle(item.owner)
+    const rawBundle = snapshot.bundles[item.owner] ?? absentBundle(item.owner)
+    const bundle: BundleStatus = item.rowState
+      ? { ...rawBundle, rowState: item.rowState, ...(item.rowId ? { rowId: item.rowId } : { rowId: undefined }) }
+      : rawBundle
     const active = bundle.rowState === 'active', client = clientPrefs[item.id]
     const saved: Record<string, SavedPreference> = {}, writable: Record<string, boolean> = {}
     for (const p of item.preferences) {
@@ -379,9 +385,10 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
     if (chosen) {
       const m = ownerKeys.get(c.item.owner) ?? ownerKeys.set(c.item.owner, new Map()).get(c.item.owner)!
       for (const [k, v] of Object.entries(chosen.target)) {
-        const prev = m.get(k)
+        const scopeKey = k === 'enabled' ? `enabled:${rowModuleName(c.item.owner, c.item.row)}` : k
+        const prev = m.get(scopeKey)
         if (prev && prev.value !== v) conflicts.push({ kind: 'key-conflict', owner: c.item.owner, key: k, items: [prev.itemId, id] })
-        else if (!prev) m.set(k, { itemId: id, value: v })
+        else if (!prev) m.set(scopeKey, { itemId: id, value: v })
       }
     }
   }
@@ -441,13 +448,14 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
     return { collection, members, actualState: actual, previewState: preview, pending: ids.some(id => explicit.has(id) || implied.has(id)) }
   })
 
-  const ownerWillBeActive = (owner: string): boolean => {
+  const rowWillBeActive = (item: SnapshotItem): boolean => {
+    const targetMod = rowModuleName(item.owner, item.row)
     for (const [id, c] of ctx) {
-      if (c.item.owner !== owner) continue
+      if (c.item.owner !== item.owner || rowModuleName(c.item.owner, c.item.row) !== targetMod) continue
       const chosen = explicit.get(id)?.opt ?? implied.get(id)?.opt
       if (chosen && Object.hasOwn(chosen.target, 'enabled')) return chosen.target.enabled === true
     }
-    return (snapshot.bundles[owner]?.rowState) === 'active'
+    return (item.rowState ?? snapshot.bundles[item.owner]?.rowState) === 'active'
   }
 
   const rawChanges = new Map<string, PlannedChange>(), installsMap = new Map<string, PlannedInstall>()
@@ -458,7 +466,7 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
       : wantsOff && c.bundle.rowState === 'active' ? 'disable' : undefined
     const profilePrefs: PlannedPreferenceChange[] = [], devicePrefs: PlannedPreferenceChange[] = []
     let blocked = ['multi-row', 'ambiguous', 'unverified'].includes(c.bundle.rowState) ? `bundle-${c.bundle.rowState}` : undefined
-    const ownerActive = wantsOn || ownerWillBeActive(c.item.owner)
+    const ownerActive = wantsOn || rowWillBeActive(c.item)
     for (const p of c.item.preferences) {
       if (!Object.hasOwn(opt.target, p.id)) continue
       const cur = c.saved[p.id], after = opt.target[p.id]
@@ -635,6 +643,11 @@ export function parseSnapshotResponse(input: unknown): StandaloneSnapshot {
   }
   for (const [owner, b] of Object.entries(input.bundles)) {
     if (!isPackageName(owner) || !isPlainObject(b) || b.owner !== owner || !VALID_ROWS.has(b.rowState as RowState)) throw Error(`Invalid bundle status: ${owner}`)
+  }
+  for (const item of input.items) {
+    if (!isPlainObject(item)) throw Error('Invalid snapshot item')
+    if (item.rowState !== undefined && !VALID_ROWS.has(item.rowState as RowState)) throw Error('Invalid snapshot item rowState')
+    if (item.rowId !== undefined && typeof item.rowId !== 'string') throw Error('Invalid snapshot item rowId')
   }
   return structuredClone(input) as unknown as StandaloneSnapshot
 }

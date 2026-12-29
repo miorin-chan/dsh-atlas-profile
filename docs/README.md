@@ -17,6 +17,11 @@
   顶层 `flags` 是包级标志，解析为包内每个设置项的 `cautions`：`workflowImpact` 是「须知」及其说明，
   `experimental` 是「实验性」。
   标志中有未知字段或无效值时舍弃整个包的声明。
+  设置项也支持可选的条目级 `flags`（`workflowImpact` 覆盖包级文案、`experimental` 取或、
+  `platforms` 覆盖包级平台）与包内子行绑定 `row`（`"."` 对应根行 `owner`，
+  `"./<localId>"` 对应 `${owner}/<localId>`）：未声明 `row` 的 `switch` / `choice` 仍要求单行包；
+  多行包首次从 `unselected` 选中时会自动静默未请求的默认启用同包兄弟行，同一包内跨行相反开关不报冲突，
+  同包 `requires` / `affected` 依赖同样受控，单个条目的 `row` 或 `flags` 无效时仅隔离该条目。
   支持 `switch`、`choice`（任意已声明的 `profile` / `device` 作用域枚举或布尔偏好，
   校验选项 `target` 两两可区分）与 `detail`（单行或多行包均适用），支持可选 `description`、
   `keywords`、`group`、`image`（SVG 禁脚本与外链，PNG/WebP 校验魔数与大小，

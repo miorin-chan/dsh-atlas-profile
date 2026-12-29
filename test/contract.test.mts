@@ -210,6 +210,70 @@ test('non-strict runtime parsing isolates broken preferences and sibling items w
   const parsed = parseDeclaration(doc, owner, 'zh')
   assert.deepEqual(parsed.items.map(i => i.id), [`${owner}#enabled`])
   assert.ok(parsed.problems.length >= 1)
+
+  const itemFlagsDoc = {
+    version: 1,
+    owner,
+    items: [
+      { id: 'surface', control: 'switch', row: '.', title: enZh('Surface', '主体'), options: [onOpt, offOpt] },
+      { id: 'bad-row', control: 'switch', row: '../x', title: enZh('Bad', '坏'), options: [onOpt, offOpt] },
+      { id: 'bad-flag', control: 'switch', row: './sub', flags: { unknown: true }, title: enZh('Bad', '坏'), options: [onOpt, offOpt] },
+    ],
+  }
+  const isolated = parseDeclaration(itemFlagsDoc, owner, 'zh')
+  assert.deepEqual(isolated.items.map(i => [i.id, i.row]), [[`${owner}#surface`, '.']])
+  assert.equal(isolated.problems.length, 2)
+})
+
+test('parses row bindings and merges per-item flags with package flags while rejecting invalid values', () => {
+  const doc = {
+    version: 1,
+    owner,
+    flags: {
+      workflowImpact: enZh('Package notice', '包级说明'),
+      experimental: true,
+      platforms: ['macos', 'linux'],
+    },
+    items: [
+      { id: 'root', control: 'switch', row: '.', title: enZh('Root', '根行'), options: [onOpt, offOpt] },
+      {
+        id: 'approval', control: 'switch', row: './approval', title: enZh('Approval', '审批'),
+        flags: { workflowImpact: enZh('Item notice', '条目说明'), platforms: ['macos'] },
+        options: [onOpt, offOpt],
+      },
+      { id: 'info', control: 'detail', title: enZh('Info', '详情') },
+    ],
+  }
+  const parsed = parseDeclaration(doc, owner, 'zh', { strict: true })
+  assert.equal(parsed.items[0].row, '.')
+  assert.deepEqual(parsed.items[0].cautions, [{ kind: 'impact', text: '包级说明' }, { kind: 'experimental' }])
+  assert.deepEqual(parsed.items[0].platforms, ['macos', 'linux'])
+  assert.equal(parsed.items[1].row, './approval')
+  assert.deepEqual(parsed.items[1].cautions, [{ kind: 'impact', text: '条目说明' }, { kind: 'experimental' }])
+  assert.deepEqual(parsed.items[1].platforms, ['macos'])
+  assert.equal(parsed.items[2].row, undefined)
+
+  // Unflagged root and flagged subpath sibling without package flags
+  const mixed = parseDeclaration({
+    version: 1, owner,
+    items: [
+      { id: 'jobs', control: 'switch', row: './background-jobs', title: enZh('Jobs', '任务'), options: [onOpt, offOpt] },
+      { id: 'ask', control: 'switch', row: './question', flags: { workflowImpact: enZh('Ask', '提问') }, title: enZh('Ask', '提问'), options: [onOpt, offOpt] },
+    ],
+  }, owner, 'zh', { strict: true })
+  assert.equal(mixed.items[0].cautions, undefined)
+  assert.deepEqual(mixed.items[1].cautions, [{ kind: 'impact', text: '提问' }])
+
+  for (const bad of [
+    { id: 'info', control: 'detail', row: '.', title: enZh('Info', '详情') },
+    { id: 'a', control: 'switch', row: '../x', title: enZh('A', 'A'), options: [onOpt, offOpt] },
+    { id: 'b', control: 'switch', row: '@other/pkg', title: enZh('B', 'B'), options: [onOpt, offOpt] },
+    { id: 'c', control: 'switch', row: './Bad', title: enZh('C', 'C'), options: [onOpt, offOpt] },
+    { id: 'd', control: 'switch', row: './ok', flags: { extra: true }, title: enZh('D', 'D'), options: [onOpt, offOpt] },
+    { id: 'e', control: 'switch', row: './ok', flags: { experimental: false }, title: enZh('E', 'E'), options: [onOpt, offOpt] },
+  ]) {
+    assert.throws(() => parseDeclaration({ version: 1, owner, items: [bad] }, owner, 'zh', { strict: true }), Error, JSON.stringify(bad))
+  }
 })
 
 function tempDir(t: TestContext) {

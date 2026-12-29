@@ -1,6 +1,6 @@
 /** Compact bundled default groups, collections, fixed presets and compile-time catalog fallbacks. */
 import {
-  ACTIVITY_HUB_INBOX, PROFILE_OWNER, parseDeclaration, pickText,
+  ACTIVITY_HUB_INBOX, PROFILE_OWNER, isPlainObject, parseDeclaration, parseFlags, pickText,
   type Caution, type CollectionSpec, type GroupSpec, type LocalizedText, type ParsedSettingItem,
 } from './contract.js'
 import { PURPOSE_GROUPS, canonicalGroup, fallbackLandmarkOf, fallbackSurfacesOf } from './surfaces.js'
@@ -64,12 +64,18 @@ export const bundledPresets = (locale: string): PresetSpec[] =>
     members: [...p.members], ...(PRESET_RELATED[p.id] ? { related: [...PRESET_RELATED[p.id]] } : {}),
   }))
 
-/** The flags of a bundled package. Installed versions that predate a flag fall back to it. */
-export function fallbackFlagsOf(owner: string, locale: string): Pick<ParsedSettingItem, 'cautions' | 'platforms'> {
+/** The flags of a bundled package (or one item in it). Installed versions that predate a flag fall back to it. */
+export function fallbackFlagsOf(owner: string, locale: string, itemId?: string): Pick<ParsedSettingItem, 'cautions' | 'platforms'> {
   const entry = BUNDLED_PACKAGE_FALLBACKS[owner]
   if (!entry) return {}
-  const { cautions, platforms } = parseDeclaration(entry.declaration(), owner, locale, { strict: true }).items[0]
-  return { cautions, platforms }
+  const raw = entry.declaration()
+  const decl = parseDeclaration(raw, owner, locale, { strict: true })
+  if (itemId !== undefined) {
+    const found = decl.items.find(i => i.id === itemId)
+    if (found) return { cautions: found.cautions, platforms: found.platforms }
+    return parseFlags(isPlainObject(raw) ? raw.flags : undefined, locale)
+  }
+  return { cautions: decl.items[0]?.cautions, platforms: decl.items[0]?.platforms }
 }
 
 export function bundledInstallInfo(locale: string): Record<string, PackageInstallInfo> {

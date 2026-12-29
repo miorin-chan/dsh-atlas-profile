@@ -3,7 +3,7 @@ import {
   Button, Checkbox, IconCheckCircleOutlineRegular, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular,
   IconCloseOutlineRegular, IconFlatListOutlineRegular, IconRightUpOutlineRegular, IconSearchOutlineRegular, Modal, StateDot, Switch,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { findMatchingOption, type Caution } from '../lib/contract.js'
+import { findMatchingOption, rowModuleName, type Caution } from '../lib/contract.js'
 import { formatErrorDetail, sanitizeDiagnostic } from '@miorin/dsh-plugin-manager-ui/diagnostic'
 import { homePlatform, PLATFORMS, presetPlatforms, suits, type Platform } from '../lib/platform.js'
 import {
@@ -480,7 +480,10 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
     const pressed = explicitDraft?.optionId ?? ev.impliedOption?.id ?? displayOpt?.id
     const itemErr = state.devicePrefs[item.id]?.error ?? (stale ? 'stale' : undefined)
     const devWritable = item.preferences.filter(p => p.scope === 'device').every(p => writablePrefs[p.id] && savedPrefs[p.id]?.state !== 'unavailable')
-    const ownerStagedOn = Object.values(plan!.items).some(other => other.item.owner === item.owner && other.previewOption?.target.enabled === true)
+    const ownerStagedOn = Object.values(plan!.items).some(other =>
+      other.item.owner === item.owner
+      && rowModuleName(other.item.owner, other.item.row) === rowModuleName(item.owner, item.row)
+      && other.previewOption?.target.enabled === true)
     const disabled = locked || Boolean(item.problem) || state.error === 'unverified' || Boolean(itemErr)
       || (pureDev ? (bundle.rowState === 'active' ? !devWritable : !ownerStagedOn || !canToggle) : !canToggle)
     const savedLabel = primary && saved && saved.state !== 'unavailable' ? [saved.state === 'explicit' ? t('deviceSaved') : t('deviceDefault'), displayOpt?.label].filter(Boolean).join(' · ') : undefined

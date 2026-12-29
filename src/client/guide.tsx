@@ -1,5 +1,6 @@
 import { Button, IconCheckCircleOutlineRegular, IconCheckOutlineRegular, IconRightUpOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useState, type ReactNode, type Ref } from 'react'
+import { rowModuleName } from '../lib/contract.js'
 import {
   cautionKind, suggestable,
   type EvaluatedPlan, type ItemEvaluation, type PlannedChange, type PresetEvaluation, type StandaloneSnapshot,
@@ -46,10 +47,13 @@ export const iconDataUri = (owner: string): string | undefined => {
 
 interface Choices { items: ItemEvaluation[]; presets: PresetEvaluation[] }
 
-/** Whether a setting can be edited now. Device preferences join as soon as their plugin is active or staged to enable. */
+/** Whether a setting can be edited now. Device preferences join as soon as their plugin row is active or staged to enable. */
 const editable = (ev: ItemEvaluation, plan: EvaluatedPlan) => !ev.item.problem
   && (ev.item.scopes.enabled || ev.bundle.rowState === 'active'
-    || Object.values(plan.items).some(other => other.item.owner === ev.item.owner && other.previewOption?.target.enabled === true))
+    || Object.values(plan.items).some(other =>
+      other.item.owner === ev.item.owner
+      && rowModuleName(other.item.owner, other.item.row) === rowModuleName(ev.item.owner, ev.item.row)
+      && other.previewOption?.target.enabled === true))
 
 const inSidebar = ({ item }: ItemEvaluation) => Boolean(item.surface?.[0]?.startsWith('sidebar-'))
 
@@ -87,7 +91,7 @@ const isOn = (ev: ItemEvaluation) => ev.previewOption?.target.enabled === true
 /** Presets and plugins that this step has on, or changes. */
 function stepSelectedCount(step: Step, plan: EvaluatedPlan, device: Platform | undefined): number {
   const { items, presets } = choicesOf(step, plan, device)
-  return presets.filter(p => p.previewState !== 'off').length + new Set(items.filter(ev => ev.pending || isOn(ev)).map(ev => ev.item.owner)).size
+  return presets.filter(p => p.previewState !== 'off').length + new Set(items.filter(ev => ev.pending || isOn(ev)).map(ev => rowModuleName(ev.item.owner, ev.item.row))).size
 }
 
 function assignPins(items: readonly { surfaces: readonly SurfaceId[] }[]): { pins: MapPin[]; pinOf: (surfaces: readonly SurfaceId[]) => number | undefined } {

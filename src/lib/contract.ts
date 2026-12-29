@@ -38,14 +38,16 @@ export type Caution = { kind: 'impact'; text: string } | { kind: 'experimental' 
 export interface ParsedLandmark { text: string; anchor?: string; when?: string }
 export interface ParsedSettingItem {
   id: string; localId: string; owner: string; control: SettingControl; title: string
+  /** Optional bundle row binding (`"."` for root row, `"./<localId>"` for subpath row). */
+  row?: string
   description?: string; keywords: string[]; group?: string; image?: string
   /** DSH interface surfaces where this improvement appears; first is primary. Absent when undeclared. */
   surface?: SurfaceId[]
   /** Optional post-apply guidance text and stable UI anchor (`data-atlas-landmark`). */
   landmark?: ParsedLandmark
-  /** The package flags, repeated on each of its settings. Absent when there are none. */
+  /** Effective flags for this item (package flags merged with optional item flags). Absent when there are none. */
   cautions?: Caution[]
-  /** The only devices or operating systems the package is made for, repeated likewise. Absent means every device. */
+  /** The only devices or operating systems the item is made for. Absent means every device. */
   platforms?: Platform[]
   joins: string[]; options: SettingOption[]; preferences: PreferenceSpec[]; scopes: SettingScopes
 }
@@ -66,6 +68,12 @@ const IMAGE_EXT = /\.(?:svg|png|webp)$/i
 export const isPlainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 export const isPackageName = (v: unknown): v is string => typeof v === 'string' && v.length <= 214 && !v.includes('..') && PKG.test(v)
 export const isLocalId = (v: unknown): v is string => typeof v === 'string' && ID.test(v)
+export const isRowPath = (v: unknown): v is string =>
+  v === '.' || (typeof v === 'string' && v.startsWith('./') && isLocalId(v.slice(2)))
+
+export function rowModuleName(owner: string, row?: string): string {
+  return !row || row === '.' ? owner : `${owner}/${row.slice(2)}`
+}
 export const isQualifiedId = (v: unknown): v is string => {
   if (typeof v !== 'string') return false
   const i = v.indexOf('#')
@@ -207,14 +215,20 @@ function parseLandmark(raw: unknown, path: string, locale: string): ParsedLandma
   return { text, ...(anchor ? { anchor } : {}), ...(when ? { when } : {}) }
 }
 
-function parseItem(raw: unknown, owner: string, prefs: ReadonlyMap<string, PreferenceSpec>, locale: string): ParsedSettingItem {
+function parseItem(
+  raw: unknown,
+  owner: string,
+  prefs: ReadonlyMap<string, PreferenceSpec>,
+  locale: string,
+  pkgFlags: Pick<ParsedSettingItem, 'cautions' | 'platforms'> = {},
+): ParsedSettingItem {
   if (!isPlainObject(raw)) throw Error('Item must be an object')
   const control = raw.control
   if (control !== 'switch' && control !== 'choice' && control !== 'detail') throw Error(`Unsupported control: ${String(control)}`)
-  const optFields = ['description', 'keywords', 'group', 'image', 'surface', 'landmark']
+  const optFields = ['description', 'keywords', 'group', 'image', 'surface', 'landmark', 'flags']
   const item = control === 'detail'
     ? checkAllowedKeys(raw, 'detail item', ['id', 'control', 'title'], optFields)
-    : checkAllowedKeys(raw, `${control} item`, ['id', 'control', 'title', 'options'], control === 'switch' ? [...optFields, 'joins'] : optFields)
+    : checkAllowedKeys(raw, `${control} item`, ['id', 'control', 'title', 'options'], control === 'switch' ? [...optFields, 'row', 'joins'] : [...optFields, 'row'])
   if (!isLocalId(item.id)) throw Error(`Invalid item id: ${String(item.id)}`)
   const id = `${owner}#${item.id}`
   const title = pickText(item.title, locale, `${id}.title`)
@@ -224,13 +238,15 @@ function parseItem(raw: unknown, owner: string, prefs: ReadonlyMap<string, Prefe
   const image = item.image !== undefined ? (isSafeRelativeAssetPath(item.image) ? item.image : (() => { throw Error(`Unsafe image on ${id}`) })()) : undefined
   const surface = item.surface !== undefined ? parseSurface(item.surface, `${id}.surface`) : undefined
   const landmark = item.landmark !== undefined ? parseLandmark(item.landmark, `${id}.landmark`, locale) : undefined
+  const mergedFlags = mergeFlags(pkgFlags, parseFlags(item.flags, locale, `${id}.flags`))
   if (control === 'detail') {
     return {
       id, localId: item.id, owner, control, title, ...(description ? { description } : {}), keywords, ...(group ? { group } : {}),
-      ...(image ? { image } : {}), ...(surface ? { surface } : {}), ...(landmark ? { landmark } : {}),
+      ...(image ? { image } : {}), ...(surface ? { surface } : {}), ...(landmark ? { landmark } : {}), ...mergedFlags,
       joins: [], options: [], preferences: [], scopes: { enabled: false, profile: false, device: false },
     }
   }
+  const row = item.row !== undefined ? (isRowPath(item.row) ? item.row : (() => { throw Error(`Invalid row on ${id}`) })()) : undefined
   const joins: string[] = []
   if (control === 'switch' && item.joins !== undefined) {
     if (!Array.isArray(item.joins) || !item.joins.length) throw Error(`Invalid joins on ${id}`)
@@ -261,29 +277,40 @@ function parseItem(raw: unknown, owner: string, prefs: ReadonlyMap<string, Prefe
   for (const opt of options) for (const k of Object.keys(opt.target)) k === 'enabled' ? (enabled = true) : usedPrefs.add(k)
   const preferences = [...usedPrefs].map(k => prefs.get(k)!)
   return {
-    id, localId: item.id, owner, control, title, ...(description ? { description } : {}), keywords, ...(group ? { group } : {}),
-    ...(image ? { image } : {}), ...(surface ? { surface } : {}), ...(landmark ? { landmark } : {}),
+    id, localId: item.id, owner, control, title, ...(row ? { row } : {}), ...(description ? { description } : {}), keywords, ...(group ? { group } : {}),
+    ...(image ? { image } : {}), ...(surface ? { surface } : {}), ...(landmark ? { landmark } : {}), ...mergedFlags,
     joins, options, preferences,
     scopes: { enabled, profile: preferences.some(p => p.scope === 'profile'), device: preferences.some(p => p.scope === 'device') },
   }
 }
 
 /** Unique platforms in one fixed order, so their icons look the same everywhere. */
-function parsePlatforms(raw: unknown): Platform[] {
+function parsePlatforms(raw: unknown, path = 'flags'): Platform[] {
   if (!Array.isArray(raw) || !raw.length || !raw.every(isPlatform)
-    || raw.some((p, i) => i > 0 && PLATFORMS.indexOf(raw[i - 1]) >= PLATFORMS.indexOf(p))) throw Error('Invalid flags.platforms')
+    || raw.some((p, i) => i > 0 && PLATFORMS.indexOf(raw[i - 1]) >= PLATFORMS.indexOf(p))) throw Error(`Invalid ${path}.platforms`)
   return raw
 }
 
-function parseFlags(raw: unknown, locale: string): Pick<ParsedSettingItem, 'cautions' | 'platforms'> {
+export function parseFlags(raw: unknown, locale: string, path = 'flags'): Pick<ParsedSettingItem, 'cautions' | 'platforms'> {
   if (raw === undefined) return {}
-  const flags = checkAllowedKeys(raw, 'flags', [], ['workflowImpact', 'experimental', 'platforms'])
-  if (flags.experimental !== undefined && flags.experimental !== true) throw Error('Invalid flags.experimental')
+  const flags = checkAllowedKeys(raw, path, [], ['workflowImpact', 'experimental', 'platforms'])
+  if (flags.experimental !== undefined && flags.experimental !== true) throw Error(`Invalid ${path}.experimental`)
   const cautions: Caution[] = [
-    ...(flags.workflowImpact !== undefined ? [{ kind: 'impact' as const, text: pickText(flags.workflowImpact, locale, 'flags.workflowImpact') }] : []),
+    ...(flags.workflowImpact !== undefined ? [{ kind: 'impact' as const, text: pickText(flags.workflowImpact, locale, `${path}.workflowImpact`) }] : []),
     ...(flags.experimental ? [{ kind: 'experimental' as const }] : []),
   ]
-  return { ...(cautions.length ? { cautions } : {}), ...(flags.platforms !== undefined ? { platforms: parsePlatforms(flags.platforms) } : {}) }
+  return { ...(cautions.length ? { cautions } : {}), ...(flags.platforms !== undefined ? { platforms: parsePlatforms(flags.platforms, path) } : {}) }
+}
+
+function mergeFlags(
+  pkg: Pick<ParsedSettingItem, 'cautions' | 'platforms'>,
+  own: Pick<ParsedSettingItem, 'cautions' | 'platforms'>,
+): Pick<ParsedSettingItem, 'cautions' | 'platforms'> {
+  const impact = own.cautions?.find(c => c.kind === 'impact') ?? pkg.cautions?.find(c => c.kind === 'impact')
+  const experimental = Boolean(own.cautions?.some(c => c.kind === 'experimental') || pkg.cautions?.some(c => c.kind === 'experimental'))
+  const cautions: Caution[] = [...(impact ? [impact] : []), ...(experimental ? [{ kind: 'experimental' as const }] : [])]
+  const platforms = own.platforms ?? pkg.platforms
+  return { ...(cautions.length ? { cautions } : {}), ...(platforms ? { platforms } : {}) }
 }
 
 export function parseDeclaration(input: unknown, expectedOwner: string, locale = 'en', options: { strict?: boolean } = {}): ParsedDeclaration {
@@ -323,11 +350,11 @@ export function parseDeclaration(input: unknown, expectedOwner: string, locale =
   for (const raw of doc.items) {
     const rawId = isPlainObject(raw) && typeof raw.id === 'string' ? `${expectedOwner}#${raw.id}` : undefined
     try {
-      const item = parseItem(raw, expectedOwner, prefsById, locale)
+      const item = parseItem(raw, expectedOwner, prefsById, locale, flags)
       if (seenItems.has(item.id)) {
         if (strict) throw Error(`Duplicate item id: ${item.id}`)
         dupes.add(item.id); problems.push({ id: item.id, reason: `Duplicate item id: ${item.id}` })
-      } else { seenItems.add(item.id); items.push({ ...item, ...flags }) }
+      } else { seenItems.add(item.id); items.push(item) }
     } catch (err) {
       if (strict) throw err
       problems.push({ ...(rawId ? { id: rawId } : {}), reason: err instanceof Error ? err.message : String(err) })

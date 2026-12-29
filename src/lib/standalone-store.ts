@@ -10,7 +10,7 @@ import {
   type EvaluatedPlan, type InstallPreviewResponse, type ItemApplyOutcome, type PlannedChange,
   type StandaloneSnapshot, type UniverseInstallResponse, type UniversePreviewResponse,
 } from './planner.js'
-import type { PreferenceSpec } from './contract.js'
+import { rowModuleName, type PreferenceSpec } from './contract.js'
 import type { Platform } from './platform.js'
 
 export interface ApplyingProgress {
@@ -215,7 +215,7 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
     let status: ApplyResponse['status'] = 'applied', restart = false, aborted = false
     let errorDetail: string | undefined
     const outcomes: ItemApplyOutcome[] = [], failedOwners = new Set<string>(), failedItems = new Set<string>()
-    const freshlyEnabledOwners = new Set<string>()
+    const freshlyEnabledOwners = new Set<string>(), freshlyEnabledModules = new Set<string>()
     const recordOutcome = (next: ItemApplyOutcome) => {
       const idx = outcomes.findIndex(o => o.itemId === next.itemId)
       if (idx === -1) { outcomes.push(next); return }
@@ -256,10 +256,18 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
           const hasDev = Boolean(ch?.devicePrefs.length)
           if (o.status === 'applied') {
             appliedCount++
-            if (ch?.enableChange === 'install-and-enable' || ch?.enableChange === 'enable') freshlyEnabledOwners.add(o.owner)
+            if (ch?.enableChange === 'install-and-enable' || ch?.enableChange === 'enable') {
+              const row = latest.items.find(i => i.id === o.itemId)?.row ?? snapshot.items.find(i => i.id === o.itemId)?.row
+              freshlyEnabledModules.add(rowModuleName(o.owner, row))
+              if (!row) freshlyEnabledOwners.add(o.owner)
+            }
             if (!hasDev) delete draft[o.itemId]
           } else if (o.status === 'skipped') {
-            if (ch?.enableChange === 'install-and-enable' || ch?.enableChange === 'enable') freshlyEnabledOwners.add(o.owner)
+            if (ch?.enableChange === 'install-and-enable' || ch?.enableChange === 'enable') {
+              const row = latest.items.find(i => i.id === o.itemId)?.row ?? snapshot.items.find(i => i.id === o.itemId)?.row
+              freshlyEnabledModules.add(rowModuleName(o.owner, row))
+              if (!row) freshlyEnabledOwners.add(o.owner)
+            }
             if (!hasDev) delete draft[o.itemId]
           } else {
             failedItems.add(o.itemId); failedOwners.add(o.owner)
@@ -281,12 +289,12 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
             applyingProgress: { current: stepIndex, total: totalSteps, title: ch.title, phase: 'applying' },
           })
           const liveItem = latest.items.find(i => i.id === ch.itemId)
-          if (latest.bundles[ch.owner]?.rowState !== 'active' || !liveItem?.options.some(o => o.id === ch.optionId)) {
+          if ((liveItem?.rowState ?? latest.bundles[ch.owner]?.rowState) !== 'active' || !liveItem?.options.some(o => o.id === ch.optionId)) {
             recordOutcome({ itemId: ch.itemId, owner: ch.owner, status: 'stale', reason: 'inactive' })
             if (status === 'applied') status = 'stale'
             continue
           }
-          const justEnabled = freshlyEnabledOwners.has(ch.owner)
+          const justEnabled = freshlyEnabledModules.has(rowModuleName(ch.owner, liveItem?.row)) || freshlyEnabledOwners.has(ch.owner)
           if (justEnabled) {
             const ready = await prefs.waitForReady(ch.itemId, 5_000)
             if (disposed || turn !== sequence) return

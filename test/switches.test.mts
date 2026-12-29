@@ -6,6 +6,12 @@ import test, { type TestContext } from 'node:test'
 import { atlasSettings } from '../index.js'
 import { parseDeclaration } from '../lib/contract.js'
 import { inbox, surface } from '../lib/declaration.js'
+import {
+  buildApplyCommand, commonPresets, evaluatePlan, selectItemDraft, togglePresetDraft,
+  type StandaloneSnapshot,
+} from '../lib/planner.js'
+import { BUNDLED_PACKAGE_FALLBACKS, bundledInstallInfo, fallbackFlagsOf } from '../lib/presets.js'
+import { createStandaloneStore } from '../lib/standalone-store.js'
 
 const owner = '@local/independent', id = `${owner}#compact`, hub = surface.split('#')[0]
 const title = { en: 'Compact', zh: '紧凑' }
@@ -291,4 +297,196 @@ test('a concurrent stop of a previously confirmed member prevents group success'
   await assert.rejects(batch.apply(), /Inbox result unverified: a#compact/)
   assert.equal(batch.draft, 'on')
   assert.deepEqual(writes, [['b', true], ['entry-b', true]])
+})
+
+test('multi-row bundle with row bindings supports independent toggles, per-item cautions, quieting siblings and same-package deps', async t => {
+  const base = realpathSync(tmpdir()), root = mkdtempSync(join(base, 'atlas-mrow-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+
+  const rowSpecs = [
+    { rowId: 'hub-root', entryId: 'e-root', moduleName: hub, defaultEnabled: true },
+    { rowId: 'hub-jobs', entryId: 'e-jobs', moduleName: `${hub}/background-jobs`, defaultEnabled: true },
+    { rowId: 'hub-approval', entryId: 'e-approval', moduleName: `${hub}/approval`, defaultEnabled: false },
+    { rowId: 'hub-question', entryId: 'e-question', moduleName: `${hub}/question`, defaultEnabled: false },
+  ]
+  const multiDecl = {
+    version: 1,
+    owner: hub,
+    items: [
+      { id: 'surface', control: 'switch', row: '.', title: { en: 'Activity hub', zh: '侧栏中控台' }, options: [off, on] },
+      {
+        id: 'background-jobs', control: 'switch', row: './background-jobs',
+        title: { en: 'Background jobs', zh: '侧栏后台任务' }, joins: [inbox], options: [off, linked],
+      },
+      {
+        id: 'approval', control: 'switch', row: './approval',
+        flags: { workflowImpact: { en: 'Collapses approval cards.', zh: '审批卡默认收起。' } },
+        title: { en: 'Approval inbox', zh: '侧栏待审批' }, joins: [inbox], options: [off, linked],
+      },
+      {
+        id: 'question', control: 'switch', row: './question',
+        flags: { workflowImpact: { en: 'Collapses question forms.', zh: '答题界面默认收起。' } },
+        title: { en: 'Question inbox', zh: '侧栏待答复' }, joins: [inbox], options: [off, linked],
+      },
+    ],
+  }
+  const writeDecl = (d: object) => {
+    mkdirSync(join(root, hub, 'atlas'), { recursive: true })
+    writeFileSync(join(root, hub, 'atlas/settings.json'), JSON.stringify(d))
+  }
+  writeDecl(multiDecl)
+
+  let installed = false, selected = false
+  const running = new Map<string, boolean>()
+  const installs: string[] = []
+  const pm = {
+    listBundles: async () => [{
+      name: hub, installed, enabled: selected, version: '0.2.0', overrides: [],
+      rows: rowSpecs.map(({ rowId, entryId, moduleName }) => ({ rowId, entryId, moduleName })),
+    }],
+    listPlugins: async () => selected ? rowSpecs.map(({ rowId, entryId, moduleName }) => {
+      const enabled = running.get(entryId) ?? false
+      return { moduleName, entryId, patchId: rowId, enabled, fiberPhase: enabled ? 'active' : null }
+    }) : [],
+    setBundleEnabled: async (name: string, enabled: boolean) => {
+      assert.equal(name, hub)
+      selected = enabled
+      if (enabled) for (const r of rowSpecs) if (!running.has(r.entryId)) running.set(r.entryId, r.defaultEnabled)
+      else running.clear()
+      return { application: 'applied' }
+    },
+    setPluginEnabled: async (entryId: string, enabled: boolean) => {
+      running.set(entryId, enabled)
+      return { application: 'applied' }
+    },
+    installBundle: async (spec: string, options: { enabled?: boolean }) => {
+      installs.push(spec)
+      installed = true
+      if (options.enabled !== false) await pm.setBundleEnabled(hub, true)
+      return { application: 'applied' }
+    },
+  }
+  const catalog = atlasSettings({
+    pluginManager: pm,
+    effect() {},
+    get() { assert.fail('No preference read') },
+  } as any, name => join(root, name))
+
+  // Unannotated switch item in a multi-row bundle stays blocked.
+  const badDecl = { ...multiDecl, items: [{ id: 'bad', control: 'switch', title, options: [off, on] }] }
+  installed = true
+  writeDecl(badDecl)
+  await assert.rejects(catalog.open(`${hub}#bad`), /single-row/)
+  writeDecl(multiDecl)
+
+  // fallbackFlagsOf resolves unknown item ids against package flags only, not sibling items.
+  const desktopOwner = '@miorin/dsh-desktop-input'
+  assert.deepEqual(fallbackFlagsOf(desktopOwner, 'en', `${desktopOwner}#unknown`).platforms, ['macos', 'windows', 'linux'])
+
+  // Evaluate presets & conflicts before installation using the multi-row declaration.
+  const hubVersion = bundledInstallInfo('zh')[hub].version
+  const parsed = parseDeclaration(multiDecl, hub, 'zh', { strict: true })
+  const previewSnap: StandaloneSnapshot = {
+    version: 1, locale: 'zh', registries: {},
+    bundles: { [hub]: { owner: hub, installed: false, enabled: false, rowState: 'absent' } },
+    installInfo: { [hub]: { owner: hub, version: hubVersion, title: '侧栏中控台', description: '' } },
+    groups: [], collections: [],
+    presets: [
+      { id: 'background', title: '让助手在后台工作', description: '', members: [`${hub}#surface`, `${hub}#background-jobs`] },
+      { id: 'sidebar-inbox', title: '处理审批与提问', description: '', members: [`${hub}#approval`, `${hub}#question`, `${hub}#background-jobs`] },
+    ],
+    items: parsed.items.map(i => ({ ...i, source: 'preset-fallback' as const, rowState: 'absent' as const, profileSaved: {}, profileWritable: {} })),
+    problems: [],
+  }
+  const basePlan = evaluatePlan(previewSnap, {}, {})
+  assert.deepEqual(basePlan.presets.find(p => p.preset.id === 'background')!.cautioned, [])
+  assert.deepEqual(
+    basePlan.presets.find(p => p.preset.id === 'sidebar-inbox')!.cautioned.map(c => c.id),
+    [`${hub}#approval`, `${hub}#question`],
+  )
+  assert.deepEqual(commonPresets(previewSnap).map(p => p.id), ['background'])
+
+  // Distinct rows in the same package can be toggled in opposite directions without key-conflict.
+  let noConflictDraft = selectItemDraft(previewSnap, {}, {}, `${hub}#surface`, 'on')
+  noConflictDraft = selectItemDraft(previewSnap, {}, noConflictDraft, `${hub}#approval`, 'off')
+  assert.equal(evaluatePlan(previewSnap, {}, noConflictDraft).conflicts.length, 0)
+
+  // Two items targeting the same row in opposite directions still report key-conflict.
+  const dupRowSnap: StandaloneSnapshot = {
+    ...previewSnap,
+    bundles: { [hub]: { owner: hub, installed: true, enabled: true, rowState: 'multi-row' } },
+    items: [
+      { ...parsed.items[0], source: 'installed', rowState: 'disabled', profileSaved: {}, profileWritable: {} },
+      ...previewSnap.items.slice(1),
+      { ...parsed.items[0], id: `${hub}#surface-dup`, localId: 'surface-dup', source: 'installed', rowState: 'active', profileSaved: {}, profileWritable: {} },
+    ],
+  }
+  let dupDraft = selectItemDraft(dupRowSnap, {}, {}, `${hub}#surface`, 'on')
+  dupDraft = selectItemDraft(dupRowSnap, {}, dupDraft, `${hub}#surface-dup`, 'off')
+  assert.ok(evaluatePlan(dupRowSnap, {}, dupDraft).conflicts.some(c => c.kind === 'key-conflict' && c.key === 'enabled'))
+
+  // Install & apply `background` from absent via StandaloneStore: one install, both rows report applied, cautioned rows stay disabled.
+  installed = false; selected = false; running.clear()
+  const prevFallback = BUNDLED_PACKAGE_FALLBACKS[hub]
+  ;(BUNDLED_PACKAGE_FALLBACKS as Record<string, typeof prevFallback>)[hub] = { ...prevFallback, declaration: () => multiDecl }
+  t.after(() => { (BUNDLED_PACKAGE_FALLBACKS as Record<string, typeof prevFallback>)[hub] = prevFallback })
+  const store = createStandaloneStore(undefined, {
+    fetchSnapshot: async () => previewSnap,
+    applyHost: async cmd => catalog.apply(cmd),
+  })
+  await store.refresh('zh')
+  store.togglePreset('background', true)
+  await store.apply()
+  assert.deepEqual(installs, [`${hub}@${hubVersion}`])
+  assert.equal(running.get('e-root'), true)
+  assert.equal(running.get('e-jobs'), true)
+  assert.equal(running.get('e-approval'), false)
+  assert.equal(running.get('e-question'), false)
+  assert.deepEqual(
+    store.snapshot().outcomes?.map(o => [o.itemId, o.status]),
+    [[`${hub}#surface`, 'applied'], [`${hub}#background-jobs`, 'applied']],
+  )
+  assert.deepEqual(
+    store.snapshot().lastApplied?.appliedItemIds,
+    [`${hub}#surface`, `${hub}#background-jobs`],
+  )
+  store.dispose()
+
+  // Snapshot reports multi-row on the bundle and individual rowState/rowId on each item.
+  const liveSnap = await catalog.snapshot('zh')
+  assert.equal(liveSnap.bundles[hub].rowState, 'multi-row')
+  assert.equal(liveSnap.items.find(i => i.id === `${hub}#surface`)?.rowState, 'active')
+  assert.equal(liveSnap.items.find(i => i.id === `${hub}#background-jobs`)?.rowState, 'active')
+  assert.equal(liveSnap.items.find(i => i.id === `${hub}#approval`)?.rowState, 'disabled')
+  assert.equal(liveSnap.items.find(i => i.id === `${hub}#question`)?.rowState, 'disabled')
+
+  // Stopping #surface reports same-package dependent #background-jobs via open() and applyBatch().
+  assert.deepEqual((await catalog.open(surface)).affected, [`${hub}#background-jobs`])
+  const stopOnlySurface = buildApplyCommand(
+    liveSnap,
+    evaluatePlan(liveSnap, {}, selectItemDraft(liveSnap, {}, {}, surface, 'off')),
+  )
+  const stopWithoutAck = { ...stopOnlySurface, operations: [{ ...stopOnlySurface.operations[0], expectedAffected: [] }] }
+  assert.equal((await catalog.apply(stopWithoutAck)).status, 'stale')
+
+  // Reset bundle to unselected; enabling only #surface quiets default-enabled sibling #background-jobs.
+  await pm.setBundleEnabled(hub, false)
+  const onlyRoot = await catalog.open(surface)
+  onlyRoot.select('on')
+  await onlyRoot.apply()
+  assert.equal(running.get('e-root'), true)
+  assert.equal(running.get('e-jobs'), false)
+  assert.equal(running.get('e-approval'), false)
+  assert.equal(running.get('e-question'), false)
+
+  // openCollection handles same-package collector rows and root hub together.
+  await pm.setBundleEnabled(hub, false)
+  const col = await catalog.openCollection(inbox, 'zh')
+  assert.deepEqual(col.members.map(m => m.id).sort(), [`${hub}#approval`, `${hub}#background-jobs`, `${hub}#question`])
+  col.select('on')
+  assert.deepEqual(await col.apply(), { state: 'on' })
+  assert.equal(running.get('e-root'), true)
+  assert.equal(running.get('e-jobs'), true)
+  assert.equal(running.get('e-approval'), true)
+  assert.equal(running.get('e-question'), true)
 })
