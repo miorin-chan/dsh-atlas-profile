@@ -139,7 +139,6 @@ const SERIES_META: Readonly<Record<string, { purpose: string; surfaces: readonly
   '@miorin/dsh-qwen3-asr': { purpose: 'writing', surfaces: ['composer'] },
   '@miorin/dsh-dictation-refine': { purpose: 'writing', surfaces: ['composer'] },
   '@miorin/dsh-desktop-input': { purpose: 'writing', surfaces: ['none', 'pages'] },
-  '@miorin/dsh-local-instruct-models': { purpose: 'writing', surfaces: ['pages', 'composer'] },
   '@miorin/dsh-message-translate': { purpose: 'writing', surfaces: ['chat'] },
   '@miorin/dsh-next-actions': { purpose: 'writing', surfaces: ['chat', 'composer'] },
   // workspace
