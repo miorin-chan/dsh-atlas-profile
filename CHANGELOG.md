@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.6 — 2026-12-29
+
+- Remove retired **Local Instruct Models** (`@miorin/dsh-local-instruct-models`) from the surface mappings
+  and refresh **Draft glossary** (`@miorin/dsh-draft-glossary`) copy in the bundled catalog.
+- Mark **Close shortcuts** (`@miorin/dsh-close-shortcuts`) as macOS-only and sync its DSH version range
+  in the bundled catalog.
+
 ## 0.2.5 — 2026-12-28
 
 - Include **Desktop input** (`@miorin/dsh-desktop-input` `0.1.3`) in the bundled catalog
