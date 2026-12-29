@@ -18,7 +18,8 @@
     "@miorin/dsh-session-list-toggle",
     "@miorin/dsh-aggressive-sidebar",
     "@miorin/dsh-repo-atelier",
-    "@miorin/dsh-session-distill"
+    "@miorin/dsh-session-distill",
+    "@miorin/dsh-desktop-input"
   ],
   "tweaks": [
     "@miorin/dsh-composer-queue-indicator",

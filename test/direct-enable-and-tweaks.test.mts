@@ -102,12 +102,15 @@ function makeHostFixture(opts: {
   }
 }
 
-test('bundled catalog covers the 54 offered plugins (18 core + 36 tweaks) across unified 8 purpose groups', () => {
-  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 54)
+test('bundled catalog covers the 55 offered plugins (19 core + 36 tweaks) across unified 8 purpose groups', () => {
+  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 55)
   const groups = standardGroups('zh')
   assert.equal(groups.length, 8)
   const tweakOwners = Object.keys(BUNDLED_PACKAGE_FALLBACKS).filter(isTweakOwner)
   assert.equal(tweakOwners.length, 36)
+  // Desktop input is a core multi-platform plugin with a workflow notice, not a tweak.
+  assert.equal(isTweakOwner('@miorin/dsh-desktop-input'), false)
+  assert.deepEqual(fallbackFlagsOf('@miorin/dsh-desktop-input', 'en').platforms, ['macos', 'windows', 'linux'])
   // Phone composer tweaks declare mobile platform so group switches never pull them in.
   for (const tweak of ['collapse', 'focus']) assert.deepEqual(fallbackFlagsOf(`@miorin/dsh-mobile-composer-${tweak}`, 'en').platforms, ['mobile'])
 })

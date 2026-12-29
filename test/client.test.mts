@@ -1705,10 +1705,11 @@ test('settings for one platform wait at the bottom, and only that device sees th
   assert.equal(ui.find('platform', 'macos').props.open, true)
   assert.equal(ui.find('platform', 'mobile').props.open, false)
   assert.equal(note(ui, 'macos'), '本设备')
-  // Made for two systems, the tray still appears once. Its icons tell what the heading leaves out.
-  assert.deepEqual(inside('platform', 'macos', 'atlas-item').sort(), [`${mac}#detail`, `${tray}#detail`])
-  assert.deepEqual(inside('platform', 'macos', 'atlas-made-for'), ['macos windows'])
+  // Made for multiple systems, each still appears once. Its icons tell what the heading leaves out.
+  assert.deepEqual(inside('platform', 'macos', 'atlas-item').sort(), ['@miorin/dsh-desktop-input#enabled', `${mac}#detail`, `${tray}#detail`])
+  assert.deepEqual(inside('platform', 'macos', 'atlas-made-for').sort(), ['macos windows', 'macos windows linux'])
   assert.equal(ui.find('atlas-made-for', 'macos windows').props['aria-label'], '面向平台：macOS · Windows')
+  assert.equal(ui.find('atlas-made-for', 'macos windows linux').props['aria-label'], '面向平台：macOS · Windows · Linux')
   assert.deepEqual(inside('platform', 'mobile', 'atlas-made-for'), [])
   assert.deepEqual(inside('group', '@miorin/dsh-atlas-profile#shortcuts', 'atlas-item'), [`${notes}#detail`, '@miorin/dsh-close-shortcuts#enabled', '@miorin/dsh-quiet-context-menu#enabled'].sort().filter(x => inside('group', '@miorin/dsh-atlas-profile#shortcuts', 'atlas-item').includes(x)))
   assert.ok(inside('group', '@miorin/dsh-atlas-profile#shortcuts', 'atlas-item').includes(`${notes}#detail`))
@@ -1731,7 +1732,7 @@ test('settings for one platform wait at the bottom, and only that device sees th
   assert.equal(ui.find('platform', 'mobile').props.open, true)
   assert.deepEqual(ui.values('atlas-item'), ['@miorin/dsh-mobile-swipe-back#enabled'])
   await ui.search('windows')
-  assert.deepEqual(ui.values('atlas-item'), [`${tray}#detail`], 'a platform finds what is made for it')
+  assert.deepEqual(ui.values('atlas-item').sort(), ['@miorin/dsh-desktop-input#enabled', `${tray}#detail`], 'a platform finds what is made for it')
   await ui.search('')
 
   // Surface counts on the DSH map include non-mobile platform items (e.g. macOS window projection on `right`).
@@ -1773,8 +1774,9 @@ test('on a phone the guide offers the phone preset and the phone section leads t
   assert.equal(ui.find('preset', 'mobile').props['data-state'], 'on')
 
   await ui.show('all')
-  assert.deepEqual(ui.values('platform'), ['mobile'])
+  assert.deepEqual(ui.values('platform'), ['mobile', 'macos'])
   assert.equal(ui.find('platform', 'mobile').props.open, true)
+  assert.equal(ui.find('platform', 'macos').props.open, false)
   // Here the phone composer settings have an effect, so they stand with the others to read about first.
   const cautioned = ui.find('caution', 'impact').findAll(node => typeof node.type === 'string' && node.props['data-atlas-made-for'] === 'mobile')
   assert.equal(cautioned.length, 2)
