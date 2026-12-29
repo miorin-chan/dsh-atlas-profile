@@ -4,7 +4,7 @@ import {
   IconCloseOutlineRegular, IconFlatListOutlineRegular, IconRightUpOutlineRegular, IconSearchOutlineRegular, Modal, StateDot, Switch,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { findMatchingOption, type Caution } from '../lib/contract.js'
-import { formatErrorDetail, sanitizeDiagnostic } from '../lib/diagnostic.js'
+import { formatErrorDetail, sanitizeDiagnostic } from '@miorin/dsh-plugin-manager-ui/diagnostic'
 import { homePlatform, PLATFORMS, presetPlatforms, suits, type Platform } from '../lib/platform.js'
 import {
   cautionKind, commonPresets, itemPlatforms, searchPlan, UNIVERSE_OWNER,

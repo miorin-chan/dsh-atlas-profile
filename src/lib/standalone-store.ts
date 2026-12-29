@@ -1,6 +1,6 @@
 /** Client-side state store for the standalone Atlas Profile settings page. */
 import { createClientPreferences } from './client-preferences.js'
-import { formatErrorDetail } from './diagnostic.js'
+import { formatErrorDetail } from '@miorin/dsh-plugin-manager-ui/diagnostic'
 import {
   PROFILE_ROUTE, buildApplyCommandForChanges, evaluatePlan, parseApplyResponse,
   parseInstallPreviewResponse, parseSnapshotResponse, parseUniverseInstallResponse,

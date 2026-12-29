@@ -43,8 +43,10 @@
     "build": {
       "bundledLib": [
         "preferences-bridge.ts",
-        "platform.ts"
-      ]
+        "platform.ts",
+        "standalone-store.ts"
+      ],
+      "externalRelativeLib": true
     },
     "bundle": {
       "patch": "./cordis.patch.yml"
@@ -89,6 +91,7 @@
     "@miorin/dsh-client-preferences": "0.1.0",
     "@miorin/dsh-http-bridge": "0.1.0",
     "@miorin/dsh-plugin-knobs-ui": "0.1.4",
+    "@miorin/dsh-plugin-manager-ui": "link:../../packages/dsh-plugin-manager-ui",
     "@miorin/dsh-plugin-test-kit": "0.1.1",
     "@types/node": "22.20.5",
     "@types/react": "19.3.3",

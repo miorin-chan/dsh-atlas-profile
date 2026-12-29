@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseDeclaration, type SavedPreference } from '../lib/contract.js'
-import { formatChangeFailure, sanitizeDiagnostic } from '../lib/diagnostic.js'
+import { formatChangeFailure, sanitizeDiagnostic } from '@miorin/dsh-plugin-manager-ui/diagnostic'
 import {
   buildApplyCommand, cautionKind, commonPresets, evaluatePlan, parseApplyCommand, parseApplyResponse, parseInstallPreviewResponse,
   parseSnapshotResponse, parseUniverseInstallResponse, parseUniversePreviewResponse,

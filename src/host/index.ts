@@ -13,7 +13,7 @@ import {
   type PreferenceValue, type SavedPreference, type SettingOption,
 } from '../lib/contract.js'
 import { readBundleAsset, readDeclaration } from '../lib/declaration.js'
-import { formatChangeFailure, formatErrorDetail, sanitizeDiagnostic } from '../lib/diagnostic.js'
+import { formatChangeFailure, formatErrorDetail, sanitizeDiagnostic } from '@miorin/dsh-plugin-manager-ui/diagnostic'
 import {
   ASSET_ROUTE, PROFILE_ROUTE, UNIVERSE_OWNER, parseApplyCommand, parseInstallUniverseCommand,
   parsePreviewInstallsCommand, parsePreviewUniverseCommand,

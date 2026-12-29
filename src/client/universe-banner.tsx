@@ -1,6 +1,6 @@
 import { Button, IconCheckCircleOutlineRegular, IconRightUpOutlineRegular, Modal, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useEffect, useId, useRef, useState } from 'react'
-import { formatErrorDetail, sanitizeDiagnostic } from '../lib/diagnostic.js'
+import { formatErrorDetail, sanitizeDiagnostic } from '@miorin/dsh-plugin-manager-ui/diagnostic'
 import { UNIVERSE_OWNER } from '../lib/planner.js'
 import type { createStandaloneStore } from '../lib/standalone-store.js'
 import type { ProfileLabelKey, Translate } from './messages.js'
