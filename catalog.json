@@ -19,7 +19,13 @@
     "@miorin/dsh-aggressive-sidebar",
     "@miorin/dsh-repo-atelier",
     "@miorin/dsh-session-distill",
-    "@miorin/dsh-desktop-input"
+    "@miorin/dsh-desktop-input",
+    "@miorin/dsh-sideby-note",
+    "@miorin/dsh-iceberg",
+    "@miorin/dsh-mermaid-render",
+    "@miorin/dsh-resonance",
+    "@miorin/dsh-message-translate",
+    "@miorin/dsh-file-based-context-continuation"
   ],
   "tweaks": [
     "@miorin/dsh-composer-queue-indicator",
@@ -57,6 +63,15 @@
     "@miorin/dsh-plugin-panel-toggle",
     "@miorin/dsh-plugin-search",
     "@miorin/dsh-plugin-security-audit",
-    "@miorin/dsh-plugin-tab-order"
+    "@miorin/dsh-plugin-tab-order",
+    "@miorin/dsh-relative-turn-time",
+    "@miorin/dsh-session-fade"
+  ],
+  "standalone": [
+    "@miorin/dsh-qwen3-asr",
+    "@miorin/dsh-dictation-refine",
+    "@miorin/dsh-acp-agents",
+    "@miorin/dsh-byo-service-hosts",
+    "@miorin/dsh-macos-window-projection"
   ]
 }

@@ -102,13 +102,14 @@ function makeHostFixture(opts: {
   }
 }
 
-test('bundled catalog covers the 55 offered plugins (19 core + 36 tweaks) across unified 8 purpose groups', () => {
-  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 55)
+test('bundled catalog covers the 68 offered plugins (25 core + 38 tweaks + 5 standalone) across unified 9 purpose groups', () => {
+  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 68)
   const groups = standardGroups('zh')
-  assert.equal(groups.length, 8)
+  assert.equal(groups.length, 9)
+  assert.ok(groups.some(g => g.id === '@miorin/dsh-atlas-profile#voice' && g.title === '语音与文字处理'))
   const tweakOwners = Object.keys(BUNDLED_PACKAGE_FALLBACKS).filter(isTweakOwner)
-  assert.equal(tweakOwners.length, 36)
-  // Desktop input is a core multi-platform plugin with a workflow notice, not a tweak.
+  assert.equal(tweakOwners.length, 38)
+  // Desktop input is a core multi-platform plugin in #voice with a workflow notice, not a tweak.
   assert.equal(isTweakOwner('@miorin/dsh-desktop-input'), false)
   assert.deepEqual(fallbackFlagsOf('@miorin/dsh-desktop-input', 'en').platforms, ['macos', 'windows', 'linux'])
   // Phone composer tweaks declare mobile platform so group switches never pull them in.
@@ -307,7 +308,7 @@ test('unified group toggle, incremental preset installs, restoreBaselineDraft an
   const desktopPlan = evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {}, 'macos'))
   assert.equal(desktopPlan.canApply, true)
   assert.equal(desktopPlan.installs.length, 10)
-  assert.deepEqual(desktopPlan.presets.filter(p => p.previewState !== 'on').map(p => p.preset.id), ['sidebar-inbox', 'changes', 'continue', 'session-list', 'models', 'mobile'])
+  assert.deepEqual(desktopPlan.presets.filter(p => p.previewState !== 'on').map(p => p.preset.id), ['sidebar-inbox', 'changes', 'continue', 'session-list', 'models', 'reading', 'notes', 'voice', 'mobile'])
   assert.equal(evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {})).installs.length, 10)
 
   // On a phone it adds the phone preset as well (13 packages), still with zero conflicts.

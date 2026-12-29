@@ -18,6 +18,8 @@ import { TIPS, TipBody, type Tip, type TipAction, type TipId } from './tips.js'
 import { UndoIcon } from './undo-icon.js'
 
 const LIST_VIEW_ITEM = '@miorin/dsh-session-list-toggle#default-view'
+const QUICK_PHRASES_ITEM = '@miorin/dsh-quick-phrases#enabled'
+const ACP_ITEM = '@miorin/dsh-acp-agents#enabled'
 
 /** Steps with the same label share one place in the stepper. */
 interface StepBase { id: string; label: ProfileLabelKey }
@@ -31,9 +33,11 @@ type Step = QuestionStep | BoostStep | ReviewStep
 
 export const STEPS: readonly Step[] = [
   { kind: 'question', id: 'projects', label: 'stepProjects', ask: 'askProjects', why: 'whyProjects', noneLabel: 'noneProjects', items: [], presets: ['projects'], tip: 'topic' },
-  { kind: 'question', id: 'waiting', label: 'stepWaiting', ask: 'askWaiting', why: 'whyWaiting', noneLabel: 'noneWaiting', items: [], presets: ['sidebar-inbox', 'background', 'changes'], tip: 'done' },
+  { kind: 'question', id: 'waiting', label: 'stepWaiting', ask: 'askWaiting', why: 'whyWaiting', noneLabel: 'noneWaiting', items: [], presets: ['background', 'changes', 'reading'], tip: 'done' },
+  { kind: 'question', id: 'writing', label: 'stepWriting', ask: 'askWriting', why: 'whyWriting', noneLabel: 'noneWriting', items: [QUICK_PHRASES_ITEM], presets: ['notes', 'voice'], tip: 'note' },
   { kind: 'question', id: 'wrap-up', label: 'stepWrapUp', ask: 'askWrapUp', why: 'whyWrapUp', noneLabel: 'noneWrapUp', items: [], presets: ['archive', 'focus', 'continue'], tip: 'archive' },
-  { kind: 'question', id: 'window', label: 'stepWindow', ask: 'askWindow', why: 'whyWindow', noneLabel: 'noneWindow', items: [WIDE_ITEM, LIST_VIEW_ITEM], presets: ['session-list', 'mobile'], tip: 'note' },
+  { kind: 'question', id: 'agents', label: 'stepAgents', ask: 'askAgents', why: 'whyAgents', noneLabel: 'noneAgents', items: [ACP_ITEM], presets: ['models'], tip: 'repeat' },
+  { kind: 'question', id: 'window', label: 'stepWindow', ask: 'askWindow', why: 'whyWindow', noneLabel: 'noneWindow', items: [WIDE_ITEM, LIST_VIEW_ITEM], presets: ['session-list', 'mobile'], tip: 'unread' },
   { kind: 'boost', id: 'boost-sidebar', label: 'stepBoost', ask: 'askBoostSidebar', why: 'whyBoostSidebar', noneLabel: 'noneBoost', sidebar: true },
   { kind: 'boost', id: 'boost-window', label: 'stepBoost', ask: 'askBoostWindow', why: 'whyBoostWindow', noneLabel: 'noneBoost', sidebar: false },
   { kind: 'review', id: 'review', label: 'stepReview' },

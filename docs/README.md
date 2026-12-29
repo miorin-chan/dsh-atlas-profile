@@ -27,36 +27,36 @@
   `keywords`、`group`、`image`（SVG 禁脚本与外链，PNG/WebP 校验魔数与大小，
   并由独立资产路由附带 `sandbox` CSP 下发）、`joins`、`requires` 与 `conflicts`。
   没有声明的包留在原生插件管理器；同包内单个偏好或条目损坏只隔离受影响项，重复设置 ID 冲突会标记并禁止写入。
-- **随包默认预设、「DSH 小配置」与共享草稿**（[presets.ts](../src/lib/presets.ts)、
+- **随包默认预设、独立工具与共享草稿**（[presets.ts](../src/lib/presets.ts)、
   [catalog-data.ts](../src/lib/catalog-data.ts) 与 [planner.ts](../src/lib/planner.ts)）：
-  随 Profile 提供十个标准分组、侧栏待办开放组合元数据、六个默认固定预设（`projects`、
-  `sidebar-inbox`、`background`、`archive`、`focus`、`mobile`，顺序与导览一致）、
-  八个用途分组中归入「只看小改动」的 36 个轻量微调插件，以及该版本选定的 55 个随包项目的八语离线资料。
+  随 Profile 提供与万物共用的 9 个用途分组（新增「语音与文字处理」）、侧栏待办开放组合元数据、
+  13 个默认固定预设（含 `reading`、`notes`、`voice`；`COMMON_PRESETS` 保留 6 个彼此兼顾的常用组合）、
+  归入「只看小改动」的 38 个轻量微调插件、5 个独立配置工具（`standalone: true`，可单独安装与开关并计入标题已开数，
+  但跳过整组三态开关），以及共 68 个随包项目（25 core + 38 tweaks + 5 standalone）的八语离线资料。
   这份目录快照由工作区发布流程扫描各插件的 `atlas/settings.json`、
   语言文件与图标后生成（`node tools/dsh-release/cli.mts catalog`，加 `--check` 核对是否过期），
-  [catalog.json](../catalog.json) 只记录本版本选入的核心与微调清单，插件元数据仍在各自仓库维护。
+  [catalog.json](../catalog.json) 只记录本版本选入的 `core`、`tweaks` 与 `standalone` 清单，插件元数据仍在各自仓库维护。
   全新配置档只装 Profile 即可离线浏览、搜索、试选并核对缺失包与预计安装源；
   已安装包优先读取本机 `atlas/settings.json`，旧版包尚无该文件时对随包已知项回退内置声明。
   共享草稿按操作顺序合并显式目标，改选同一控件会撤下上次附带的隐含依赖；手动预装缺包后返回可按实际声明重算而不重复补装。
-  `requires` 递归展开去重并检测环、悬空与冲突，`conflicts` 做顺序无关检测；启用时按拓扑序先依赖后消费方，
-  停用时反向执行。
-- **平台归类**（[platform.ts](../src/lib/platform.ts)）：包级的可选 `flags.platforms`（`mobile`、`macos`、
-  `windows`、`linux`）由 [contract.ts](../src/lib/contract.ts) 严格解析后写到该包每个设置项的 `platforms`，
-  非法值只撤下该包的设置；没有声明即适用于所有设备，不从包名推断。
+  `requires` 递归展开去重并检测环、悬空与冲突（含多行包如 `dsh-mermaid-render` 的子行依赖根行 `.`），
+  `conflicts` 做顺序无关检测；启用时按拓扑序先依赖后消费方，停用时反向执行。
+- **平台过滤**（[platform.ts](../src/lib/platform.ts)）：包级或条目级的可选 `flags.platforms`（`mobile`、`macos`、
+  `windows`、`linux`）由 [contract.ts](../src/lib/contract.ts) 严格解析后写到对应设置项的 `platforms`，
+  非法值只撤下受影响的包或条目；没有声明即适用于所有设备，不从包名推断。
   已安装的旧版包缺少该标志时，Host 用 `fallbackFlagsOf` 沿用随包声明中同一插件的平台；
   预设取全部成员共有的平台（`presetPlatforms`）。
-  为多个平台设计的条目由 `homePlatform` 选出唯一的分区。
   平台图标由 [`@miorin/dsh-client-micro-ui/platform-icon`](../../../packages/dsh-client-micro-ui/src/platform-icon.tsx)
   统一提供，与万物共用同一实现。
-  Host 从「DSH 小配置」分组剔除平台项，客户端把平台项和平台预设移出主要分区，放进页底按平台折叠的「平台专属设置」。
   `devicePlatform` 在设置页加载时读取 `navigator` 判断本设备（手机、macOS、Windows、Linux；平板与未知设备为无），
-  导览与「直接用常用组合」（`commonPresets` 的 `device` 参数）只纳入适合本设备的平台预设；
-  万物推荐和完成页的相关功能经 `suggestable` 排除 Profile 已知只服务其他平台或带有 `cautions` 的包。
+  客户端通过 `suits(platforms, device)` 在导览、「直接用常用组合」、「你的工作区」、用途分组、需要先了解的设置、
+  搜索、DSH 地图计数、双向定位（[locate.ts](../src/client/locate.ts) `entriesOf`）和万物推荐（`suggestable`）中统
+  一隐藏不适合当前设备的条目，不设底部折叠分区；适合本设备的平台项直接留在对应分组内并标出平台图标。
 - **需要先了解的设置**（[planner.ts](../src/lib/planner.ts) 与 [standalone.tsx](../src/client/standalone.tsx)）：
   `evaluatePlan` 为每个设置项和预设算出 `cautioned`，即打开它会一并打开的、
   带 `cautions` 的设置，沿 `requires` 递归，每个包取一项。
-  页面据此把条目移进 `data-atlas-cautions`，导览的问题、整组开关和 `commonPresets` 据此跳过它们。
-  不适合本设备的条目不移走，连同提醒留在平台分区（`cautionsHere`）。
+  页面据此把适合本设备的条目移进 `data-atlas-cautions`，导览的问题、
+  整组开关和 `commonPresets` 据此跳过它们；不适合本设备的条目直接隐藏。
   步骤表和常用预设名单不必随标志增减：`openSteps` 算出本设备上有内容可选的步骤，其余步骤不显示。
   已安装的旧版包没有 `flags` 时，Host 用 `fallbackFlagsOf` 沿用随包声明。
 - **动态版本核对、逐包推进与一轮设备偏好**（[client-preferences.ts](../src/lib/client-preferences.ts)
@@ -85,7 +85,8 @@
 
 - **导览与小贴士**（[guide.tsx](../src/client/guide.tsx)、
   [guide-state.ts](../src/client/guide-state.ts) 与 [tips.tsx](../src/client/tips.tsx)）：
-  导览的步骤是一张静态表，`question` 步列出预设、设置 ID 和小贴士；`boost` 步没有名单，
+  导览的步骤是一张静态表，包含 6 个 `question` 步（`projects`、`waiting`、`writing`、
+  `wrap-up`、`agents`、`window`），列出预设、设置 ID 和小贴士；两个 `boost` 步没有名单，
   `choicesOf` 从草稿规划里取出适合本设备的「须知」设置，按首个位置是否在侧栏分到两页。
   `label` 相同的步骤在步骤条里合为一格。各步沿用「全部设置」的渲染函数、草稿与操作栏。
   视图、步骤和当前小贴士保存在客户端实例中，「设置」与万物里的两份页面共用。

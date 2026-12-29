@@ -5,17 +5,18 @@
 Install and enable this plugin on its own, then open **Settings → Atlas**
 to configure independent DeepSeek Harness plugins by experience:
 
-- **Follow the guide**: a first visit asks a few questions about projects, waiting,
-  wrapping up and the window, then lets you review.
+- **Follow the guide**: a first visit asks six questions about projects, tracking and reading,
+  writing and voice, wrapping up, agents, and the window, then lets you review.
   A last step, **Speed up**, introduces the plugins that change your habits, with none of them chosen for you.
   Skip any step, or use **Select common presets** to stage the common presets that suit this device in one click.
   Plugins only change when you apply at the end.
   Afterwards this device opens **All settings** first, and you can return to the guide at any time.
-- **Browse bundled presets and DSH tweaks offline**: search and combine ten bundled presets,
-  such as **Switch projects**, **Handle approvals and questions**,
-  **Understand this turn’s changes**, **Carry context over**, and **Trim the session list**,
-  plus a dedicated **DSH tweaks** section grouping lightweight DSH interaction, session, appearance,
-  shortcut, preset, and plugin-management tweaks with per-group tri-state toggles.
+- **Browse 13 bundled presets and 68 plugins offline**: search and combine thirteen bundled presets,
+  such as **Switch projects**, **Understand this turn’s changes**, **Read diagrams, code size, and papers**,
+  **Jot notes and assist replies**, **Voice dictation and text polish**, and **Trim the session list**,
+  organized across nine unified purpose groups (including **Voice and text processing**) shared with Atlas Universe.
+  Filter by DSH Map location or **Tweaks only**, toggle entire groups with tri-state switches,
+  and install or toggle standalone tools individually (kept out of group tri-state switches).
   Choosing **Review installation** checks compatible versions for the current DSH release line
   in a native confirmation dialog; choosing **Install and apply** installs and enables each package directly,
   saving staged device preferences in the same pass.
@@ -24,11 +25,11 @@ to configure independent DeepSeek Harness plugins by experience:
   Common presets and group switches skip them, and the guide keeps them to its **Speed up** step.
 - **Fold the presets**: select the **Your workspace** heading to fold the cards at the top.
   This device remembers your choice.
-- **Keep platform-specific settings out of the way**: settings whose plugin lists platforms
-  under `flags.platforms` in `atlas/settings.json`, such as `mobile` or `macos`,
-  wait in **Platform-specific settings** at the bottom of the page, one folded section per platform.
-  The section for this device comes first and unfolds.
-  On a computer, the guide and **Select common presets** leave out **Use DSH on a phone**.
+- **Show only plugins that suit this device**: settings and presets whose plugins declare `flags.platforms`
+  in `atlas/settings.json` (such as `mobile` or `macos`) appear directly in their purpose groups
+  with platform icons when they match this device, and stay hidden on other devices across the guide,
+  purpose groups, search, DSH Map counts, two-way locate, and Universe suggestions.
+  Use Atlas Universe to browse plugins made for other platforms.
 - **Discover settings from installed plugins automatically**: read `atlas/settings.json` directly
   from each installed package (without activating the plugin first) and present single-row switches,
   open-collection tri-state controls, `profile`- and `device`-scoped preference choices,

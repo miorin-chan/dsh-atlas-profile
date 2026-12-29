@@ -25,7 +25,7 @@ export interface SnapshotItem extends ParsedSettingItem {
   source: 'installed' | 'preset-fallback'
   rowState?: RowState; rowId?: string
   profileSaved: Record<string, SavedPreference>; profileWritable: Record<string, boolean>
-  imageUrl?: string; problem?: string; tweak?: boolean
+  imageUrl?: string; problem?: string; tweak?: boolean; standalone?: boolean
 }
 export interface StandaloneSnapshot {
   version: 1; locale: string
@@ -693,7 +693,7 @@ export function parseApplyCommand(input: unknown): ApplyCommand {
 export function parsePreviewInstallsCommand(input: unknown): PreviewInstallsCommand {
   const cmd = checkAllowedKeys(input, 'preview installs command', ['version', 'action', 'locale', 'owners'])
   if (cmd.version !== CONTRACT_VERSION || cmd.action !== 'preview-installs' || typeof cmd.locale !== 'string' || !cmd.locale.trim()
-    || !Array.isArray(cmd.owners) || !cmd.owners.length || cmd.owners.length > 64 || !cmd.owners.every(isPackageName)) {
+    || !Array.isArray(cmd.owners) || !cmd.owners.length || cmd.owners.length > 128 || !cmd.owners.every(isPackageName)) {
     throw Error('Invalid preview-installs command')
   }
   return { version: 1, action: 'preview-installs', locale: cmd.locale, owners: [...new Set(cmd.owners)] }

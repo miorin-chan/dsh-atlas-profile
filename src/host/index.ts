@@ -23,7 +23,7 @@ import {
 } from '../lib/planner.js'
 import {
   BUNDLED_PACKAGE_FALLBACKS, builtinCollections, bundledFallbackItems, bundledInstallInfo,
-  bundledPresets, fallbackFlagsOf, fallbackGroupOf, isTweakOwner, standardGroups,
+  bundledPresets, fallbackFlagsOf, fallbackGroupOf, isStandaloneOwner, isTweakOwner, standardGroups,
 } from '../lib/presets.js'
 import { canonicalGroup, fallbackLandmarkOf, fallbackSurfacesOf } from '../lib/surfaces.js'
 
@@ -211,6 +211,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
             ...(item.row !== undefined ? { rowState: rowStatus.rowState, ...(rowStatus.rowId ? { rowId: rowStatus.rowId } : {}) } : {}),
             ...(platforms ? { platforms } : {}), surface, ...(landmark ? { landmark } : {}), ...(cautions ? { cautions } : {}),
             ...(isTweakOwner(owner) ? { tweak: true } : {}),
+            ...(isStandaloneOwner(owner) ? { standalone: true } : {}),
             ...(okImg ? { image: item.image, imageUrl } : { image: undefined }),
             source: 'installed', profileSaved: saved, profileWritable: writable, ...(problem ? { problem } : {}),
           })
@@ -262,7 +263,14 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
       if (inv.statusByOwner.has(owner)) continue
       bundles[owner] = { owner, installed: false, enabled: false, rowState: 'absent', metaTitle: installInfo[owner]?.title ?? owner, metaDescription: installInfo[owner]?.description }
       for (const item of bundledFallbackItems(owner, locale)) {
-        items.push({ ...item, ...(isTweakOwner(owner) ? { tweak: true } : {}), source: 'preset-fallback', profileSaved: {}, profileWritable: {} })
+        items.push({
+          ...item,
+          ...(isTweakOwner(owner) ? { tweak: true } : {}),
+          ...(isStandaloneOwner(owner) ? { standalone: true } : {}),
+          source: 'preset-fallback',
+          profileSaved: {},
+          profileWritable: {},
+        })
       }
     }
     const cols = new Map<string, CollectionSpec>(builtinCollections(locale).map(c => [c.id, c]))

@@ -1,16 +1,21 @@
 import { prefersReducedMotion } from '@miorin/dsh-client-micro-ui/media'
 import { splitQualifiedId } from '../lib/contract.js'
+import { suits, type Platform } from '../lib/platform.js'
 import type { StandaloneSnapshot } from '../lib/planner.js'
 import { frame } from './glide.js'
 
 export const ownersOf = (members: readonly string[]) => [...new Set(members.map(id => splitQualifiedId(id).owner))]
 
-/** Every entry that stands for a package. */
-export function entriesOf({ items, problems, presets }: StandaloneSnapshot, owner: string): { selector: string; title: string }[] {
+/** Every entry visible on `device` that stands for a package. */
+export function entriesOf({ items, problems, presets }: StandaloneSnapshot, owner: string, device?: Platform): { selector: string; title: string }[] {
+  const byId = new Map(items.map(i => [i.id, i]))
+  const visible = items.filter(item => item.owner === owner && suits(item.platforms, device))
+  const visiblePresets = presets.filter(({ members }) =>
+    ownersOf(members).includes(owner) && members.every(id => suits(byId.get(id)?.platforms, device)))
   return [
-    ...items.filter(item => item.owner === owner).map(({ id, title }) => ({ selector: `[data-atlas-item="${id}"]`, title })),
+    ...visible.map(({ id, title }) => ({ selector: `[data-atlas-item="${id}"]`, title })),
     ...problems.filter(problem => problem.owner === owner).map(({ title }) => ({ selector: `[data-atlas-problem="${owner}"]`, title })),
-    ...presets.filter(({ members }) => ownersOf(members).includes(owner)).map(({ id, title }) => ({ selector: `[data-preset="${id}"]`, title })),
+    ...visiblePresets.map(({ id, title }) => ({ selector: `[data-preset="${id}"]`, title })),
   ]
 }
 

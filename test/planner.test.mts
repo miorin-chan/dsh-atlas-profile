@@ -361,7 +361,7 @@ test('searchPlan matches localized titles, keywords, option labels and package n
 test('bundled presets only name packages Profile can install offline, and the phone preset leaves desktop input alone', () => {
   const snap = makeSnapshot()
   const known = new Set(snap.items.map(item => item.id))
-  assert.deepEqual(snap.presets.map(p => p.id), ['projects', 'sidebar-inbox', 'background', 'archive', 'focus', 'changes', 'continue', 'session-list', 'models', 'mobile'])
+  assert.deepEqual(snap.presets.map(p => p.id), ['projects', 'sidebar-inbox', 'background', 'archive', 'focus', 'changes', 'continue', 'session-list', 'models', 'reading', 'notes', 'voice', 'mobile'])
   for (const preset of snap.presets) {
     for (const member of preset.members) assert.ok(known.has(member), member)
     const plan = evaluatePlan(snap, {}, togglePresetDraft(snap, {}, {}, preset.id, true))
@@ -370,6 +370,17 @@ test('bundled presets only name packages Profile can install offline, and the ph
   }
   const phone = snap.presets.find(p => p.id === 'mobile')!.members
   assert.ok(!phone.some(id => id.includes('composer')), 'composer plugins also change wide windows')
+
+  // Selecting the reading preset pulls in Mermaid's root row alongside chat and file subplugin rows (leaving markdown optional), Iceberg, and Resonance.
+  const readingPlan = evaluatePlan(snap, {}, togglePresetDraft(snap, {}, {}, 'reading', true))
+  assert.equal(readingPlan.canApply, true)
+  assert.deepEqual(readingPlan.changes.map(c => c.itemId).sort(), [
+    '@miorin/dsh-iceberg#enabled',
+    '@miorin/dsh-mermaid-render#chat',
+    '@miorin/dsh-mermaid-render#enabled',
+    '@miorin/dsh-mermaid-render#file',
+    '@miorin/dsh-resonance#enabled',
+  ])
 })
 
 test('a caution counts for whatever turns the setting on, including through what it requires', () => {
