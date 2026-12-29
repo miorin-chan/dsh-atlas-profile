@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.5 — 2026-12-28
+
+- Include **Desktop input** (`@miorin/dsh-desktop-input` `0.1.3`) in the bundled catalog
+  under **Writing and dictation**, **Read before turning on**, and the guide **Speed up** step.
+- Adopt shared client micro-UI and diagnostic formatting helpers from `@miorin/dsh-client-micro-ui` `0.1.1`
+  and `@miorin/dsh-plugin-manager-ui` `0.1.1`.
+
 ## 0.2.4 — 2026-12-28
 
 - Refresh the bundled catalog with the new patch versions of 48 plugins.
