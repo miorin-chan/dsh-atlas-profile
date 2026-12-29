@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.9 — 2026-12-29
+
+- Offer Workspace commands as a standalone switch with a workflow notice and a link to the commands menu.
+- Keep the independent developer recovery tool outside the Profile categories.
+
 ## 0.2.8 — 2026-12-29
 
 - Remove embedded leaf package versions and unticketed install fallbacks from the offline catalog snapshot.
