@@ -69,6 +69,7 @@
     "@miorin/dsh-dictation-refine",
     "@miorin/dsh-acp-agents",
     "@miorin/dsh-byo-service-hosts",
-    "@miorin/dsh-macos-window-projection"
+    "@miorin/dsh-macos-window-projection",
+    "@miorin/dsh-workspace-commands"
   ]
 }

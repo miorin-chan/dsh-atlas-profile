@@ -152,6 +152,7 @@ const SERIES_META: Readonly<Record<string, { purpose: string; surfaces: readonly
   '@miorin/dsh-workspace-switcher': { purpose: 'workspace', surfaces: ['none'] },
   '@miorin/dsh-workspace-title-badge': { purpose: 'workspace', surfaces: ['titlebar'] },
   '@miorin/dsh-workspace-after-archive': { purpose: 'workspace', surfaces: ['none'] },
+  '@miorin/dsh-workspace-commands': { purpose: 'workspace', surfaces: ['titlebar', 'composer', 'right'] },
   '@miorin/dsh-sideby-note': { purpose: 'workspace', surfaces: ['right', 'titlebar'] },
   '@miorin/dsh-resonance': { purpose: 'workspace', surfaces: ['right', 'chat'] },
   '@miorin/dsh-mermaid-render': { purpose: 'workspace', surfaces: ['chat', 'right'] },

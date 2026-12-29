@@ -9,7 +9,7 @@ import {
   restoreBaselineDraft, searchPlan, selectCommonPresetsDraft, selectItemDraft, toggleGroupDraft, togglePresetDraft,
   type StandaloneSnapshot,
 } from '../lib/planner.js'
-import { BUNDLED_PACKAGE_FALLBACKS, fallbackFlagsOf, isTweakOwner, standardGroups } from '../lib/presets.js'
+import { BUNDLED_PACKAGE_FALLBACKS, bundledFallbackItems, fallbackFlagsOf, isStandaloneOwner, isTweakOwner, standardGroups } from '../lib/presets.js'
 import { createStandaloneStore } from '../lib/standalone-store.js'
 
 function makeHostFixture(opts: {
@@ -102,8 +102,9 @@ function makeHostFixture(opts: {
   }
 }
 
-test('bundled catalog covers the 65 offered plugins (22 core + 38 tweaks + 5 standalone) across unified 9 purpose groups', () => {
-  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 65)
+test('bundled catalog covers 66 plugins (22 core + 38 tweaks + 6 standalone) across 9 purpose groups', () => {
+  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 66)
+  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).filter(isStandaloneOwner).length, 6)
   const groups = standardGroups('zh')
   assert.equal(groups.length, 9)
   assert.ok(groups.some(g => g.id === '@miorin/dsh-atlas-profile#voice' && g.title === '语音与文字处理'))
@@ -114,6 +115,19 @@ test('bundled catalog covers the 65 offered plugins (22 core + 38 tweaks + 5 sta
   assert.deepEqual(fallbackFlagsOf('@miorin/dsh-desktop-input', 'en').platforms, ['macos', 'windows', 'linux'])
   // Phone composer tweaks declare mobile platform so group switches never pull them in.
   for (const tweak of ['collapse', 'focus']) assert.deepEqual(fallbackFlagsOf(`@miorin/dsh-mobile-composer-${tweak}`, 'en').platforms, ['mobile'])
+})
+
+test('workspace commands is an independent switch with a notice and a menu landmark before installation', () => {
+  const owner = '@miorin/dsh-workspace-commands'
+  assert.ok(isStandaloneOwner(owner))
+  const [item] = bundledFallbackItems(owner, 'zh')
+  assert.equal(item.id, `${owner}#enabled`)
+  assert.equal(item.control, 'switch')
+  assert.equal(item.group, '@miorin/dsh-atlas-profile#workspace')
+  assert.deepEqual(item.surface, ['titlebar', 'composer', 'right'])
+  assert.equal(item.landmark?.anchor, 'workspace-commands')
+  assert.equal(item.cautions?.[0].kind, 'impact')
+  assert.deepEqual(item.options.map(o => o.target.enabled), [true, false])
 })
 
 test('previewInstalls resolves DSH release-line versions, issues per-owner tickets, and directly enables legacy and default-disabled bundles', async t => {
