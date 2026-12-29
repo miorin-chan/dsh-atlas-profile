@@ -160,9 +160,6 @@ const SERIES_META: Readonly<Record<string, { purpose: string; surfaces: readonly
   '@miorin/dsh-macos-window-projection': { purpose: 'workspace', surfaces: ['right'] },
   // activity
   '@miorin/dsh-activity-hub': { purpose: 'activity', surfaces: ['sidebar-bottom'] },
-  '@miorin/dsh-approval-inbox': { purpose: 'activity', surfaces: ['sidebar-bottom'] },
-  '@miorin/dsh-question-inbox': { purpose: 'activity', surfaces: ['sidebar-bottom', 'composer'] },
-  '@miorin/dsh-background-jobs-sidebar': { purpose: 'activity', surfaces: ['sidebar-bottom'] },
   '@miorin/dsh-collapsed-sidebar-status': { purpose: 'activity', surfaces: ['titlebar'] },
   '@miorin/dsh-session-sounds': { purpose: 'activity', surfaces: ['none'] },
   '@miorin/dsh-whale-post': { purpose: 'activity', surfaces: ['sidebar-bottom', 'chat'] },
@@ -232,7 +229,7 @@ const BUNDLED_LANDMARKS: Readonly<Record<string, LandmarkSpec>> = {
       ru: 'Внизу левой боковой панели. Здесь собираются одобрения, вопросы и фоновые задачи.',
     },
   },
-  '@miorin/dsh-approval-inbox#inbox': {
+  '@miorin/dsh-activity-hub#approval': {
     anchor: 'activity-hub',
     text: {
       en: 'Inside Activity hub at the bottom of the sidebar. Approve or reject tool requests in place.',
@@ -245,7 +242,7 @@ const BUNDLED_LANDMARKS: Readonly<Record<string, LandmarkSpec>> = {
       ru: 'В Центре активности внизу боковой панели. Одобряйте или отклоняйте запросы на месте.',
     },
   },
-  '@miorin/dsh-question-inbox#inbox': {
+  '@miorin/dsh-activity-hub#question': {
     anchor: 'activity-hub',
     text: {
       en: 'In Activity hub or below the message box. Answer agent questions without leaving your draft.',
@@ -258,7 +255,7 @@ const BUNDLED_LANDMARKS: Readonly<Record<string, LandmarkSpec>> = {
       ru: 'В Центре активности или под полем ввода — отвечайте на вопросы, не прерывая набор.',
     },
   },
-  '@miorin/dsh-background-jobs-sidebar#inbox': {
+  '@miorin/dsh-activity-hub#background-jobs': {
     anchor: 'activity-hub',
     text: {
       en: 'In Activity hub at the bottom of the sidebar. Lists running background jobs from all sessions.',

@@ -89,7 +89,7 @@ function Diagrams({ settings, t }: { settings: Settings; t: Translate }) {
 
 function optionOf(ev?: ItemEvaluation) {
   return ev && ev.item.control !== 'detail'
-    ? ev.previewOption ?? findMatchingOption(ev.item, ev.bundle.rowState === 'active', ev.savedPrefs, false)
+    ? ev.previewOption ?? findMatchingOption(ev.item, (ev.item.rowState ?? ev.bundle.rowState) === 'active', ev.savedPrefs, false)
     : undefined
 }
 
@@ -99,14 +99,14 @@ export function StandaloneLayoutPreview({ groupId, visibleItems, plan, t }: {
   if ((groupId !== LAYOUT_GROUP && groupId !== 'tweak:appearance') || !visibleItems.some(e => e.item.id === WIDE_ITEM || e.item.id === COLLAPSED_ITEM)) return null
   const on = (id: string) => optionOf(plan.items[id])?.target.enabled === true
   const wideEv = plan.items[WIDE_ITEM], wideOpt = optionOf(wideEv)
-  const wide = wideOpt ? wideOpt.target.enabled === true : wideEv?.bundle.rowState === 'active'
+  const wide = wideOpt ? wideOpt.target.enabled === true : (wideEv?.item.rowState ?? wideEv?.bundle.rowState) === 'active'
   return <div className="ap-layout-preview">
     <p className="ap-preview-title">{t('preview')}</p>
     <Diagrams t={t} settings={{
       collapsed: on(COLLAPSED_ITEM),
       quick: on('@miorin/dsh-workspace-switcher#enabled'),
       counts: on('@miorin/dsh-collapsed-sidebar-status#enabled'),
-      jobs: on('@miorin/dsh-background-jobs-sidebar#inbox') && on('@miorin/dsh-activity-hub#surface'),
+      jobs: on('@miorin/dsh-activity-hub#background-jobs') && on('@miorin/dsh-activity-hub#surface'),
       files: on('@miorin/dsh-preview-file-navigation#enabled'),
       badge: on('@miorin/dsh-workspace-title-badge#enabled'),
       wide,

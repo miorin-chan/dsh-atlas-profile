@@ -19,7 +19,13 @@ function makeSnapshot(installedStates: Record<string, BundleStatus['rowState']> 
   const bundles: Record<string, BundleStatus> = {}
   const items: SnapshotItem[] = []
   for (const owner of Object.keys(BUNDLED_PACKAGE_FALLBACKS)) {
-    const rowState = installedStates[owner] ?? 'absent'
+    const fallbackItems = bundledFallbackItems(owner, locale)
+    const hasPerItem = fallbackItems.some(item => Object.hasOwn(installedStates, item.id))
+    const baseState = installedStates[owner] ?? 'absent'
+    const itemStates = fallbackItems.map(item => installedStates[item.id] ?? baseState)
+    const rowState: BundleStatus['rowState'] = hasPerItem
+      ? (itemStates.includes('active') ? 'active' : itemStates.includes('disabled') ? 'disabled' : itemStates.includes('unselected') ? 'unselected' : 'absent')
+      : baseState
     const installed = rowState !== 'absent'
     bundles[owner] = {
       owner,
@@ -30,12 +36,14 @@ function makeSnapshot(installedStates: Record<string, BundleStatus['rowState']> 
       metaTitle: installInfo[owner].title,
       metaDescription: installInfo[owner].description,
     }
-    for (const item of bundledFallbackItems(owner, locale)) {
+    for (const item of fallbackItems) {
+      const itemRowState = item.row !== undefined ? (installedStates[item.id] ?? rowState) : undefined
       const saved = profileSaved[item.id] ?? {}
       const writable = Object.fromEntries(Object.keys(saved).map(k => [k, saved[k].state !== 'unavailable']))
       items.push({
         ...item,
         group: item.group ?? fallbackGroupOf(owner),
+        ...(item.row !== undefined ? { rowState: itemRowState, ...(itemRowState !== 'absent' ? { rowId: `row-${item.id}` } : {}) } : {}),
         source: installed ? 'installed' : 'preset-fallback',
         profileSaved: saved,
         profileWritable: writable,
@@ -104,17 +112,12 @@ test('missing preset members show a gap, never full on, and deduplicate shared h
   assert.equal(focus.actualState, 'partial')
   assert.deepEqual(focus.missingMembers, ['@miorin/dsh-session-title-history#enabled'])
 
-  // Turning on sidebar-inbox on an empty profile installs 3 collectors + 1 coalesced hub (4 total).
+  // Turning on sidebar-inbox on an empty profile installs 1 bundle (dsh-activity-hub) with 4 rows.
   const draft = togglePresetDraft(snap, {}, {}, 'sidebar-inbox', true)
   const plan = evaluatePlan(snap, {}, draft)
   assert.equal(plan.canApply, true)
-  assert.deepEqual(plan.installs.map(i => i.owner).sort(), [
-    '@miorin/dsh-activity-hub',
-    '@miorin/dsh-approval-inbox',
-    '@miorin/dsh-background-jobs-sidebar',
-    '@miorin/dsh-question-inbox',
-  ])
-  // Hub must be enabled BEFORE the collectors in topological order.
+  assert.deepEqual(plan.installs.map(i => i.owner), ['@miorin/dsh-activity-hub'])
+  // Hub root row (#surface) must be enabled BEFORE the subplugin rows in topological order.
   const hubIndex = plan.changes.findIndex(c => c.itemId === '@miorin/dsh-activity-hub#surface')
   assert.equal(hubIndex, 0)
   assert.equal(plan.changes[0].requiredBy.length, 3)
@@ -132,37 +135,38 @@ test('missing preset members show a gap, never full on, and deduplicate shared h
 
 test('manually installing a drafted missing package recalculates cleanly without phantom stale conflicts or reinstalls', () => {
   const hub = '@miorin/dsh-activity-hub'
-  const approval = '@miorin/dsh-approval-inbox'
-  const question = '@miorin/dsh-question-inbox'
-  const jobs = '@miorin/dsh-background-jobs-sidebar'
+  const surface = `${hub}#surface`
+  const jobs = `${hub}#background-jobs`
+  const approval = `${hub}#approval`
+  const question = `${hub}#question`
 
   const empty = makeSnapshot()
   const draft = togglePresetDraft(empty, {}, {}, 'sidebar-inbox', true)
-  assert.equal(evaluatePlan(empty, {}, draft).installs.length, 4)
+  assert.equal(evaluatePlan(empty, {}, draft).installs.length, 1)
 
-  // Case 1: user manually installs approval (enabled: false -> unselected) and hub (active).
-  const afterUnselected = makeSnapshot({ [hub]: 'active', [approval]: 'unselected' })
-  const plan1 = evaluatePlan(afterUnselected, {}, draft)
+  // Case 1: user manually installs hub with #surface + #background-jobs active and #approval/#question disabled.
+  const afterPartial = makeSnapshot({ [surface]: 'active', [jobs]: 'active', [approval]: 'disabled', [question]: 'disabled' })
+  const plan1 = evaluatePlan(afterPartial, {}, draft)
   assert.equal(plan1.canApply, true)
   assert.deepEqual(plan1.conflicts, [])
-  assert.deepEqual(plan1.installs.map(i => i.owner).sort(), [jobs, question])
-  const approvalCh = plan1.changes.find(c => c.owner === approval)!
+  assert.deepEqual(plan1.installs, [])
+  assert.deepEqual(plan1.changes.map(c => c.itemId).sort(), [approval, question])
+  const approvalCh = plan1.changes.find(c => c.itemId === approval)!
   assert.equal(approvalCh.enableChange, 'enable')
-  assert.equal(approvalCh.baselineRowState, 'unselected')
+  assert.equal(approvalCh.baselineRowState, 'disabled')
   assert.equal(approvalCh.baselineRowId, `row-${approval}`)
 
-  // Case 2: user manually installs AND enables approval (active) + hub (active) -> approval is satisfied and dropped cleanly.
-  const afterActive = makeSnapshot({ [hub]: 'active', [approval]: 'active' })
-  const plan2 = evaluatePlan(afterActive, {}, draft)
+  // Case 2: user manually enables #approval as well -> only #question remains.
+  const afterApproval = makeSnapshot({ [surface]: 'active', [jobs]: 'active', [approval]: 'active', [question]: 'disabled' })
+  const plan2 = evaluatePlan(afterApproval, {}, draft)
   assert.equal(plan2.canApply, true)
   assert.deepEqual(plan2.conflicts, [])
-  assert.deepEqual(plan2.installs.map(i => i.owner).sort(), [jobs, question])
-  assert.deepEqual(plan2.changes.map(c => c.owner).sort(), [jobs, question])
+  assert.deepEqual(plan2.changes.map(c => c.itemId), [question])
 
   // Case 3: installed package unexpectedly adds an extra dependency -> must still mark stale and block apply.
   const withExtraReq: StandaloneSnapshot = {
-    ...afterUnselected,
-    items: afterUnselected.items.map(i => i.owner !== approval ? i : {
+    ...afterPartial,
+    items: afterPartial.items.map(i => i.id !== approval ? i : {
       ...i,
       options: i.options.map(o => o.id !== 'on' ? o : {
         ...o,
@@ -172,7 +176,7 @@ test('manually installing a drafted missing package recalculates cleanly without
   }
   const plan3 = evaluatePlan(withExtraReq, {}, draft)
   assert.equal(plan3.canApply, false)
-  assert.ok(plan3.conflicts.some(c => c.kind === 'stale' && c.itemId === `${approval}#inbox` && c.reason === 'requires-changed'))
+  assert.ok(plan3.conflicts.some(c => c.kind === 'stale' && c.itemId === approval && c.reason === 'requires-changed'))
 })
 
 test('right panel selecting full then native leaves zero writes and detects silent override withdrawal', () => {
@@ -204,9 +208,7 @@ test('right panel selecting full then native leaves zero writes and detects sile
 
 test('open collection freezes members at selection time and ignores newly installed collectors', () => {
   const hub = '@miorin/dsh-activity-hub'
-  const approval = '@miorin/dsh-approval-inbox'
-  const question = '@miorin/dsh-question-inbox'
-  const snap = makeSnapshot({ [hub]: 'disabled', [approval]: 'disabled', [question]: 'disabled' })
+  const snap = makeSnapshot({ [hub]: 'disabled' })
 
   const draft = toggleCollectionDraft(snap, {}, {}, `${hub}#inbox`, true)
   // A 4th collector arrives while the user still holds the draft.

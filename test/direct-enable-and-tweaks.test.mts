@@ -102,8 +102,8 @@ function makeHostFixture(opts: {
   }
 }
 
-test('bundled catalog covers the 68 offered plugins (25 core + 38 tweaks + 5 standalone) across unified 9 purpose groups', () => {
-  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 68)
+test('bundled catalog covers the 65 offered plugins (22 core + 38 tweaks + 5 standalone) across unified 9 purpose groups', () => {
+  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 65)
   const groups = standardGroups('zh')
   assert.equal(groups.length, 9)
   assert.ok(groups.some(g => g.id === '@miorin/dsh-atlas-profile#voice' && g.title === '语音与文字处理'))
@@ -290,13 +290,13 @@ test('unified group toggle, incremental preset installs, restoreBaselineDraft an
   assert.ok(searchPlan(snap, '插件管理').itemIds.has('@miorin/dsh-plugin-search#enabled'))
   assert.ok(searchPlan(snap, '浮鲸传信').itemIds.has('@miorin/dsh-whale-post#enabled'))
 
-  // Incremental preset install accounting deduplicates shared dependencies (activity-hub + background-jobs-sidebar).
+  // Incremental preset install accounting deduplicates the shared activity-hub bundle.
   const inboxDraft = togglePresetDraft(snap, {}, {}, 'sidebar-inbox', true)
   const afterInbox = evaluatePlan(snap, {}, inboxDraft)
   const inboxEval = afterInbox.presets.find(p => p.preset.id === 'sidebar-inbox')!
   const bgEval = afterInbox.presets.find(p => p.preset.id === 'background')!
-  assert.equal(inboxEval.installOwners.length, 4)
-  assert.equal(bgEval.sharedInstallOwners.length, 2)
+  assert.equal(inboxEval.installOwners.length, 1)
+  assert.equal(bgEval.sharedInstallOwners.length, 1)
   assert.deepEqual(bgEval.additionalInstallOwners, ['@miorin/dsh-collapsed-sidebar-status', '@miorin/dsh-session-sounds'])
 
   // restoreBaselineDraft stages old values into draft without mutating host state.
@@ -304,17 +304,17 @@ test('unified group toggle, incremental preset installs, restoreBaselineDraft an
   assert.equal(Object.keys(restored).length, 1)
   assert.equal(restored['@miorin/dsh-session-title-history#enabled'].source, 'restore')
 
-  // Away from a phone, quick-select stages the common presets for every device that need no caution and leaves the others alone (10 packages including the hub).
+  // Away from a phone, quick-select stages the common presets for every device that need no caution and leaves the others alone (9 packages including the hub).
   const desktopPlan = evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {}, 'macos'))
   assert.equal(desktopPlan.canApply, true)
-  assert.equal(desktopPlan.installs.length, 10)
+  assert.equal(desktopPlan.installs.length, 9)
   assert.deepEqual(desktopPlan.presets.filter(p => p.previewState !== 'on').map(p => p.preset.id), ['sidebar-inbox', 'changes', 'continue', 'session-list', 'models', 'reading', 'notes', 'voice', 'mobile'])
-  assert.equal(evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {})).installs.length, 10)
+  assert.equal(evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {})).installs.length, 9)
 
-  // On a phone it adds the phone preset as well (13 packages), still with zero conflicts.
+  // On a phone it adds the phone preset as well (12 packages), still with zero conflicts.
   const allPresetsPlan = evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {}, 'mobile'))
   assert.equal(allPresetsPlan.canApply, true)
-  assert.equal(allPresetsPlan.installs.length, 13)
+  assert.equal(allPresetsPlan.installs.length, 12)
   assert.equal(allPresetsPlan.presets.find(p => p.preset.id === 'mobile')!.previewState, 'on')
 
   // Choosing every preset on top still has no conflict.

@@ -11,7 +11,7 @@ to configure independent DeepSeek Harness plugins by experience:
   Skip any step, or use **Select common presets** to stage the common presets that suit this device in one click.
   Plugins only change when you apply at the end.
   Afterwards this device opens **All settings** first, and you can return to the guide at any time.
-- **Browse 13 bundled presets and 68 plugins offline**: search and combine thirteen bundled presets,
+- **Browse 13 bundled presets and 65 plugins offline**: search and combine thirteen bundled presets,
   such as **Switch projects**, **Understand this turn’s changes**, **Read diagrams, code size, and papers**,
   **Jot notes and assist replies**, **Voice dictation and text polish**, and **Trim the session list**,
   organized across nine unified purpose groups (including **Voice and text processing**) shared with Atlas Universe.

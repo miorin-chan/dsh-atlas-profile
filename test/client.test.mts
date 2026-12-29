@@ -433,25 +433,17 @@ test('denied read access skips discovery reads and keeps read and install permis
 })
 
 test('mixed collection switch follows the clicked half, keyboard keys and suppresses drag clicks', async t => {
-  const inboxSnap = buildBundledSnap(['@miorin/dsh-activity-hub', '@miorin/dsh-approval-inbox'], { uncautioned: true })
-  const snap: StandaloneSnapshot = {
-    ...inboxSnap,
-    bundles: {
-      ...inboxSnap.bundles,
-      '@miorin/dsh-question-inbox': {
-        owner: '@miorin/dsh-question-inbox', installed: true, enabled: false, rowState: 'disabled', rowId: 'row-q', entryId: 'entry-q',
-      },
-    },
-    items: inboxSnap.items
-      .map(i => i.owner === '@miorin/dsh-question-inbox' ? { ...i, source: 'installed' as const } : i),
-  }
+  const snap = buildBundledSnap(
+    ['@miorin/dsh-activity-hub#surface', '@miorin/dsh-activity-hub#approval'],
+    { uncautioned: true },
+  )
   t.mock.method(globalThis, 'fetch', async () => Response.json(snap))
   const ui = await mount(t)
   const summary = () => ui.find('collection', '@miorin/dsh-activity-hub#inbox').findByProps({ className: 'ap-composite-switch' })
   const mixed = () => summary().findByProps({ role: 'checkbox' }).props
   const checked = () => summary().findByType('switch-stub' as any).props.checked
   const toggleQuestion = (next: boolean) => act(async () => {
-    ui.find('atlas-item', '@miorin/dsh-question-inbox#inbox').findByType('switch-stub' as any).props.onChange(next)
+    ui.find('atlas-item', '@miorin/dsh-activity-hub#question').findByType('switch-stub' as any).props.onChange(next)
   })
   const currentTarget = { getBoundingClientRect: () => ({ left: 100, width: 52 }) }
   const click = (clientX: number) => act(async () => mixed().onClick({ currentTarget, clientX, detail: 1, timeStamp: 110 }))
@@ -551,18 +543,25 @@ function buildBundledSnap(
   const bundles: StandaloneSnapshot['bundles'] = {}
   const itemsById = new Map<string, StandaloneSnapshot['items'][number]>()
   for (const owner of Object.keys(BUNDLED_PACKAGE_FALLBACKS)) {
-    const active = activeOwners.includes(owner)
+    const fallbackItems = bundledFallbackItems(owner, 'zh')
+    const hasPerItem = activeOwners.some(key => key.startsWith(`${owner}#`))
+    const ownerActive = activeOwners.includes(owner)
+    const active = ownerActive || hasPerItem
     const installed = active || Boolean(opts.extraBundles?.[owner]?.installed)
     bundles[owner] = {
       owner, installed: active, enabled: active, rowState: active ? 'active' : 'absent',
       ...(active ? { rowId: `row-${owner}`, entryId: `entry-${owner}` } : {}),
       metaTitle: installInfo[owner].title, metaDescription: installInfo[owner].description,
     }
-    for (const item of bundledFallbackItems(owner, 'zh')) {
+    for (const item of fallbackItems) {
+      const itemRowState = item.row !== undefined
+        ? (active ? (hasPerItem ? (activeOwners.includes(item.id) ? 'active' : 'disabled') : 'active') : 'absent')
+        : undefined
       itemsById.set(item.id, {
         ...item,
         group: canonicalGroup(item.group ?? fallbackGroupOf(owner), owner),
         surface: item.surface ?? fallbackSurfacesOf(owner),
+        ...(item.row !== undefined ? { rowState: itemRowState, ...(itemRowState !== 'absent' ? { rowId: `row-${item.id}` } : {}) } : {}),
         ...(isTweakOwner(owner) ? { tweak: true } : {}),
         ...(isStandaloneOwner(owner) ? { standalone: true } : {}),
         ...(owner === '@miorin/dsh-aggressive-sidebar' && active ? { imageUrl: '/api/dsh-atlas-profile/asset?owner=x&path=atlas/a.svg' } : {}),
@@ -819,7 +818,7 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
   const layoutItem = extraGroup('layout', '@community/custom-layout', '自定义外观扩展')
   let nextApplyResponse: ((cmd: { operations: Array<{ itemId: string; owner: string }> }) => unknown) | undefined
   let currentSnap: StandaloneSnapshot = {
-    ...buildBundledSnap(['@miorin/dsh-approval-inbox', '@miorin/dsh-activity-hub'], {
+    ...buildBundledSnap(['@miorin/dsh-activity-hub'], {
       uncautioned: true,
       extraBundles: {
         [inputItem.bundle.owner]: inputItem.bundle, [readItem.bundle.owner]: readItem.bundle,
@@ -956,14 +955,10 @@ test('standalone UI renders per-item outcomes, intercepts Escape in search, pres
     .findByProps({ className: 'ap-composite-switch' }).findByType('switch-stub' as any)
   assert.equal(inboxSwitch.props.disabled, true)
   await ro.unmount()
-  // Add a second installed disabled inbox member so collection renders KnobTriSwitch ('some') and stays disabled in read-only mode.
+  // Flip one installed inbox subplugin row to disabled so collection renders KnobTriSwitch ('some') and stays disabled in read-only mode.
   currentSnap = {
     ...currentSnap,
-    bundles: {
-      ...currentSnap.bundles,
-      '@miorin/dsh-question-inbox': { owner: '@miorin/dsh-question-inbox', installed: true, enabled: false, rowState: 'disabled', rowId: 'row-q', entryId: 'entry-q' },
-    },
-    items: currentSnap.items.map(i => i.owner === '@miorin/dsh-question-inbox' ? { ...i, source: 'installed' as const } : i),
+    items: currentSnap.items.map(i => i.id === '@miorin/dsh-activity-hub#question' ? { ...i, rowState: 'disabled' as const } : i),
   }
   const roMixed = await mount(t, ['pluginManager/setBundleEnabled'])
   const mixedBtn = roMixed.find('collection', '@miorin/dsh-activity-hub#inbox').findByProps({ role: 'checkbox' })
@@ -1869,6 +1864,11 @@ test('SpotlightOverlay mounts on shell.overlay, highlights exact landmarks or fa
       const on = enabledSet.has(o)
       s.bundles[o] = { ...s.bundles[o], enabled: on, rowState: on ? 'active' : 'disabled' }
     }
+    s.items = s.items.map(item => (
+      item.row !== undefined && owners.includes(item.owner)
+        ? { ...item, rowState: enabledSet.has(item.owner) ? 'active' : 'disabled' }
+        : item
+    ))
     return s
   }
   let cur = makeSnap()
