@@ -152,7 +152,7 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
     }
   }
 
-  async function refresh(nextLocale = locale): Promise<void> {
+  async function readCurrent(nextLocale = locale) {
     locale = nextLocale
     if (disposed || state.busy) return
     const turn = ++sequence
@@ -164,10 +164,14 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
       await prefs.refreshAll()
       if (disposed || turn !== sequence) return
       recompute({ mode: 'standalone', snapshot: reply, refreshing: false, error: state.error === 'load-failed' ? undefined : state.error, ...(state.error === 'load-failed' ? { errorDetail: undefined } : {}) })
+      // A failed or superseded read must never fall back to the last successful export.
+      return { snapshot: reply, devicePrefs: prefs.snapshot() }
     } catch (err) {
       if (!disposed && turn === sequence) publish({ ...state, mode: state.snapshot ? 'standalone' : 'failed', refreshing: false, error: state.error ?? 'load-failed', errorDetail: formatErrorDetail(err) })
     }
   }
+
+  async function refresh(nextLocale = locale): Promise<void> { await readCurrent(nextLocale) }
 
   function editDraft(fn: (snap: StandaloneSnapshot, dev: ClientPreferencesMap, draft: DraftState) => DraftState) {
     if (disposed || state.busy || state.refreshing || !state.snapshot || state.error === 'unverified') return
@@ -374,7 +378,7 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
   }
 
   return {
-    prefs, refresh, apply, previewInstalls, previewUniverse, installUniverse,
+    prefs, refresh, readCurrent, apply, previewInstalls, previewUniverse, installUniverse,
     selectItem: (id: string, opt: string) => editDraft((s, d, dr) => selectItemDraft(s, d, dr, id, opt)),
     togglePreset: (id: string, on: boolean) => editDraft((s, d, dr) => togglePresetDraft(s, d, dr, id, on)),
     selectRecommended: (device?: Platform) => editDraft((s, d, dr) => selectCommonPresetsDraft(s, d, dr, device)),
