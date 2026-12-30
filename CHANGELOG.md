@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.10 — 2026-12-30
+
+- Group mobile and plugin page controls into two bundles and retire the agent switch.
+  Keep both composer options opt-in.
+
 ## 0.2.9 — 2026-12-29
 
 - Offer Workspace commands as a standalone switch with a workflow notice and a link to the commands menu.
