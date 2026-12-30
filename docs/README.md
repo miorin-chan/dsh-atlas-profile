@@ -113,6 +113,21 @@ await inbox.apply()
 [安装即启用与小配置测试](../test/direct-enable-and-tweaks.test.mts)、[设备偏好测试](../test/device-editor.test.mts)、
 [平台归类测试](../test/platform.test.mts)与[客户端界面测试](../test/client.test.mts)。
 
+## 设置导出
+
+[全屏清单](../src/client/settings-export.tsx)通过原生 `Modal` 管理焦点与快捷键。
+打开和重新读取时，[客户端状态](../src/lib/standalone-store.ts)获取新快照并重新读取设备偏好。
+[文件生成](../src/lib/settings-export.ts)按条目绑定的插件行读取开关，只接受声明内的显式布尔值或枚举标识。
+枚举标识以英文字母、数字或下划线开头，其余字符还可使用点和连字符。
+预览和下载共用同一份 JSON 文本。
+
+文件的 `format` 为 `atlas-profile`，`version` 为 `1`，`exportedAt` 记录快照时间。
+`settings` 每行包含稳定的设置 `id`，开关行另有 `enabled`，偏好行另有 `preference`、`scope` 与 `value`。
+开关与偏好分别计数，插件标题、运行时行号、安装源和错误详情只用于本机判断或展示。
+
+设备读取与排除规则见[设备偏好测试](../test/device-editor.test.mts)和[快照测试](../test/planner.test.mts)。
+实际下载用工作区的 `node tools/atlas-leaf-pilot/settings-export.mts --shots` 验证。
+
 ## 构建产物
 
 `node scripts/build.mjs --check` 只核对产物，发现 `lib/` 中多余的 JavaScript 文件时失败。

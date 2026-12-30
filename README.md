@@ -51,6 +51,13 @@ or removing this plugin keeps your configuration intact.
 Select **Open Plugins** next to the heading to jump directly to DSH's native plugin manager.
 With Atlas Universe enabled, this link moves between Settings and Universe instead.
 
+## Export settings
+
+Select **Export settings** at the bottom of **All settings** to review saved switches and preferences in full screen.
+Device preferences are opt-in. Expand **File preview** to inspect your selection, then choose **Download JSON**.
+Press `Esc` to return with your draft intact.
+This version supports settings export only.
+
 ## Optional Atlas Universe integration
 
 When **Atlas Universe** (`@miorin/dsh-atlas-universe`) is enabled:
