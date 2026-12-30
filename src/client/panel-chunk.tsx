@@ -4,12 +4,12 @@
  * this module, and what only it needs, to `client.panel.js`.
  */
 
-import type { Context } from '@deepseek-ai/cordis'
+import type { PluginContext } from './index.js'
 import type {} from '@deepseek-ai/dsh-api-remote-access/client'
-import type { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { Button, IconRightUpOutlineRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { useEffect, useId, useRef, useSyncExternalStore } from 'react'
 import { createLazyTransportFetch } from '@miorin/dsh-http-bridge/client'
@@ -29,10 +29,6 @@ import { createSuggestionQueue, universeLink, useUniverse } from './universe.js'
 
 export { LABELS } from './labels.js'
 
-export type ClientContext = Pick<Context, 'effect' | 'inject'> & Partial<Pick<Context, 'get'>> & {
-  locale: LocaleRuntime
-  slots: SlotRegistry
-}
 export type SectionProps = PropsRuntime<'settings.section'>
 /** The service of Universe while that plugin runs. */
 export interface UniverseSource {
@@ -41,7 +37,7 @@ export interface UniverseSource {
 }
 
 /** The page keeps its draft, its guide and its suggestions while Settings is closed. */
-export function createProfile(ctx: ClientContext, universe: UniverseSource) {
+export function createProfile(ctx: PluginContext, universe: UniverseSource) {
   const t: Translate = ctx.locale.bind(PANEL_NS)
   const standalone = createStandaloneStore(
     (serviceKey, install) => ctx.inject([serviceKey], install),

@@ -5,6 +5,7 @@
  * page, its stores and its dictionaries when Settings first shows it.
  */
 
+import type { Context } from '@deepseek-ai/cordis'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { SettingsSectionIconOwnerProps } from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
@@ -13,7 +14,7 @@ import { PANEL_NS, section } from './identity.js'
 import { createLazyPart, LazyPanel, type PanelFile } from '@miorin/dsh-client-micro-ui/lazy-panel'
 import type { ProfileLabelKey } from './messages.js'
 import { NAV_LABELS } from './nav-labels.js'
-import type { ClientContext, SectionProps } from './panel-chunk.js'
+import type { SectionProps } from './panel-chunk.js'
 
 /** `panel-chunk.tsx`, which the build writes to `client.panel.js`. */
 declare const __DSH_LOAD_PANEL__: PanelFile<typeof import('./panel-chunk.js')>
@@ -22,7 +23,8 @@ const NS = 'dsh-atlas-profile'
 const SECTION_SLOT = 'settings.section'
 const ICON_SLOT = 'settings.section.icon'
 const OVERLAY_SLOT = 'shell.overlay'
-export const inject = ['locale', 'slots']
+export const inject = ['locale', 'slots'] satisfies (keyof Context)[]
+export type PluginContext = Pick<Context, (typeof inject)[number] | 'effect' | 'get' | 'inject'>
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -42,7 +44,7 @@ function AtlasSectionIcon({ size }: SettingsSectionIconOwnerProps) {
   </svg>
 }
 
-export function apply(ctx: ClientContext): void {
+export function apply(ctx: PluginContext): void {
   const t = ctx.locale.bind(NS)
   // Universe comes and goes on its own. Follow it from the start, so that the page knows it from its first moment.
   const universeListeners = new Set<() => void>()
@@ -53,7 +55,7 @@ export function apply(ctx: ClientContext): void {
     universe = next
     for (const listener of universeListeners) listener()
   }
-  ctx.inject(['atlasUniverse'], scope => {
+  ctx.inject(['atlasUniverse'], (scope: Pick<Context, 'get'>) => {
     const svc = scope.get('atlasUniverse')
     setUniverse(svc)
     return () => { if (universe === svc) setUniverse(undefined) }

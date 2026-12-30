@@ -28,7 +28,14 @@ import {
 import { canonicalGroup, fallbackLandmarkOf, fallbackSurfacesOf } from '../lib/surfaces.js'
 
 export const name = '@miorin/dsh-atlas-profile'
-export const inject = ['pluginManager', 'profileContext']
+export const inject = ['pluginManager', 'profileContext'] satisfies (keyof Context | 'profileContext')[]
+type Injected = (typeof inject)[number]
+type PluginContext = Pick<Context, Extract<Injected, keyof Context> | 'effect' | 'inject' | 'provide'> & {
+  // @deepseek-ai/dsh-app-boot exposes these paths through ProfileContext at startup.
+  get(key: Injected & 'profileContext'): { readonly dir: string; readonly installAnchor: string } | undefined
+  get(key: `atlas:${string}`): unknown
+}
+
 const MAX_POST_BYTES = 64 * 1024
 
 function safeMeta(raw: unknown, locale: string, fallback: string): string {
@@ -106,7 +113,7 @@ function singleRow(s: BundleStatus): { state: 'unselected' | 'disabled' | 'activ
   return { state: s.rowState, rowId: s.rowId, entry: s.entryId as PluginEntryId }
 }
 
-export function apply(ctx: Context): void {
+export function apply(ctx: PluginContext): void {
   ctx.provide('atlasSettings', atlasSettings(ctx, owner => {
     const { installAnchor, dir } = ctx.get('profileContext')!
     const { resolveBundleDir } = createRequire(installAnchor)('@deepseek-ai/dsh-app-boot')
@@ -114,7 +121,7 @@ export function apply(ctx: Context): void {
   }))
 }
 
-export function atlasSettings(ctx: Context, root: (owner: string) => string) {
+export function atlasSettings(ctx: PluginContext, root: (owner: string) => string) {
   const pm = ctx.pluginManager
   let active = true
   const universeTickets = new Map<string, { spec: string; version: string; registry?: string; expectedRegistry?: string; at: number }>()
@@ -983,7 +990,7 @@ export function atlasSettings(ctx: Context, root: (owner: string) => string) {
 
   // ---- HTTP routes ----
 
-  ctx.inject?.(['connection'], scope => {
+  ctx.inject?.(['connection'], (scope: Pick<Context, 'connection' | 'effect'>) => {
     const noStore = { 'Cache-Control': 'no-store' }
     registerFetchRoutes(scope, [
       {
