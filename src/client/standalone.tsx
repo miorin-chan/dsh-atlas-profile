@@ -21,6 +21,7 @@ import { entriesOf, ownersOf, point } from './locate.js'
 import type { ProfileLabelKey, Translate } from './messages.js'
 import { PlatformIcon } from '@miorin/dsh-client-micro-ui/platform-icon'
 import { LAYOUT_PREVIEW_ITEMS, StandaloneLayoutPreview } from './preview.js'
+import { SettingsExport } from './settings-export.js'
 import type { Spotlight } from './spotlight.js'
 import { Suggestions } from './suggestions.js'
 import { TIPS, TipSection, type Tip, type TipAction } from './tips.js'
@@ -810,6 +811,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
         })}
       </div>
     </section>}
+    <SettingsExport store={store} t={t} device={device} disabled={locked} hasDraft={Object.keys(state.draft).length > 0} />
     {bar()}
   </>
 }
