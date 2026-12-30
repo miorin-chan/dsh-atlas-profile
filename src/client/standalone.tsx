@@ -603,9 +603,10 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
         onQuickCommon={canQuickSelect ? () => { store.selectRecommended(device); go(REVIEW_STEP) } : undefined}
         onBrowseAll={() => { arrive.current = 'view'; guide.finish() }}
         go={next => go(next)}
-        onDeclineStep={(stepId, activeIds) => {
+        onDeclineStep={(stepId, activeIds, pendingPrefIds) => {
           guide.setDeclined(stepId, true)
           if (activeIds.length) store.toggleGroup(activeIds, false, `decline:${stepId}`)
+          for (const id of pendingPrefIds) store.revertItem(id)
         }}
         onClearDecline={stepId => guide.setDeclined(stepId, false)}
         tipAction={(tipItem, onScreen) => tipAction(tipItem, onScreen, false)}

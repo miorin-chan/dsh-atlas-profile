@@ -1357,7 +1357,8 @@ test('the guide ends by introducing every plugin that changes habits, with none 
   await act(async () => ui.find('atlas-guide-start', '').props.onClick())
   assert.deepEqual(ui.values('atlas-step'), ['projects', 'waiting', 'writing', 'wrap-up', 'agents', 'window', 'boost-sidebar', 'review'])
 
-  // Two pages share one place in the stepper. Each plugin stands on one of them, with its notice.
+  // Three pages share one place in the stepper. Each plugin stands on one of them, with its notice.
+  const watched = '@miorin/dsh-watched-sessions', skin = '@miorin/dsh-claudelike-ui', motion = '@miorin/dsh-reduce-motion'
   const cards = () => ui.values('atlas-boost').map(owner => {
     const card = ui.find('atlas-boost', owner)
     assert.equal(card.findAllByProps({ className: 'ap-caution' }).length, 1, owner)
@@ -1367,16 +1368,24 @@ test('the guide ends by introducing every plugin that changes habits, with none 
   await ui.step('boost-sidebar')
   assert.match(ui.text(), /现在开始要加速了！/)
   const first = cards()
+  assert.ok(first.includes(watched))
   await ui.click('next')
   assert.deepEqual(ui.values('atlas-guide'), ['boost-window'])
   assert.equal(ui.find('atlas-step', 'boost-sidebar').props['aria-current'], 'step')
   const second = cards()
+  await ui.click('next')
+  assert.deepEqual(ui.values('atlas-guide'), ['boost-appearance'])
+  assert.equal(ui.find('atlas-step', 'boost-sidebar').props['aria-current'], 'step')
+  const third = cards()
+  assert.deepEqual(third.sort(), [skin, motion].sort())
   const expected = snap.items.filter(i => i.owner !== trial && i.cautions && (!i.platforms || i.platforms.includes('macos'))).map(i => i.owner)
-  assert.deepEqual([...first, ...second].sort(), [...new Set(expected)].sort())
+  assert.deepEqual([...first, ...second, ...third].sort(), [...new Set(expected)].sort())
   assert.ok(first.includes(pin) && second.includes(keys))
   assert.ok(!ui.values('action').includes('review'), 'nothing is drafted')
 
   // A choice is drafted, counted under the shared step, and taken back by the negative answer.
+  await ui.click('back')
+  assert.deepEqual(ui.values('atlas-guide'), ['boost-window'])
   await act(async () => ui.find('atlas-boost', keys).findByType('switch-stub' as any).props.onChange(true))
   assert.equal(ui.find('atlas-boost', keys).props['data-on'], '')
   assert.match(JSON.stringify(ui.find('atlas-step', 'boost-sidebar').findByType('small').props.children), /1/)
@@ -1384,9 +1393,21 @@ test('the guide ends by introducing every plugin that changes habits, with none 
   assert.equal(ui.find('atlas-boost', keys).props['data-on'], undefined)
   assert.ok(!ui.values('action').includes('review'))
 
-  // Skipping from the first page passes the second one too.
+  // Enabling watched sessions unlocks its default view inline, and declining clears both.
   await ui.click('back')
   assert.deepEqual(ui.values('atlas-guide'), ['boost-sidebar'])
+  const watchedCard = () => ui.find('atlas-boost', watched)
+  assert.deepEqual(watchedCard().findAll(n => typeof n.type === 'string' && n.props['data-atlas-item']).map(n => n.props['data-atlas-item']), [`${watched}#enabled`])
+  await act(async () => watchedCard().findByType('switch-stub' as any).props.onChange(true))
+  assert.deepEqual(watchedCard().findAll(n => typeof n.type === 'string' && n.props['data-atlas-item']).map(n => n.props['data-atlas-item']), [`${watched}#enabled`, `${watched}#default-view`])
+  assert.equal(watchedCard().findAllByProps({ className: 'ap-caution' }).length, 1, 'one notice for the package')
+  await act(async () => watchedCard().findByProps({ 'data-option': 'attention' }).props.onClick())
+  assert.ok(ui.values('action').includes('review'))
+  await act(async () => ui.find('atlas-step-none', 'boost-sidebar').props.onClick())
+  assert.equal(watchedCard().props['data-on'], undefined)
+  assert.ok(!ui.values('action').includes('review'), 'declining clears both the switch and the device preference')
+
+  // Skipping from the first page passes the second and third ones too.
   await ui.click('skip')
   assert.deepEqual(ui.values('atlas-guide'), ['review'])
 })
@@ -1787,6 +1808,15 @@ test('settings users should read about first wait in a section of their own, out
   for (const id of forPhones) assert.ok(!ui.values('atlas-item').includes(id))
   assert.deepEqual([...inside('impact', 'atlas-item'), `${trial}#enabled`].sort(), [...cautionedHere].sort())
   assert.deepEqual(inside('impact', 'preset'), ['sidebar-inbox'])
+  assert.ok(ui.find('atlas-presets', '').findAll(node => typeof node.type === 'string' && node.props['data-preset'] === 'session-list').length === 1)
+  for (const id of [
+    '@miorin/dsh-claudelike-ui#enabled',
+    '@miorin/dsh-watched-sessions#enabled',
+    '@miorin/dsh-watched-sessions#default-view',
+    '@miorin/dsh-reduce-motion#enabled',
+  ]) {
+    assert.ok(inside('impact', 'atlas-item').includes(id), id)
+  }
   for (const attribute of ['atlas-item', 'preset']) {
     const all = ui.values(attribute)
     assert.equal(new Set(all).size, all.length, attribute)

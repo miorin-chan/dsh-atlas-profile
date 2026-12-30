@@ -26,8 +26,9 @@ interface StepBase { id: string; label: ProfileLabelKey }
 interface AskingStep extends StepBase { ask: ProfileLabelKey; why: ProfileLabelKey; noneLabel: ProfileLabelKey; tip?: TipId }
 /** Offers what it lists, as long as nothing there has to be read about first. */
 interface QuestionStep extends AskingStep { kind: 'question'; items: readonly string[]; presets: readonly string[] }
-/** Introduces every plugin that changes familiar actions, found by its flag: those of the sidebar, or all others. */
-interface BoostStep extends AskingStep { kind: 'boost'; sidebar: boolean }
+/** Introduces every plugin that changes familiar actions, found by its flag: sidebar, window/shortcuts, or appearance/motion. */
+type BoostGroup = 'sidebar' | 'window' | 'appearance'
+interface BoostStep extends AskingStep { kind: 'boost'; group: BoostGroup }
 interface ReviewStep extends StepBase { kind: 'review' }
 type Step = QuestionStep | BoostStep | ReviewStep
 
@@ -38,8 +39,9 @@ export const STEPS: readonly Step[] = [
   { kind: 'question', id: 'wrap-up', label: 'stepWrapUp', ask: 'askWrapUp', why: 'whyWrapUp', noneLabel: 'noneWrapUp', items: [], presets: ['archive', 'focus', 'continue'], tip: 'archive' },
   { kind: 'question', id: 'agents', label: 'stepAgents', ask: 'askAgents', why: 'whyAgents', noneLabel: 'noneAgents', items: [ACP_ITEM], presets: ['models'], tip: 'repeat' },
   { kind: 'question', id: 'window', label: 'stepWindow', ask: 'askWindow', why: 'whyWindow', noneLabel: 'noneWindow', items: [WIDE_ITEM, LIST_VIEW_ITEM], presets: ['session-list', 'mobile'], tip: 'unread' },
-  { kind: 'boost', id: 'boost-sidebar', label: 'stepBoost', ask: 'askBoostSidebar', why: 'whyBoostSidebar', noneLabel: 'noneBoost', sidebar: true },
-  { kind: 'boost', id: 'boost-window', label: 'stepBoost', ask: 'askBoostWindow', why: 'whyBoostWindow', noneLabel: 'noneBoost', sidebar: false },
+  { kind: 'boost', id: 'boost-sidebar', label: 'stepBoost', ask: 'askBoostSidebar', why: 'whyBoostSidebar', noneLabel: 'noneBoost', group: 'sidebar' },
+  { kind: 'boost', id: 'boost-window', label: 'stepBoost', ask: 'askBoostWindow', why: 'whyBoostWindow', noneLabel: 'noneBoost', group: 'window' },
+  { kind: 'boost', id: 'boost-appearance', label: 'stepBoost', ask: 'askBoostAppearance', why: 'whyBoostAppearance', noneLabel: 'noneBoostAppearance', group: 'appearance' },
   { kind: 'review', id: 'review', label: 'stepReview' },
 ]
 export const REVIEW_STEP = STEPS.length - 1
@@ -61,6 +63,12 @@ const editable = (ev: ItemEvaluation, plan: EvaluatedPlan) => !ev.item.problem
 
 const inSidebar = ({ item }: ItemEvaluation) => Boolean(item.surface?.[0]?.startsWith('sidebar-'))
 
+function boostGroupOf(ev: ItemEvaluation): BoostGroup {
+  if (inSidebar(ev)) return 'sidebar'
+  if (ev.item.group === LAYOUT_GROUP) return 'appearance'
+  return 'window'
+}
+
 /** What a step offers on this device. Settings still being tried out never appear in the guide. */
 function choicesOf(step: Step, plan: EvaluatedPlan, device: Platform | undefined): Choices {
   switch (step.kind) {
@@ -73,7 +81,7 @@ function choicesOf(step: Step, plan: EvaluatedPlan, device: Platform | undefined
     }
     case 'boost': return {
       items: Object.values(plan.items).filter(ev => ev.item.cautions && cautionKind(ev.cautioned) === 'impact' && ev.item.control !== 'detail'
-        && inSidebar(ev) === step.sidebar && suits(ev.item.platforms, device) && editable(ev, plan))
+        && boostGroupOf(ev) === step.group && suits(ev.item.platforms, device) && editable(ev, plan))
         // The larger features lead, and small tweaks follow.
         .sort((a, b) => Number(Boolean(a.item.tweak)) - Number(Boolean(b.item.tweak))),
       presets: [],
@@ -129,7 +137,7 @@ export function GuideView({
   lastApplied?: AppliedSummary; askRef: Ref<HTMLHeadingElement>
   onStart: () => void; onQuickCommon?: () => void; onBrowseAll: () => void
   go: (step: number) => void
-  onDeclineStep: (stepId: string, activeItemIds: readonly string[]) => void
+  onDeclineStep: (stepId: string, activeItemIds: readonly string[], pendingPrefIds: readonly string[]) => void
   onClearDecline: (stepId: string) => void
   renderPreset: (preset: PresetEvaluation, hover?: { onEnter: () => void; onLeave: () => void; onToggle?: () => void }) => ReactNode
   /** `noted` adds what its plugin asks users to know. */
@@ -345,8 +353,10 @@ export function GuideView({
     ...presets.flatMap(p => p.preset.members.filter(id => plan.items[id] && isOn(plan.items[id]))),
     ...items.filter(isOn).map(ev => ev.item.id),
   ]
-  const activeItemNames = [...new Set(activeStepItemIds)].map(id => plan.items[id]?.item.title ?? id)
-  const noneActive = activeStepItemIds.length === 0
+  const pendingPrefIds = items.filter(ev => ev.pending && !ev.item.scopes.enabled).map(ev => ev.item.id)
+  const declineIds = [...new Set([...activeStepItemIds, ...pendingPrefIds])]
+  const activeItemNames = declineIds.map(id => plan.items[id]?.item.title ?? id)
+  const noneActive = declineIds.length === 0
   const noneSelected = Boolean(declined[step.id]) && noneActive
 
   const selectedSurfaces: SurfaceId[] = [...new Set([
@@ -391,7 +401,7 @@ export function GuideView({
             }))}
           </div>}
           <button type="button" className="ap-none-card" data-atlas-step-none={step.id} aria-pressed={noneSelected}
-            disabled={busy} onClick={() => onDeclineStep(step.id, [...new Set(activeStepItemIds)])}>
+            disabled={busy} onClick={() => onDeclineStep(step.id, [...new Set(activeStepItemIds)], pendingPrefIds)}>
             <span className="ap-none-box" aria-hidden="true">{noneSelected && <IconCheckOutlineRegular size={12} />}</span>
             <span className="ap-none-copy">
               <strong>{t(step.noneLabel)}</strong>

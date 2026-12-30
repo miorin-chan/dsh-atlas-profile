@@ -225,8 +225,19 @@ export function selectItemDraft(
   const opt = c && c.item.control !== 'detail' && !c.item.problem ? c.item.options.find(o => o.id === optionId) : undefined
   if (!c || !opt) return draft
   const next: DraftState = { ...draft }
+  const dropSiblingDeviceDrafts = (targetDraft: DraftState) => {
+    if (opt.target.enabled !== false) return
+    const mod = rowModuleName(c.item.owner, c.item.row)
+    for (const peer of snapshot.items) {
+      if (peer.id !== itemId && peer.owner === c.item.owner && rowModuleName(peer.owner, peer.row) === mod
+        && peer.scopes.device && !peer.scopes.enabled && !peer.scopes.profile) {
+        delete targetDraft[peer.id]
+      }
+    }
+  }
   if (targetMatches(opt.target, c.bundle.rowState === 'active', c.saved, true) && requiresMet(opt, ctx, 'actual')) {
     delete next[itemId]
+    dropSiblingDeviceDrafts(next)
     return next
   }
   const order = Object.values(draft).reduce((m, e) => Math.max(m, e.order), 0) + 1
@@ -240,6 +251,7 @@ export function selectItemDraft(
     ...(epoch !== undefined ? { baselineBindingEpoch: epoch } : {}),
     baselineProfilePrefs, baselineDevicePrefs, baselineTarget: { ...opt.target }, baselineRequires: opt.requires.map(r => ({ ...r })),
   }
+  dropSiblingDeviceDrafts(next)
   return next
 }
 

@@ -84,10 +84,10 @@
   并随 DSH 主题 token 同步深浅配色。
 
 - **导览与小贴士**（[guide.tsx](../src/client/guide.tsx)、
-  [guide-state.ts](../src/client/guide-state.ts) 与 [tips.tsx](../src/client/tips.tsx)）：
-  导览的步骤是一张静态表，包含 6 个 `question` 步（`projects`、`waiting`、`writing`、
-  `wrap-up`、`agents`、`window`），列出预设、设置 ID 和小贴士；两个 `boost` 步没有名单，
-  `choicesOf` 从草稿规划里取出适合本设备的「须知」设置，按首个位置是否在侧栏分到两页。
+  [guide-state.ts](../src/client/guide-state.ts) 与 [tips.tsx](../src/client/tips.tsx)）：导览的步骤是一张静态表，
+  包含 6 个 `question` 步（`projects`、`waiting`、`writing`、`wrap-up`、`agents`、`window`），列出预设、
+  设置 ID 和小贴士；三个 `boost` 步没有名单，`choicesOf` 从草稿规划里取出适合本设备的「须知」设置，
+  按侧栏（`boost-sidebar`）、窗口与操作（`boost-window`）、整体主题与动效（`boost-appearance`）分到三页。
   `label` 相同的步骤在步骤条里合为一格。各步沿用「全部设置」的渲染函数、草稿与操作栏。
   视图、步骤和当前小贴士保存在客户端实例中，「设置」与万物里的两份页面共用。
   写入本机的有三项：以后直接打开全部设置（`dsh.atlas-profile.view.v1`）、不再提示安装万物
