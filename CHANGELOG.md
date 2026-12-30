@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.11 — 2026-12-30
+
+- Recognize `@miorin/dsh-shortcut-swap` in shortcut settings.
+
 ## 0.2.10 — 2026-12-30
 
 - Group mobile and plugin page controls into two bundles and retire the agent switch.

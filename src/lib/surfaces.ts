@@ -177,7 +177,7 @@ const SERIES_META: Readonly<Record<string, { purpose: string; surfaces: readonly
   '@miorin/dsh-session-fade': { purpose: 'layout', surfaces: ['chat'] },
   // shortcuts
   '@miorin/dsh-close-shortcuts': { purpose: 'shortcuts', surfaces: ['none'] },
-  '@miorin/dsh-sidebar-shortcut-swap': { purpose: 'shortcuts', surfaces: ['pages', 'none'] },
+  '@miorin/dsh-shortcut-swap': { purpose: 'shortcuts', surfaces: ['pages', 'none'] },
   '@miorin/dsh-quiet-context-menu': { purpose: 'shortcuts', surfaces: ['none'] },
   '@miorin/dsh-mobile-utilities': { purpose: 'shortcuts', surfaces: ['mobile', 'composer'] },
   // agents
