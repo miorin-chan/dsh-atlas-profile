@@ -102,19 +102,19 @@ function makeHostFixture(opts: {
   }
 }
 
-test('bundled catalog covers 66 plugins (22 core + 38 tweaks + 6 standalone) across 9 purpose groups', () => {
-  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 66)
+test('bundled catalog covers 59 plugins (20 core + 33 tweaks + 6 standalone) across 9 purpose groups', () => {
+  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 59)
   assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).filter(isStandaloneOwner).length, 6)
   const groups = standardGroups('zh')
   assert.equal(groups.length, 9)
   assert.ok(groups.some(g => g.id === '@miorin/dsh-atlas-profile#voice' && g.title === '语音与文字处理'))
   const tweakOwners = Object.keys(BUNDLED_PACKAGE_FALLBACKS).filter(isTweakOwner)
-  assert.equal(tweakOwners.length, 38)
+  assert.equal(tweakOwners.length, 33)
   // Desktop input is a core multi-platform plugin in #voice with a workflow notice, not a tweak.
   assert.equal(isTweakOwner('@miorin/dsh-desktop-input'), false)
   assert.deepEqual(fallbackFlagsOf('@miorin/dsh-desktop-input', 'en').platforms, ['macos', 'windows', 'linux'])
-  // Phone composer tweaks declare mobile platform so group switches never pull them in.
-  for (const tweak of ['collapse', 'focus']) assert.deepEqual(fallbackFlagsOf(`@miorin/dsh-mobile-composer-${tweak}`, 'en').platforms, ['mobile'])
+  const mobile = bundledFallbackItems('@miorin/dsh-mobile-utilities', 'en')
+  assert.deepEqual(mobile.filter(i => i.cautions).map(i => i.localId).sort(), ['composer-collapse', 'composer-focus'])
 })
 
 test('workspace commands is an independent switch with a notice and a menu landmark before installation', () => {
@@ -124,7 +124,7 @@ test('workspace commands is an independent switch with a notice and a menu landm
   assert.equal(item.id, `${owner}#enabled`)
   assert.equal(item.control, 'switch')
   assert.equal(item.group, '@miorin/dsh-atlas-profile#workspace')
-  assert.deepEqual(item.surface, ['titlebar', 'composer', 'right'])
+  assert.deepEqual(item.surface, ['titlebar', 'right'])
   assert.equal(item.landmark?.anchor, 'workspace-commands')
   assert.equal(item.cautions?.[0].kind, 'impact')
   assert.deepEqual(item.options.map(o => o.target.enabled), [true, false])
@@ -333,10 +333,10 @@ test('unified group toggle, incremental preset installs, restoreBaselineDraft an
   assert.deepEqual(desktopPlan.presets.filter(p => p.previewState !== 'on').map(p => p.preset.id), ['sidebar-inbox', 'changes', 'continue', 'session-list', 'models', 'reading', 'notes', 'voice', 'mobile'])
   assert.equal(evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {})).installs.length, 9)
 
-  // On a phone it adds the phone preset as well (12 packages), still with zero conflicts.
+  // On a phone the three extra features share a single installation.
   const allPresetsPlan = evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {}, 'mobile'))
   assert.equal(allPresetsPlan.canApply, true)
-  assert.equal(allPresetsPlan.installs.length, 12)
+  assert.equal(allPresetsPlan.installs.length, desktopPlan.installs.length + 1)
   assert.equal(allPresetsPlan.presets.find(p => p.preset.id === 'mobile')!.previewState, 'on')
 
   // Choosing every preset on top still has no conflict.
@@ -370,19 +370,18 @@ test('installed settings carry their own cautions, and versions without flags ke
 test('an installed declaration decides the platforms, and one without the flag keeps the bundled platforms', async t => {
   const host = makeHostFixture()
   t.after(() => host.close())
-  const swipe = '@miorin/dsh-mobile-swipe-back', sidebar = '@miorin/dsh-mobile-full-sidebar'
-  // An older swipe back release lacks the flag. A full-width sidebar build claims macOS instead of phones.
-  host.seedInstalled(swipe, raw => { delete raw.flags })
+  const phone = '@miorin/dsh-mobile-utilities', sidebar = '@miorin/dsh-close-shortcuts'
+  host.seedInstalled(phone, raw => { delete raw.flags })
   host.seedInstalled(sidebar, raw => { raw.flags = { platforms: ['macos'] } })
   const snap: StandaloneSnapshot = await host.svc.snapshot('zh')
   const setting = (id: string) => snap.items.find(i => i.id === id)
-  assert.equal(setting(`${swipe}#enabled`)?.source, 'installed')
-  assert.deepEqual(setting(`${swipe}#enabled`)?.platforms, ['mobile'])
+  assert.equal(setting(`${phone}#surface`)?.source, 'installed')
+  assert.deepEqual(setting(`${phone}#surface`)?.platforms, ['mobile'])
   assert.deepEqual(setting(`${sidebar}#enabled`)?.platforms, ['macos'])
 
   // An invalid platform only takes down that package's settings.
   host.seedInstalled(sidebar, raw => { raw.flags = { platforms: ['ios'] } })
   const broken: StandaloneSnapshot = await host.svc.snapshot('zh')
   assert.equal(broken.items.some(i => i.id === `${sidebar}#enabled` && i.source === 'installed'), false)
-  assert.deepEqual(broken.items.find(i => i.id === `${swipe}#enabled`)?.platforms, ['mobile'])
+  assert.deepEqual(broken.items.find(i => i.id === `${phone}#surface`)?.platforms, ['mobile'])
 })

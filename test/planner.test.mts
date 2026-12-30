@@ -379,8 +379,13 @@ test('bundled presets only name packages Profile can install offline, and the ph
     assert.equal(plan.canApply, true, preset.id)
     assert.deepEqual(plan.conflicts, [], preset.id)
   }
-  const phone = snap.presets.find(p => p.id === 'mobile')!.members
-  assert.ok(!phone.some(id => id.includes('composer')), 'composer plugins also change wide windows')
+  assert.deepEqual(snap.presets.find(p => p.id === 'models')!.members, [
+    '@miorin/dsh-model-presets#enabled', '@miorin/dsh-workspace-default-preset#enabled',
+  ])
+  const phone = evaluatePlan(snap, {}, togglePresetDraft(snap, {}, {}, 'mobile', true))
+  assert.deepEqual(phone.changes.map(c => c.itemId).sort(), [
+    'full-sidebar', 'ios-top-clearance', 'surface', 'swipe-back',
+  ].map(id => `@miorin/dsh-mobile-utilities#${id}`), 'the shared root is needed, both composer changes stay opt-in')
 
   // Selecting the reading preset pulls in Mermaid's root row alongside chat and file subplugin rows (leaving markdown optional), Iceberg, and Resonance.
   const readingPlan = evaluatePlan(snap, {}, togglePresetDraft(snap, {}, {}, 'reading', true))
@@ -395,7 +400,7 @@ test('bundled presets only name packages Profile can install offline, and the ph
 })
 
 test('a caution counts for whatever turns the setting on, including through what it requires', () => {
-  const base = '@x/base', user = '@x/user', plain = '@x/plain', phone = '@miorin/dsh-mobile-swipe-back'
+  const base = '@x/base', user = '@x/user', plain = '@x/plain', phone = '@miorin/dsh-mobile-utilities'
   const declare = (owner: string, flags?: object, requires: string[] = []) => parseDeclaration({
     version: 1, owner, ...(flags ? { flags } : {}),
     items: [{ id: 'enabled', control: 'switch', title: { en: owner }, options: [

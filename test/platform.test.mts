@@ -4,13 +4,13 @@ import { parseDeclaration } from '../lib/contract.js'
 import { devicePlatform, homePlatform, isPlatform, presetPlatforms, suits } from '../lib/platform.js'
 import { bundledPresets, fallbackFlagsOf } from '../lib/presets.js'
 
-const phoneItems = ['dsh-mobile-full-sidebar', 'dsh-mobile-swipe-back', 'dsh-ios-top-clearance', 'dsh-mobile-composer-collapse', 'dsh-mobile-composer-focus']
-  .map(name => `@miorin/${name}#enabled`)
+const phoneItems = ['full-sidebar', 'swipe-back', 'ios-top-clearance', 'composer-collapse', 'composer-focus']
+  .map(id => `@miorin/dsh-mobile-utilities#${id}`)
 const title = { en: 'Fixture' }
 const declare = (owner: string, platforms?: unknown) => parseDeclaration({
   version: 1, owner, ...(platforms === undefined ? {} : { flags: { platforms } }), items: [{ id: 'detail', control: 'detail', title }],
 }, owner, 'en', { strict: true }).items[0]
-const bundled = (itemId: string) => fallbackFlagsOf(itemId.split('#')[0], 'en').platforms
+const bundled = (itemId: string) => fallbackFlagsOf(itemId.split('#')[0], 'en', itemId).platforms
 
 test('a setting is made for a platform only when its package declares one, never because of the package name', () => {
   assert.deepEqual(declare('@x/plain', ['mobile']).platforms, ['mobile'])

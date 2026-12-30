@@ -1109,7 +1109,7 @@ test('beside a linked list every entry leads there, and a package leads back to 
   assert.equal(places[3]!.title, '精简会话列表', 'presets come after the settings of the package')
   assert.deepEqual(await ask(viewOwner, 4), own, 'the turns start over')
   assert.equal(await ask('@test/unknown', 0), undefined)
-  assert.equal(await ask('@miorin/dsh-mobile-swipe-back', 0), undefined, 'incompatible platform plugin stays hidden on Mac')
+  assert.equal(await ask('@miorin/dsh-mobile-utilities', 0), undefined, 'incompatible platform plugin stays hidden on Mac')
   assert.equal((await ask('@miorin/dsh-macos-window-projection', 0))?.total, 1)
 
   await act(async () => ui.find('atlas-locate', viewSetting).props.onClick())
@@ -1647,10 +1647,13 @@ test('unified purpose groups, location and tweaks-only filters, guide quick-comm
   await act(async () => ui.find('atlas-filter-surface', '').props.onClick())
   await act(async () => ui.find('surface-choice', 'pages').props.onClick())
 
-  // Unified group switch toggles all 5 plugin-management switches at once.
+  // Group selection includes the shared client and all three utility rows.
   const pluginGroupSwitch = ui.find('group', '@miorin/dsh-atlas-profile#plugins').findByType('summary').findByType('switch-stub' as any)
   await act(async () => pluginGroupSwitch.props.onChange(true))
-  assert.match(ui.text(), /已开 5 \/ 5/)
+  assert.deepEqual(ui.values('atlas-change').sort(), [
+    '@miorin/dsh-plugin-search#enabled', '@miorin/dsh-plugin-security-audit#enabled',
+    ...['entry', 'panel-toggle', 'surface', 'tab-order'].map(id => `@miorin/dsh-plugin-utilities#${id}`),
+  ])
 
   // 3. Install modal shows unavailable package error and succeeds after retry without closing.
   await ui.click('apply')
@@ -1665,10 +1668,8 @@ test('unified purpose groups, location and tweaks-only filters, guide quick-comm
 test('platform-specific settings only show on matching devices and fold into purpose groups directly', async t => {
   onDevice(t, MAC)
   const mac = '@miorin/dsh-macos-window-projection', notes = '@x/dsh-mobile-notes', tray = '@x/dsh-tray'
-  const phoneItems = [
-    '@miorin/dsh-mobile-full-sidebar#enabled', '@miorin/dsh-mobile-swipe-back#enabled', '@miorin/dsh-ios-top-clearance#enabled',
-    '@miorin/dsh-mobile-composer-collapse#enabled', '@miorin/dsh-mobile-composer-focus#enabled',
-  ]
+  const phoneItems = ['surface', 'full-sidebar', 'swipe-back', 'ios-top-clearance', 'composer-collapse', 'composer-focus']
+    .map(id => `@miorin/dsh-mobile-utilities#${id}`)
   const snap = buildBundledSnap([], {
     uncautioned: true,
     extraBundles: {
@@ -1726,7 +1727,7 @@ test('platform-specific settings only show on matching devices and fold into pur
   // Universe suggestions for another platform stay out of view.
   await act(async () => { ui.attach('atlasUniverse', {
     refresh: async () => {}, getSnapshot: () => ({ members: [] }), subscribe: () => () => {}, open: () => {}, openDiscovery: () => {},
-    suggestions: () => [{ name: '@miorin/dsh-mobile-swipe-back', text: '侧滑返回' }, { name: '@x/dsh-android-share', text: '安卓分享' }, { name: '@miorin/dsh-sideby-note', text: '随手记笔记' }],
+    suggestions: () => [{ name: '@miorin/dsh-mobile-utilities', text: '移动端工具' }, { name: '@x/dsh-android-share', text: '安卓分享' }, { name: '@miorin/dsh-sideby-note', text: '随手记笔记' }],
   }) })
   assert.deepEqual(ui.values('suggestion').sort(), ['@miorin/dsh-sideby-note', '@x/dsh-android-share'])
 
