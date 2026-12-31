@@ -5,6 +5,7 @@ import {
 } from '../lib/transfer.js'
 import { MAX_ZIP_BYTES, ZipLimitError } from '../lib/transfer-zip.js'
 import { browserTarget, client } from './transfer-target.js'
+import { exportedHome, runningHome, type HostHome } from './transfer-host.js'
 
 export interface Archive { name: string; bytes: Uint8Array; size: number; summary: TransferSummary }
 export interface Selection {
@@ -30,14 +31,15 @@ type Preview =
 function missing(draft: Draft): Preview | undefined {
   if (draft.mode === 'import' && !draft.file) return { kind: 'file' }
   if (draft.relay) return
-  if (!draft.home) return { kind: 'home' }
+  if (!draft.home) return draft.mode === 'import' ? { kind: 'home' } : undefined
   if (!isProfileName(draft.profile)) return { kind: 'name' }
   if (draft.mode === 'import' && draft.glossaries.length !== draft.file?.summary.glossaries) return { kind: 'glossary' }
 }
 
-async function prepare(draft: Draft): Promise<Preview> {
-  const target = !draft.relay && draft.home ? browserTarget(draft.home.dir, draft.profile, draft.glossaries) : undefined
+async function prepare(draft: Draft, signal: AbortSignal, showHome: (home: HostHome) => void): Promise<Preview> {
+  const { home, profile, glossaries, relay } = draft
   if (draft.mode === 'import') {
+    const target = home && !relay ? browserTarget(home.dir, profile, glossaries) : undefined
     if (!draft.file) return { kind: 'file' }
     const { bytes } = draft.file
     if (target) await checkArchive(target, bytes)
@@ -45,8 +47,16 @@ async function prepare(draft: Draft): Promise<Preview> {
     // The write path repeats validation and conflict checks against the exact previewed bytes.
     return { kind: 'confirm', write: () => target ? importArchive(target, bytes) : restoreClient(client, bytes) }
   }
-  const name = target ? 'atlas-profile.zip' : 'atlas-client.zip'
-  const { bytes, summary } = target ? await exportArchiveWithSummary(target) : await clientSnapshot()
+  const source = home?.dir
+  if (!relay && !source) {
+    const current = await runningHome(signal)
+    if (signal.aborted) throw signal.reason
+    showHome(current)
+    if (!current.profiles.includes(profile)) return { kind: 'name' }
+  }
+  const name = relay ? 'atlas-client.zip' : 'atlas-profile.zip'
+  const { bytes, summary } = relay ? await clientSnapshot()
+    : await exportArchiveWithSummary(browserTarget(source ?? await exportedHome(profile, signal), profile, glossaries))
   return { kind: 'download', archive: { name, bytes, summary, size: bytes.byteLength } }
 }
 
@@ -56,18 +66,21 @@ async function clientSnapshot() {
 }
 
 /** Never enable a write or download from a previous selection, even for one render. */
-export function usePreview(draft: Draft): Preview {
+export function usePreview(draft: Draft) {
+  const [host, setHost] = useState<HostHome>()
   const [reading, setReading] = useState<{ draft: Draft; result: Preview }>()
   useEffect(() => {
     setReading(undefined)
     if (missing(draft)) return
-    let active = true
-    const finish = (result: Preview) => { if (active) setReading({ draft, result }) }
+    const controller = new AbortController()
+    const { signal } = controller
+    const finish = (result: Preview) => { if (!signal.aborted) setReading({ draft, result }) }
     // Allow typing a new destination name without rechecking the archive on every keystroke.
     const timer = setTimeout(() => {
-      void prepare(draft).then(finish, error => finish({ kind: 'error', error }))
+      void prepare(draft, signal, setHost).then(finish, error => finish({ kind: 'error', error }))
     }, draft.mode === 'import' ? 180 : 0)
-    return () => { active = false; clearTimeout(timer) }
+    return () => { controller.abort(); clearTimeout(timer) }
   }, [draft])
-  return missing(draft) ?? (reading?.draft === draft ? reading.result : { kind: 'loading' })
+  const preview: Preview = missing(draft) ?? (reading?.draft === draft ? reading.result : { kind: 'loading' })
+  return { preview, host: draft.mode === 'export' && !draft.home && !draft.relay ? host : undefined }
 }

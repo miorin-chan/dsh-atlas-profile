@@ -11,6 +11,7 @@ import type { SurfaceId } from './surfaces.js'
 
 export const PROFILE_ROUTE = '/api/dsh-atlas-profile'
 export const ASSET_ROUTE = '/api/dsh-atlas-profile/asset'
+export const EXPORT_ROUTE = `${PROFILE_ROUTE}/export`
 export const UNIVERSE_OWNER = '@miorin/dsh-atlas-universe'
 
 export type RowState = 'absent' | 'unselected' | 'disabled' | 'active' | 'multi-row' | 'ambiguous' | 'unverified'

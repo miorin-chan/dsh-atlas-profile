@@ -69,6 +69,6 @@ function directory(root: FileSystemDirectoryHandle): Directory {
   }
 }
 
-export function browserTarget(home: FileSystemDirectoryHandle, profile: string, glossaries: FileSystemDirectoryHandle[]): TransferTarget {
-  return { home: directory(home), profile, glossaries: glossaries.map(directory), client }
+export function browserTarget(home: FileSystemDirectoryHandle | Directory, profile: string, glossaries: FileSystemDirectoryHandle[]): TransferTarget {
+  return { home: 'read' in home ? home : directory(home), profile, glossaries: glossaries.map(directory), client }
 }

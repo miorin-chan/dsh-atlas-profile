@@ -106,13 +106,12 @@ function Offline({ t, relay, busy, toggle }: { t: Translate; relay: boolean; bus
 
 function TransferDialog({ t, hasDraft, device, currentProfile, close }: Props & { close(): void }) {
   const id = useId()
-  const preferred = currentProfile || 'desktop'
+  const preferred = currentProfile ?? ''
   const initial = (relay: boolean): Selection => ({ relay, profile: preferred, glossaries: [] })
-  const defaultHome = device === 'windows' ? '%USERPROFILE%\\.dsh' : '~/.dsh'
   const picker = (window as Window & { showDirectoryPicker?: PickDirectory }).showDirectoryPicker
   const [mode, setMode] = useState<Mode>('export')
   const [choices, setChoices] = useState<Record<Mode, Draft>>(() => ({
-    export: { ...initial(!picker), mode: 'export' }, import: { ...initial(!picker), mode: 'import' },
+    export: { ...initial(false), mode: 'export' }, import: { ...initial(!picker), mode: 'import' },
   }))
   const [feedback, setFeedback] = useState<Feedback>()
   const [busy, setBusy] = useState(false)
@@ -123,17 +122,20 @@ function TransferDialog({ t, hasDraft, device, currentProfile, close }: Props & 
   const { home, profile, glossaries, relay } = draft
   const importing = draft.mode === 'import'
   const file = importing ? draft.file : undefined
-  const preview = usePreview(draft)
+  const { preview, host } = usePreview(draft)
   const archive = preview.kind === 'download' ? preview.archive : file
   const summary = archive?.summary
   const required = file?.summary.glossaries ?? 0
   const done = feedback?.kind === 'success'
-  const error = feedback?.kind === 'error' ? feedback.text : preview.kind === 'error' ? failure(t, preview.error) : undefined
-  const recheck = preview.kind === 'error' || preview.kind === 'download' || preview.kind === 'confirm'
+  const profiles = home?.profiles ?? host?.profiles ?? []
+  const noProfiles = !importing && preview.kind === 'name' && !profiles.length
+  const error = feedback?.kind === 'error' ? feedback.text : preview.kind === 'error' ? failure(t, preview.error)
+    : noProfiles ? t('transferNoProfile') : undefined
+  const recheck = preview.kind === 'error' || preview.kind === 'download' || preview.kind === 'confirm' || (noProfiles && !home)
   const ready = !busy && !feedback && (preview.kind === 'download' || preview.kind === 'confirm')
   const inactive = importing ? 'export' : 'import'
   const overview = {
-    home: importing ? 'transferReadWrite' : 'transferReadOnly', file: 'transferImportIntro',
+    home: 'transferReadWrite', file: 'transferImportIntro',
     name: importing ? 'transferTargetProfile' : 'transferSelectProfile', glossary: 'transferSelectGlossaries',
     loading: 'transferBusy', download: 'transferReadyExport', confirm: 'transferReadyImport',
   } as const
@@ -173,13 +175,8 @@ function TransferDialog({ t, hasDraft, device, currentProfile, close }: Props & 
       })
       if (kind === 'home') {
         const profiles = await profileNames(dir)
-        if (!importing && !profiles.length) {
-          change({ ...draft, home: undefined, profile: preferred })
-          setFeedback({ kind: 'error', text: t('transferNoProfile') })
-        } else {
-          const name = importing || profiles.includes(profile) ? profile : ''
-          change({ ...draft, home: { dir, profiles }, profile: name })
-        }
+        const name = importing || profiles.includes(profile) ? profile : ''
+        change({ ...draft, home: { dir, profiles }, profile: name })
       } else {
         for (const prior of glossaries) {
           if (await prior.isSameEntry(dir)) throw new TransferError('conflict', dir.name)
@@ -216,7 +213,7 @@ function TransferDialog({ t, hasDraft, device, currentProfile, close }: Props & 
   }
 
   const showHome = !relay && (!importing || file)
-  const profiles = home?.profiles ?? (importing ? [] : Array.from(new Set([preferred, 'desktop', 'web'])))
+  const path = home?.dir.name ?? host?.home
   const glossaryHint = importing ? t('transferOrder', { count: glossaries.length, total: required })
     : glossaries.length ? t('transferGlossaryCount', { count: glossaries.length }) : t('transferOptional')
   const size = archive && new Intl.NumberFormat(undefined, { style: 'unit',
@@ -249,7 +246,7 @@ function TransferDialog({ t, hasDraft, device, currentProfile, close }: Props & 
       <div className="ap-transfer-layout">
         <aside>
           <h2>{t(title)}</h2>
-          {!picker && <p className="ap-transfer-warning">{t('transferOffline')}</p>}
+          {!picker && importing && <p className="ap-transfer-warning">{t('transferOffline')}</p>}
           <div className="ap-transfer-info">
             <div data-atlas-transfer-status="">
               {error && !busy ? <FailureNotice message={error} data-atlas-transfer-retry
@@ -262,12 +259,12 @@ function TransferDialog({ t, hasDraft, device, currentProfile, close }: Props & 
             {importing && !relay && file && !done && <p className="ap-transfer-warning">{t('transferStop')}</p>}
             {!busy && !error && preview.kind === 'home' && device === 'macos' && <p>{t('transferHintMac')}</p>}
             {preview.kind === 'name' && importing && <p>{t('transferNameHint')}</p>}
-            {hasDraft && !importing && !relay && !done && profile === preferred &&
+            {hasDraft && !importing && !relay && host && profiles.includes(preferred) && !done && profile === preferred &&
               <p className="ap-transfer-warning">{t('transferDraft')}</p>}
             {!importing && archive && !error && <Button size="sm" disabled={busy} icon={<IconRefreshOutlineRegular size={14} />}
               onClick={() => change({ ...draft })}>{t('transferRefresh')}</Button>}
           </div>
-          {picker && <Offline key={mode} t={t} relay={relay} busy={busy}
+          {(picker || !importing) && <Offline key={mode} t={t} relay={relay} busy={busy}
             toggle={() => { change({ ...initial(!relay), mode }); resetPosition() }} />}
         </aside>
         <div className="ap-transfer-cards">
@@ -287,18 +284,20 @@ function TransferDialog({ t, hasDraft, device, currentProfile, close }: Props & 
               </Row>}
               {showHome && <Row field="home" icon={<IconFolderOpenOutlineRegular size={19} />}
                 label={t(importing ? 'transferTarget' : 'transferHome')}>
-                <PathLabel id={`${id}-home`} path={home?.dir.name ?? defaultHome} />
-                <Button size="sm" variant="outline" data-atlas-transfer-home="" disabled={busy} aria-describedby={`${id}-home`}
-                  aria-label={home ? `${t('transferChange')} · ${t(importing ? 'transferTarget' : 'transferHome')}`
+                {path && <PathLabel id={`${id}-home`} path={path} />}
+                {picker && <Button size="sm" variant="outline" data-atlas-transfer-home="" disabled={busy}
+                  aria-describedby={path ? `${id}-home` : undefined}
+                  aria-label={path ? `${t('transferChange')} · ${t(importing ? 'transferTarget' : 'transferHome')}`
                     : t(importing ? 'transferPickTarget' : 'transferPickHome')}
-                  onClick={() => pick('home')}>{t(home ? 'transferChange' : 'transferChoose')}</Button>
+                  onClick={() => pick('home')}>{t(path ? 'transferChange' : 'transferChoose')}</Button>}
               </Row>}
               {showHome && <Row icon={<IconSlidersTwoOutlineRegular size={19} />}
                 label={t(importing ? 'transferTargetProfile' : 'transferProfile')}
-                hint={!home ? undefined : importing && !profiles.includes(profile) ? t('transferNewProfile')
+                hint={!path ? undefined : importing && !profiles.includes(profile) ? t('transferNewProfile')
                   : t('transferProfileCount', { count: profiles.length })}>
                 <ProfileControl label={t(importing ? 'transferTargetProfile' : 'transferProfile')} placeholder={t('transferSelectProfile')}
-                  editable={importing} invalid={preview.kind === 'name'} profiles={profiles} value={profile} disabled={busy}
+                  editable={importing} invalid={preview.kind === 'name'} profiles={profiles} disabled={busy}
+                  value={importing || profiles.includes(profile) ? profile : ''}
                   onChange={name => change({ ...draft, profile: name })} />
               </Row>}
             </div>
@@ -324,7 +323,7 @@ function TransferDialog({ t, hasDraft, device, currentProfile, close }: Props & 
                 hint={t(importing ? 'transferWhaleTo' : 'transferWhaleFrom')}>
                 {summary && t(summary.whale ? 'transferIncluded' : 'transferAbsent')}
               </Row>
-              {!relay && (!importing || required > 0) && <>
+              {!relay && picker && (!importing || required > 0) && <>
                 <Row field="glossary" icon={<IconWrapLinesOutlineRegular size={19} />} label={t('transferDictionary')} hint={glossaryHint}>
                   {(!importing || glossaries.length < required) &&
                     <Button variant="outline" size="sm" data-atlas-transfer-glossary="" disabled={busy} onClick={() => pick('glossary')}>{t('transferGlossary')}</Button>}

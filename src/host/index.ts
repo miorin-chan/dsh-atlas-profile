@@ -6,6 +6,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type { BundleInfo, ChangeResult, PluginEntryId, PluginInfo } from '@deepseek-ai/dsh-plugin-manager'
 import { jsonResponse, readJsonBody, registerFetchRoutes } from '@miorin/dsh-http-bridge/host'
+import { exportRoute } from './transfer.js'
 import {
   ACTIVITY_HUB_INBOX, bounded, isPackageName, isSafeRelativeAssetPath, parseDeclaration, pickText,
   preferenceAccessor, readPreference, rowModuleName, sameSaved, splitQualifiedId, targetMatches,
@@ -32,7 +33,7 @@ export const inject = ['pluginManager', 'profileContext'] satisfies (keyof Conte
 type Injected = (typeof inject)[number]
 type PluginContext = Pick<Context, Extract<Injected, keyof Context> | 'effect' | 'inject' | 'provide'> & {
   // @deepseek-ai/dsh-app-boot exposes these paths through ProfileContext at startup.
-  get(key: Injected & 'profileContext'): { readonly name: string; readonly dir: string; readonly installAnchor: string } | undefined
+  get(key: Injected & 'profileContext'): { readonly home: string; readonly name: string; readonly dir: string; readonly installAnchor: string } | undefined
   get(key: `atlas:${string}`): unknown
 }
 
@@ -996,8 +997,10 @@ export function atlasSettings(ctx: PluginContext, root: (owner: string) => strin
   // ---- HTTP routes ----
 
   ctx.inject?.(['connection'], (scope: Pick<Context, 'connection' | 'effect'>) => {
+    const home = ctx.get('profileContext')?.home
     const noStore = { 'Cache-Control': 'no-store' }
     registerFetchRoutes(scope, [
+      ...(home ? [exportRoute(home)] : []),
       {
         path: PROFILE_ROUTE,
         methods: ['GET', 'POST'],

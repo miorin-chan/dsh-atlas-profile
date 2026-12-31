@@ -655,7 +655,7 @@ const TRANSFER_CSS = `
 .ap-transfer-row > div { min-width: 0; }
 .ap-transfer-row small { margin-top: 4px; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary); }
 .ap-transfer-row[data-transfer-row=home] .ap-transfer-value {
-  display: flex; align-items: center; justify-content: flex-end; gap: 10px; max-width: 58%; flex-wrap: wrap;
+  display: flex; align-items: center; justify-content: flex-end; gap: 10px; max-width: 58%;
 }
 .ap-transfer-value [data-path-label] { flex: 0 1 auto; max-width: 100%; font-size: 14px; user-select: text; }
 .ap-transfer-value [data-path-label] + button { flex: none; }
