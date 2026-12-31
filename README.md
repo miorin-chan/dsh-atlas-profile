@@ -7,11 +7,11 @@ to configure independent DeepSeek Harness plugins by experience:
 
 - **Follow the guide**: a first visit asks six questions about projects, tracking and reading,
   writing and voice, wrapping up, agents, and the window, then lets you review.
-  A last step, **Speed up**, introduces the plugins that change your habits, with none of them chosen for you.
+  A last step, **Pick one by one**, introduces plugins that change default actions, with none chosen for you.
   Skip any step, or use **Select common presets** to stage the common presets that suit this device in one click.
   Plugins only change when you apply at the end.
   Afterwards this device opens **All settings** first, and you can return to the guide at any time.
-- **Browse 13 bundled presets and 59 plugins offline**.
+- **Browse 13 bundled presets and 60 plugins offline**.
   Search and combine thirteen bundled presets, such as **Switch projects**,
   **Understand this turn’s changes**, **Read diagrams, code size, and papers**,
   **Jot notes and assist replies**, **Voice dictation and text polish**, and **Trim the session list**,
@@ -23,7 +23,7 @@ to configure independent DeepSeek Harness plugins by experience:
   saving staged profile and device preferences in the same pass.
 - **Turn settings on without second thoughts**: settings that change familiar actions
   or are still experimental wait in **Read before turning on**, each with the notice its plugin wrote.
-  Common presets and group switches skip them, and the guide keeps them to its **Speed up** step.
+  Common presets and group switches skip them, and the guide keeps them to its **Pick one by one** step.
 - **Fold the presets**: select the **Your workspace** heading to fold the cards at the top.
   This device remembers your choice.
 - **Show only plugins that suit this device**: settings and presets whose plugins declare `flags.platforms`

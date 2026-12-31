@@ -16,7 +16,7 @@
 
 - **通用声明解析**（[contract.ts](../src/lib/contract.ts) 与 [declaration.ts](../src/lib/declaration.ts)）：
   无需启用插件，直接按有界只读方式从 DSH 已安装清单读取各包内的 `atlas/settings.json`（`version: 1`）。
-  顶层 `flags` 是包级标志，解析为包内每个设置项的 `cautions`：`workflowImpact` 是「须知」及其说明，
+  顶层 `flags` 是包级标志，解析为包内每个设置项的 `cautions`：`workflowImpact` 是「留意」及其说明，
   `experimental` 是「实验性」。
   标志中有未知字段或无效值时舍弃整个包的声明。
   设置项也支持可选的条目级 `flags`（`workflowImpact` 覆盖包级文案、`experimental` 取或、
@@ -33,8 +33,8 @@
   [catalog-data.ts](../src/lib/catalog-data.ts) 与 [planner.ts](../src/lib/planner.ts)）：
   随 Profile 提供与万物共用的 9 个用途分组（新增「语音与文字处理」）、侧栏待办开放组合元数据、
   13 个默认固定预设（含 `reading`、`notes`、`voice`；`COMMON_PRESETS` 保留 6 个彼此兼顾的常用组合）、
-  归入「只看小改动」的 33 个轻量微调插件、6 个独立工具（`standalone: true`，可单独安装与开关并计入标题已开数，
-  但跳过整组三态开关），以及共 59 个随包项目（20 core + 33 tweaks + 6 standalone）的八语离线资料。
+  归入「只看小改动」的 33 个轻量微调插件、7 个独立工具（`standalone: true`，可单独安装与开关并计入标题已开数，
+  但跳过整组三态开关），以及共 60 个随包项目（20 core + 33 tweaks + 7 standalone）的八语离线资料。
   这份目录快照由工作区发布流程扫描各插件的 `atlas/settings.json`、
   语言文件与图标后生成（`node tools/dsh-release/cli.mts catalog`，加 `--check` 核对是否过期），
   [catalog.json](../catalog.json) 只记录本版本选入的 `core`、`tweaks` 与 `standalone` 清单，插件元数据仍在各自仓库维护。
@@ -90,9 +90,9 @@
   开放组合三态开关（[composite-switch.tsx](../src/client/composite-switch.tsx)，
   部分开启时使用 `@miorin/dsh-plugin-knobs-ui` 的 `KnobTriSwitch`，构建时内联）、
   保留用户手动开合状态的分组与组合、分组内 `switch` / `choice` / `detail`、万物提供的兼容提示、
-  插件须知与建议（[universe.ts](../src/client/universe.ts) 与 [suggestions.tsx](../src/client/suggestions.tsx)），
+  插件提醒与建议（[universe.ts](../src/client/universe.ts) 与 [suggestions.tsx](../src/client/suggestions.tsx)），
   以及吸底变更栏、逐项应用结果展示与逐项还原。
-  仅在核对安装项的弹窗中按完整包名调用万物的可选 `workflowBadge`，同一插件的「须知」与「实验性」各显示一次。
+  仅在核对安装项的弹窗中按完整包名调用万物的可选 `workflowBadge`，同一插件的「留意」与「实验性」各显示一次。
   在「外观与布局」分组顶部通过 [StandaloneLayoutPreview](../src/client/preview.tsx) 的内联 SVG 渲染启动时
   与打开右栏后的两幅跨插件联动布局图，直接根据共享草稿与当前生效配置（含 `inherited` 默认偏好）实时更新，
   并随 DSH 主题 token 同步深浅配色。
@@ -100,7 +100,7 @@
 - **导览与小贴士**（[guide.tsx](../src/client/guide.tsx)、
   [guide-state.ts](../src/client/guide-state.ts) 与 [tips.tsx](../src/client/tips.tsx)）：导览的步骤是一张静态表，
   包含 6 个 `question` 步（`projects`、`waiting`、`writing`、`wrap-up`、`agents`、`window`），列出预设、
-  设置 ID 和小贴士；三个 `boost` 步没有名单，`choicesOf` 从草稿规划里取出适合本设备的「须知」设置，
+  设置 ID 和小贴士；三个 `boost` 步没有名单，`choicesOf` 从草稿规划里取出适合本设备的「留意」设置，
   按侧栏（`boost-sidebar`）、窗口与操作（`boost-window`）、整体主题与动效（`boost-appearance`）分到三页。
   `label` 相同的步骤在步骤条里合为一格。各步沿用「全部设置」的渲染函数、草稿与操作栏。
   视图、步骤和当前小贴士保存在客户端实例中，「设置」与万物里的两份页面共用。

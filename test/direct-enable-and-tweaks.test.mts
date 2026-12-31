@@ -105,9 +105,10 @@ function makeHostFixture(opts: {
   }
 }
 
-test('bundled catalog covers 59 plugins (20 core + 33 tweaks + 6 standalone) across 9 purpose groups', () => {
-  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 59)
-  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).filter(isStandaloneOwner).length, 6)
+test('bundled catalog covers 60 plugins (20 core + 33 tweaks + 7 standalone) across 9 purpose groups', () => {
+  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 60)
+  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).filter(isStandaloneOwner).length, 7)
+  assert.ok(isStandaloneOwner('@miorin/dsh-tinyasr'))
   const groups = standardGroups('zh')
   assert.equal(groups.length, 9)
   assert.ok(groups.some(g => g.id === '@miorin/dsh-atlas-profile#voice' && g.title === '语音与文字处理'))
@@ -116,6 +117,8 @@ test('bundled catalog covers 59 plugins (20 core + 33 tweaks + 6 standalone) acr
   // Desktop input is a core multi-platform plugin in #voice with a workflow notice, not a tweak.
   assert.equal(isTweakOwner('@miorin/dsh-desktop-input'), false)
   assert.deepEqual(fallbackFlagsOf('@miorin/dsh-desktop-input', 'en').platforms, ['macos', 'windows', 'linux'])
+  const [projection] = bundledFallbackItems('@miorin/dsh-macos-window-projection', 'zh')
+  assert.equal(projection.cautions?.[0].kind, 'impact')
   const mobile = bundledFallbackItems('@miorin/dsh-mobile-utilities', 'en')
   assert.deepEqual(mobile.filter(i => i.cautions).map(i => i.localId).sort(), ['composer-collapse', 'composer-focus'])
 })

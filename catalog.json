@@ -59,6 +59,7 @@
   ],
   "standalone": [
     "@miorin/dsh-qwen3-asr",
+    "@miorin/dsh-tinyasr",
     "@miorin/dsh-dictation-refine",
     "@miorin/dsh-acp-agents",
     "@miorin/dsh-byo-service-hosts",

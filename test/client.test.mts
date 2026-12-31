@@ -1445,7 +1445,7 @@ test('the guide ends by introducing every plugin that changes habits, with none 
   })
   t.mock.method(globalThis, 'fetch', async () => Response.json(snap))
   const ui = await mount(t, [], undefined, createMemoryStorage())
-  assert.match(ui.text(), /6 个问题[\s\S]*改变习惯的加速插件/)
+  assert.match(ui.text(), /6 个问题[\s\S]*改变默认操作的功能/)
   await act(async () => ui.find('atlas-guide-start', '').props.onClick())
   assert.deepEqual(ui.values('atlas-step'), ['projects', 'waiting', 'writing', 'wrap-up', 'agents', 'window', 'boost-sidebar', 'review'])
 
@@ -1458,7 +1458,7 @@ test('the guide ends by introducing every plugin that changes habits, with none 
     return owner
   })
   await ui.step('boost-sidebar')
-  assert.match(ui.text(), /现在开始要加速了！/)
+  assert.match(ui.text(), /侧栏换种默认方式？/)
   const first = cards()
   assert.ok(first.includes(watched))
   await ui.click('next')
@@ -1903,6 +1903,7 @@ test('settings users should read about first wait in a section of their own, out
   assert.ok(ui.find('atlas-presets', '').findAll(node => typeof node.type === 'string' && node.props['data-preset'] === 'session-list').length === 1)
   for (const id of [
     '@miorin/dsh-claudelike-ui#enabled',
+    '@miorin/dsh-macos-window-projection#enabled',
     '@miorin/dsh-watched-sessions#enabled',
     '@miorin/dsh-watched-sessions#default-view',
     '@miorin/dsh-reduce-motion#enabled',

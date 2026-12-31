@@ -144,6 +144,7 @@ const SERIES_META: Readonly<Record<string, { purpose: string; surfaces: readonly
   '@miorin/dsh-next-actions': { purpose: 'writing', surfaces: ['chat', 'composer'] },
   // voice
   '@miorin/dsh-qwen3-asr': { purpose: 'voice', surfaces: ['composer'] },
+  '@miorin/dsh-tinyasr': { purpose: 'voice', surfaces: ['composer'] },
   '@miorin/dsh-dictation-refine': { purpose: 'voice', surfaces: ['composer'] },
   '@miorin/dsh-draft-glossary': { purpose: 'voice', surfaces: ['composer'] },
   '@miorin/dsh-desktop-input': { purpose: 'voice', surfaces: ['none', 'pages'] },

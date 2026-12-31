@@ -38,7 +38,7 @@ const PLATFORM_LABEL: Record<Platform, ProfileLabelKey> = {
   mobile: 'platformMobile', macos: 'platformMacos', windows: 'platformWindows', linux: 'platformLinux',
 }
 
-const CAUTION_LABEL: Record<Caution['kind'], ProfileLabelKey> = { impact: 'cautionImpact', experimental: 'cautionExperimental' }
+const CAUTION_LABEL: Record<Caution['kind'], ProfileLabelKey> = { impact: 'cautionImpactGroup', experimental: 'cautionExperimental' }
 
 function feedbackText(t: Translate, status: ApplyResponse['status'], count: number): string {
   switch (status) {
