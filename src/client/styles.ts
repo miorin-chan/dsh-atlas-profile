@@ -584,7 +584,16 @@ const PAGE_EXTRA_CSS = `
 }
 `
 const EXPORT_CSS = `
-[data-atlas-profile] .ap-export-launch { display: flex; justify-content: center; margin-top: 28px; }
+[data-atlas-profile] .ap-export-launch { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 28px; }
+[data-atlas-profile] .ap-export-launch button, .ap-transfer button { max-width: 100%; height: auto; min-height: 32px; white-space: normal; }
+.ap-transfer .ap-transfer-body { overflow-wrap: anywhere; }
+.ap-transfer .ap-transfer-body { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; font-size: 14px; line-height: 21px; }
+.ap-transfer .ap-transfer-body .ap-actions { margin-inline-start: 0; justify-content: flex-start; }
+.ap-transfer :is(p,ol) { margin: 4px 0 0; color: var(--dsw-alias-label-secondary); font-size: 13px; }
+.ap-transfer .ap-transfer-body > label:has(input:not([type="checkbox"])) { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; }
+.ap-transfer input { min-width: 0; max-width: 100%; }
+.ap-transfer [data-atlas-transfer-status] { white-space: pre-wrap; user-select: text; }
+.ap-transfer [data-atlas-transfer-status]:empty { display: none; }
 .ap-export-dialog.ap-export-dialog {
   position: fixed; inset: 0; width: auto; height: auto; padding: 0; border-radius: 0;
   transform-origin: top left; animation: none; box-shadow: none;

@@ -5,6 +5,7 @@ import { exportJson, exportList, settingKey, type ExportEntry, type ExportList }
 import type { Platform } from '../lib/platform.js'
 import type { createStandaloneStore } from '../lib/standalone-store.js'
 import type { Translate } from './messages.js'
+import { Transfer } from './transfer.js'
 
 interface Props {
   store: ReturnType<typeof createStandaloneStore>
@@ -49,6 +50,7 @@ export function SettingsExport({ disabled, ...props }: Props & { disabled: boole
     <div className="ap-export-launch">
       <Button ref={button} variant="outline" data-atlas-export-open="" aria-haspopup="dialog"
         disabled={disabled && !open} onClick={() => setOpen(true)}>{props.t('exportSettings')}<IconRightUpOutlineRegular size={16} /></Button>
+      <Transfer t={props.t} disabled={disabled || open} download={download} />
     </div>
     {open && <Modal open headless onClose={close} title={props.t('exportSettings')} className="ap-export-dialog">
       <div ref={surface} data-atlas-export="">
@@ -58,12 +60,12 @@ export function SettingsExport({ disabled, ...props }: Props & { disabled: boole
   </>
 }
 
-function download(json: string, date: string) {
+function download(json: string, name: string) {
   const link = document.createElement('a')
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
   try {
     link.href = url
-    link.download = `atlas-${date.slice(0, 10)}.atlas.json`
+    link.download = name
     link.click()
   } finally { setTimeout(() => URL.revokeObjectURL(url), 30_000) }
 }
@@ -106,7 +108,7 @@ function ExportPage({ store, t, device, hasDraft, close }: Props & { close(): vo
   function save() {
     if (reading.state !== 'ready' || !chosen.length) return
     try {
-      download(json, reading.date)
+      download(json, `atlas-${reading.date.slice(0, 10)}.atlas.json`)
       setNotice(t('exportStarted', { count: chosen.length }))
     } catch { setNotice(t('exportFailed')) }
   }

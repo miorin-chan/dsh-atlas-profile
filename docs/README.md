@@ -3,7 +3,7 @@
 - [使用指南](../README.zh.md)介绍独立安装、体验预设、共享草稿与万物联动。
 - [产品设计](../DESIGN.md)定义独立 Profile 的体验预设、共享草稿、应用边界与成功标准。
 - [配置档与外部数据导入导出](../DESIGN.md#导入导出-dsh-配置档与外部数据)说明存储归属和冲突处理。
-  当前版本提供[选择性设置导出](#设置导出)。
+  参见[归档说明](#配置档与档外数据)、[离线命令](#离线导入导出)和独立的[选择性设置导出](#设置导出)。
 - [设置内容由谁维护](../DESIGN.md#设置内容由谁维护)说明各插件怎样接入，以及缺包、停用和运行时的用户体验。
 - [实现说明](IMPLEMENTATION.md)记录标题链接的去向，以及依赖 DSH 内部细节的部分和失效时的回退。
 - [项目约定](../AGENTS.md)记录开发、构建与检查规则。
@@ -126,6 +126,47 @@ await inbox.apply()
 [右栏与通用配置偏好测试](../test/right-panel.test.mts)、[独立路由测试](../test/default-view.test.mts)、
 [安装即启用与小配置测试](../test/direct-enable-and-tweaks.test.mts)、[设备偏好测试](../test/device-editor.test.mts)、
 [平台归类测试](../test/platform.test.mts)与[客户端界面测试](../test/client.test.mts)。
+
+## 配置档与档外数据
+
+[面板](../src/client/transfer.tsx)和[离线命令](../src/lib/transfer-cli.ts)共用[归档读写](../src/lib/transfer.ts)。
+整份 JSON 使用 `atlas-profile-transfer` 版本 1。
+每条记录只含逻辑位置和原文，二进制附件用 Base64 表示。
+清单与补丁按原文保存。包管理工作区文件只保留根包、依赖布局与同伴依赖设置，排除构建授权。
+[配置检查](../src/lib/transfer-config.ts)发现常见凭证字段或权限声明时拒绝整次操作，具体位置随报错给出。
+自由文本和附件仍可能含私人内容。仅在确认来源和配置安全后启动恢复的 DSH。
+
+[存储域](../src/lib/transfer-domains.ts)支持默认 `storages` 下的 `sideby_note` 与 `qwen3_asr` 单文件 JSON。
+仅收集便笺引用的附件，按内容标识去重并核对长度和 SHA-256。
+请先完成旧版便笺迁移。自定义后端、旧副本、已安装代码、会话、项目数据和模型文件不在范围内。
+个人词库按选定目录的顺序编号，归档中的绝对路径不会用作写入目标。
+[浏览器](../src/client/transfer-target.ts)直接使用本机目录授权和当前站点的存储，不经过 Host 网络接口。
+
+导入先校验归档并比对所有目标。已有相同内容可直接复用，遇到不同内容时在写入前报错。
+开始写入后逐项回读，中途失败时列出已确认和待处理位置。
+执行期间请勿同时修改目标。归档在内存中处理，大量附件会增加内存占用。
+
+### 离线导入导出
+
+在已构建的插件目录使用 Node.js 22.18 或更新版本。预先创建目标主目录，导入前停止目标实例。
+下面的 `source` 和 `destination` 分别为源和目标 `DSH_HOME`。
+输出文件需使用新名称。
+
+```sh
+node lib/transfer-cli.js export --home ./source --profile web --file profile.json
+node lib/transfer-cli.js import --home ./destination --profile web --file profile.json
+```
+
+- 每个个人词库追加一次 `--glossary 目录`，导入时按相同顺序指定已存在的目标根目录。
+- 传输浮鲸素材时，在「配置档与数据」中选择仅传输本机素材，浏览器不支持选目录时默认采用此方式。
+  导出命令追加 `--client atlas-client.json` 读入该文件。
+  导入命令追加 `--client restored-client.json`，再在目标浏览器用相同模式导入生成的文件。
+  命令不会自行读取浏览器。
+- 目标中的安装依赖、缺失的本地链接和跨机器变化的路径需自行检查。
+  工具不运行安装脚本或补丁表达式。
+
+[往返测试](../test/transfer.test.mts)覆盖空白目标、冲突、损坏附件和中断。
+浏览器验收运行 `node tools/atlas-leaf-pilot/profile-transfer.mts`，可在末尾指定隔离构建目录。
 
 ## 设置导出
 

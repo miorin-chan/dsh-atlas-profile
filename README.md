@@ -54,12 +54,44 @@ or removing this plugin keeps your configuration intact.
 Select **Open Plugins** next to the heading to jump directly to DSH's native plugin manager.
 With Atlas Universe enabled, this link moves between Settings and Universe instead.
 
+## Profile and data
+
+Open **Profile and data** at the bottom of **All settings**.
+Select the local `DSH_HOME` directory containing `profiles` and `storages`,
+then enter the profile name, such as `desktop` or `web`.
+For personal glossaries, add the folders containing `.dsh/glossary-extract/plan.json` in order.
+Download the JSON archive to save the profile, global patch, notes and attachments, voice preferences,
+personal glossaries and this browser’s custom Whale post image.
+
+Import only archives you trust.
+They can contain private text, attachments, local paths and settings that DSH interprets on startup.
+Stop the target DSH instance first.
+From another instance select **Import**, the destination home, profile name and archive.
+Supply glossary roots in the same order. Browser assets go to the current browser.
+Resolve reported conflicts yourself before retrying.
+Reinstall plugin dependencies separately and check local links and glossary paths.
+
+For browsers without folder access, run these commands in the built plugin directory with Node.js 22.18 or newer.
+Start with empty destination directories. Repeat `--glossary ROOT` for each personal glossary.
+To include browser assets, export the local asset file in the panel, pass `--client FILE`
+as input on export and a new `--client FILE` as output on import, then load that file in the destination browser.
+
+```sh
+node lib/transfer-cli.js export --home ./source --profile web --file profile.json
+node lib/transfer-cli.js import --home ./destination --profile web --file profile.json
+```
+
+The archive covers the default JSON storage layout.
+It excludes installed code, saved grants, credential stores, sessions and projects.
+Known sensitive settings stop the transfer.
+Free text can still contain secrets.
+
 ## Export settings
 
 Select **Export settings** at the bottom of **All settings** to review saved switches and preferences in full screen.
 Device preferences are opt-in. Expand **File preview** to inspect your selection, then choose **Download JSON**.
 Press `Esc` to return with your draft intact.
-This version supports settings export only.
+This selection cannot be imported as a full archive.
 
 ## Optional Atlas Universe integration
 
