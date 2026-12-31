@@ -56,8 +56,8 @@ With Atlas Universe enabled, this link moves between Settings and Universe inste
 
 ## Profile and data
 
-Select **Import and export ↗** at the bottom of **All settings**.
-Switching tabs keeps each selection until you leave the page.
+Select the **Import and export ↗** row at the bottom of **All settings**.
+The **Export** and **Import** tabs keep their selections until you leave the page.
 Press `Esc` to return without losing your settings draft.
 
 To **export**, check the preselected DSH profile and click **Choose folder** on the **DSH home folder** row.
@@ -66,7 +66,7 @@ On macOS, press `⇧⌘G` in the folder picker to enter the path.
 The list then shows profiles in the selected folder.
 For personal glossaries, add the folders containing `.dsh/glossary-extract/plan.json` in order.
 Review the summary and size, then click **Export** at the top right to save `atlas-profile.zip`.
-Select **Refresh** first to include more recent changes.
+Select **Refresh preview** first to include more recent changes.
 Unzip it to browse the original files. Keep the file private.
 It may contain personal text, attachments, local paths and settings that DSH interprets on startup.
 

@@ -29,7 +29,7 @@ const primitives = {
   Modal: ({ children, footer }: { children: React.ReactNode; footer: React.ReactNode }) =>
     React.createElement('dialog', {}, children, footer),
   IconCheckCircleOutlineRegular: 'svg', IconCheckOutlineRegular: 'svg', IconChevronDownOutlineRegular: 'svg', IconSearchOutlineRegular: 'svg', IconRefreshOutlineRegular: 'svg', IconChevronUpOutlineRegular: 'svg',
-  IconRightUpOutlineRegular: 'svg', IconCloseOutlineRegular: 'svg', IconFlatListOutlineRegular: 'svg',
+  IconArchiveOutlineRegular: 'svg', IconRightUpOutlineRegular: 'svg', IconCloseOutlineRegular: 'svg', IconFlatListOutlineRegular: 'svg',
 }
 const load = () => loadClientBundle(new URL('../client.js', import.meta.url), {
   expectedId: '@miorin/dsh-atlas-profile',

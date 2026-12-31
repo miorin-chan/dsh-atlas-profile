@@ -584,8 +584,15 @@ const PAGE_EXTRA_CSS = `
 }
 `
 const TRANSFER_CSS = `
-[data-atlas-profile] .ap-transfer-launch { display: flex; justify-content: center; margin-top: 28px; }
-[data-atlas-profile] .ap-transfer-launch button, .ap-transfer > header > button { max-width: 100%; white-space: normal; }
+[data-atlas-profile] .ap-transfer-launch { margin-top: 28px; }
+[data-atlas-profile] .ap-transfer-launch button {
+  width: 100%; height: auto; min-height: 56px; gap: 10px; justify-content: flex-start; text-align: start;
+  padding-block: 12px; font-weight: 500;
+}
+[data-atlas-profile] .ap-transfer-launch button > svg:last-child { margin-inline-start: auto; color: var(--ap-secondary); }
+@media (hover: hover) {
+  [data-atlas-profile] .ap-transfer-launch button:hover:enabled { background: var(--dsw-alias-interactive-bg-hover); }
+}
 .ap-transfer.ap-transfer {
   --line: .5px solid var(--dsw-alias-border-l2);
   position: fixed; inset: 0; width: auto; height: auto; gap: 0; padding: 0; border-radius: 0; box-shadow: none;
@@ -594,27 +601,43 @@ const TRANSFER_CSS = `
   font-size: 14px; line-height: 22px; overflow-wrap: anywhere;
 }
 .ap-transfer > header {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px;
-  padding: 12px clamp(12px, 3vw, 48px); border-bottom: var(--line); background: var(--dsw-alias-bg-layer-1);
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  padding: 12px clamp(12px, 3vw, 48px); background: var(--dsw-alias-bg-layer-1);
 }
-.ap-transfer > header > button:first-child { justify-self: start; }
-.ap-transfer > header > button:last-child { justify-self: end; }
-.ap-transfer > header [role=tab] { min-width: 76px; }
+.ap-transfer > header > button { max-width: 100%; white-space: normal; }
+.ap-transfer-navigation {
+  margin: 16px auto 0; width: min(1080px, 100% - 64px); border-bottom: .5px solid var(--dsw-alias-border-l3);
+}
+/* Plugin details use underlined tabs above the columns. SegmentedTabs owns focus and selection. */
+.ap-transfer .ap-transfer-tabs {
+  display: flex; gap: 28px; padding: 0; height: 38px; background: transparent;
+}
+.ap-transfer-tabs > [aria-hidden=true] { display: none; }
+.ap-transfer .ap-transfer-tabs [role=tab] {
+  height: 100%; padding: 0 0 10px; border-radius: 0; border-bottom: 2px solid transparent;
+  background: transparent; font-size: 14px; color: var(--dsw-alias-label-secondary);
+}
+.ap-transfer .ap-transfer-tabs [role=tab][aria-selected=true] {
+  border-bottom-color: currentColor; color: var(--dsw-alias-label-primary); font-weight: 500;
+}
+.ap-transfer .ap-transfer-tabs [role=tab]:focus-visible { outline-offset: -2px; }
+@media (hover: hover) {
+  .ap-transfer .ap-transfer-tabs [role=tab]:hover { color: var(--dsw-alias-label-primary); }
+}
 .ap-transfer-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .ap-transfer-layout {
   display: grid; grid-template-columns: minmax(0,1fr) minmax(0,2fr); gap: clamp(32px,6vw,88px);
-  box-sizing: content-box; max-width: 1080px; margin: 0 auto; padding: clamp(24px,5vh,60px) 32px max(48px,env(safe-area-inset-bottom));
+  box-sizing: content-box; max-width: 1080px; margin: 0 auto; padding: 28px 32px max(48px,env(safe-area-inset-bottom));
 }
 .ap-transfer aside { min-width: 0; align-self: start; }
 @media (min-width: 761px) and (min-height: 740px) {
   .ap-transfer aside { position: sticky; top: 24px; max-height: calc(100dvh - 160px); overflow-y: auto; }
 }
 .ap-transfer :is(small,p) { display: block; margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
-.ap-transfer h2 { margin: 6px 0 12px; font-size: 26px; line-height: 34px; font-weight: 550; }
-.ap-transfer aside > p { font-size: 14px; line-height: 22px; }
-.ap-transfer aside > .ap-transfer-warning { margin-top: 12px; padding-inline-start: 9px; border-inline-start: 2px solid var(--dsw-alias-state-warn-primary); color: inherit; }
-.ap-transfer-info { margin: 24px 0 8px; border-block: var(--line); padding-block: 16px; user-select: text; }
-.ap-transfer-info strong { display: block; font-size: 16px; font-weight: 550; white-space: pre-wrap; }
+.ap-transfer h2 { margin: 0; font-size: 22px; line-height: 28px; font-weight: 500; }
+.ap-transfer aside .ap-transfer-warning { margin-top: 12px; padding-inline-start: 9px; border-inline-start: 2px solid var(--dsw-alias-state-warn-primary); color: inherit; }
+.ap-transfer-info { margin: 12px 0 8px; border-bottom: var(--line); padding-bottom: 16px; user-select: text; }
+.ap-transfer-info strong { display: block; font-size: 14px; font-weight: 400; white-space: pre-wrap; }
 .ap-transfer-info strong.is-done { color: var(--dsw-alias-state-success-primary); }
 .ap-transfer-info p, .ap-transfer-info > button, .ap-transfer [data-atlas-transfer-offline] :is(p,button) { margin-top: 6px; }
 .ap-transfer-info [role=alert] { white-space: pre-wrap; }
@@ -651,12 +674,12 @@ const TRANSFER_CSS = `
 .ap-transfer .ap-transfer-note { display: flex; align-items: flex-start; gap: 8px; padding-inline: 4px; }
 .ap-transfer-note > svg { margin-top: 2px; }
 @media (max-width: 760px) {
-  .ap-transfer > header { grid-template-columns: repeat(2,minmax(0,1fr)); padding: 10px 12px; }
-  .ap-transfer > header [role=tablist] { grid-area: 2 / 1 / 3 / 3; }
+  .ap-transfer > header { padding: 10px 12px; }
+  .ap-transfer-navigation { width: calc(100% - 32px); }
   .ap-transfer > header button { padding-inline: 8px; }
   .ap-transfer-layout { grid-template-columns: minmax(0,1fr); gap: 18px; padding: 20px 16px max(32px, env(safe-area-inset-bottom)); }
-  .ap-transfer h2 { font-size: 22px; line-height: 28px; margin: 3px 0 6px; }
-  .ap-transfer-info { margin: 14px 0 0; padding-block: 10px; border-bottom: 0; }
+  .ap-transfer h2 { font-size: 18px; line-height: 24px; }
+  .ap-transfer-info { margin: 8px 0; padding-bottom: 10px; }
   .ap-transfer section { margin-bottom: 18px; }
   .ap-transfer-row { gap: 8px; padding-block: 12px; }
 }

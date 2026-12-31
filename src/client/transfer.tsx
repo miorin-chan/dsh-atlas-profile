@@ -4,7 +4,7 @@ import {
   IconDownloadOutlineRegular,
   IconFolderOpenOutlineRegular, IconListPenOutlineRegular, IconMicrophoneOutlineRegular, IconPaperclipOutlineRegular,
   IconRefreshOutlineRegular, IconRightUpOutlineRegular, IconSettingsOutlineRegular, IconShieldOutlineRegular,
-  IconSlidersTwoOutlineRegular, IconUploadOutlineRegular, IconWrapLinesOutlineRegular, Input, Menu, Modal, PathLabel, SegmentedControl,
+  IconSlidersTwoOutlineRegular, IconUploadOutlineRegular, IconWrapLinesOutlineRegular, Input, Menu, Modal, PathLabel, SegmentedTabs,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { TransferError } from '../lib/transfer.js'
 import { imageKey, skinKey } from '../lib/transfer-whale.js'
@@ -48,9 +48,9 @@ type Props = { t: Translate; hasDraft: boolean; device?: Platform; currentProfil
 export function Transfer({ disabled, ...props }: Props & { disabled: boolean }) {
   const [open, setOpen] = useState(false)
   return <div className="ap-transfer-launch">
-    <Button variant="outline" data-atlas-transfer-open="" aria-haspopup="dialog" disabled={disabled && !open}
+    <Button className="ap-section" data-atlas-transfer-open="" aria-haspopup="dialog" disabled={disabled && !open}
       onClick={() => setOpen(true)}>
-      {props.t('transferOpen')}<IconRightUpOutlineRegular size={16} />
+      <IconArchiveOutlineRegular size={16} />{props.t('transferOpen')}<IconRightUpOutlineRegular size={18} />
     </Button>
     {open && <TransferDialog {...props} close={() => setOpen(false)} />}
   </div>
@@ -89,13 +89,16 @@ function ProfileControl({ label, placeholder, value, profiles, editable, disable
 }
 
 function Offline({ t, relay, busy, toggle }: { t: Translate; relay: boolean; busy: boolean; toggle(): void }) {
-  const [open, setOpen] = useState(relay)
+  const [open, setOpen] = useState(false)
+  if (relay) return <Button size="sm" disabled={busy} data-atlas-transfer-relay="" onClick={toggle}>
+    {t('transferFull')}
+  </Button>
   return <div data-atlas-transfer-offline="">
     <DisclosureRow icon={<IconChevronDownOutlineRegular size={16} />} title={t('transferOfflineTitle')}
       expandable expandOnRowClick open={open} onToggle={() => setOpen(!open)}>
-      {!relay && <p>{t('transferRelayHint')}</p>}
+      <p>{t('transferRelayHint')}</p>
       <Button data-atlas-transfer-relay="" variant="outline" size="sm" disabled={busy} onClick={toggle}>
-        {t(relay ? 'transferFull' : 'transferRelay')}
+        {t('transferRelay')}
       </Button>
     </DisclosureRow>
   </div>
@@ -128,9 +131,10 @@ function TransferDialog({ t, hasDraft, device, currentProfile, close }: Props & 
   const error = feedback?.kind === 'error' ? feedback.text : preview.kind === 'error' ? failure(t, preview.error) : undefined
   const recheck = preview.kind === 'error' || preview.kind === 'download' || preview.kind === 'confirm'
   const ready = !busy && !feedback && (preview.kind === 'download' || preview.kind === 'confirm')
+  const inactive = importing ? 'export' : 'import'
   const overview = {
-    home: importing ? 'transferReadWrite' : 'transferReadOnly', file: 'transferChooseFile',
-    name: importing ? 'transferTargetProfile' : 'transferProfile', glossary: 'transferGlossary',
+    home: importing ? 'transferReadWrite' : 'transferReadOnly', file: 'transferImportIntro',
+    name: importing ? 'transferTargetProfile' : 'transferSelectProfile', glossary: 'transferSelectGlossaries',
     loading: 'transferBusy', download: 'transferReadyExport', confirm: 'transferReadyImport',
   } as const
   const title = importing ? (relay ? 'transferImportClient' : 'transferImportTitle')
@@ -223,21 +227,29 @@ function TransferDialog({ t, hasDraft, device, currentProfile, close }: Props & 
     <header>
       <Button data-modal-autofocus="" data-atlas-transfer-back="" disabled={busy} onClick={leave}
         icon={<IconChevronLeftOutlineRegular size={16} />}>{t('transferBack')}</Button>
-      <SegmentedControl<Mode> id={id} label={t('transferOpen')} disabled={busy} value={mode}
-        options={[{ value: 'export', label: t('transferExport') }, { value: 'import', label: t('transferImport') }]}
-        onChange={next => { setFeedback(undefined); setMode(next); resetPosition() }} />
       <Button variant="primary" data-atlas-transfer-run="" data-atlas-transfer-ready={ready ? '' : undefined}
         disabled={!ready} aria-busy={busy || preview.kind === 'loading'} icon={<PrimaryIcon size={16} />}
         onClick={run}>{t(importing ? 'transferImport' : 'transferExport')}</Button>
     </header>
-    <div className="ap-transfer-scroll" ref={scroll} role="tabpanel" id={`${id}-${mode}-panel`} aria-labelledby={`${id}-${mode}`}>
+    <div className="ap-transfer-navigation" inert={busy}>
+      <SegmentedTabs<Mode> className="ap-transfer-tabs" label={t('transferOpen')} value={mode}
+        items={[
+          { value: 'export', label: t('transferExport'), id: `${id}-export`, panelId: `${id}-export-panel` },
+          { value: 'import', label: t('transferImport'), id: `${id}-import`, panelId: `${id}-import-panel` },
+        ]}
+        onChange={next => {
+          if (next === mode || running.current) return
+          setFeedback(undefined)
+          setMode(next)
+          resetPosition()
+        }} />
+    </div>
+    <div role="tabpanel" hidden id={`${id}-${inactive}-panel`} aria-labelledby={`${id}-${inactive}`} />
+    <div className="ap-transfer-scroll" ref={scroll} role="tabpanel" tabIndex={0} id={`${id}-${mode}-panel`} aria-labelledby={`${id}-${mode}`}>
       <div className="ap-transfer-layout">
         <aside>
-          <small>Atlas Profile</small>
           <h2>{t(title)}</h2>
-          <p>{t(relay ? 'transferRelayHint' : importing ? 'transferImportIntro' : 'transferExportIntro')}</p>
           {!picker && <p className="ap-transfer-warning">{t('transferOffline')}</p>}
-          {hasDraft && !importing && !relay && <p className="ap-transfer-warning">{t('transferDraft')}</p>}
           <div className="ap-transfer-info">
             <div data-atlas-transfer-status="">
               {error && !busy ? <FailureNotice message={error} data-atlas-transfer-retry
@@ -247,11 +259,11 @@ function TransferDialog({ t, hasDraft, device, currentProfile, close }: Props & 
                 </strong>}
             </div>
             {archive && <p data-atlas-transfer-filename="">{archive.name} · {size}</p>}
-            {!relay && importing && <p>{t('transferStop')}</p>}
-            {preview.kind === 'home' && (!importing || device === 'macos') && <p>
-              {t(device === 'macos' ? 'transferHintMac' : 'transferHint')}
-            </p>}
-            {preview.kind === 'name' && <p>{t(importing ? 'transferNameHint' : 'transferSelectProfile')}</p>}
+            {importing && !relay && file && !done && <p className="ap-transfer-warning">{t('transferStop')}</p>}
+            {!busy && !error && preview.kind === 'home' && device === 'macos' && <p>{t('transferHintMac')}</p>}
+            {preview.kind === 'name' && importing && <p>{t('transferNameHint')}</p>}
+            {hasDraft && !importing && !relay && !done && profile === preferred &&
+              <p className="ap-transfer-warning">{t('transferDraft')}</p>}
             {!importing && archive && !error && <Button size="sm" disabled={busy} icon={<IconRefreshOutlineRegular size={14} />}
               onClick={() => change({ ...draft })}>{t('transferRefresh')}</Button>}
           </div>

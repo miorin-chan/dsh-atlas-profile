@@ -153,9 +153,10 @@ await inbox.apply()
 选择来源前可预选当前配置档、`desktop` 或 `web`，选定后列表只显示授权目录中的配置档。
 目录选择器按用途区分起始位置。浏览器决定是否记忆位置，首次选择不能直接传入绝对路径。
 
-全屏页使用 DSH 的 `Modal`、`SegmentedControl` 和 `Button`，选目录、选文件和添加词库都在对应行。
-配置档使用通用设置同款 `Menu`，导入时可用 `Input` 改名。
-`PathLabel` 显示目录，`DisclosureRow` 展开离线迁移，`FailureNotice` 承载错误与重试。
+入口为整行 `Button`。全屏 `Modal` 在操作栏下使用 DSH 的 `SegmentedTabs`，按插件详情页样式显示下划线。
+标签组件处理方向键、Home 和 End，页面保留两份选择，处理文件时暂停切换。
+选目录、选文件和添加词库都在对应行。配置档使用通用设置同款 `Menu`，导入时可用 `Input` 改名。
+`PathLabel` 显示目录，`DisclosureRow` 展开单独迁移浮鲸素材的说明，`FailureNotice` 承载错误与重试。
 双栏布局、分组和归档摘要按设置页的主题变量排版。
 ZIP 文件输入隐藏在原生按钮后，文件和目录授权由浏览器处理。
 
@@ -181,7 +182,7 @@ node lib/transfer-cli.js import --home ./destination --profile web --file profil
 ```
 
 - 每个个人词库追加一次 `--glossary 目录`，导入时按相同顺序指定已存在的目标根目录。
-- 在「导入与导出」中展开「离线迁移」，选择「只传输本机素材」。
+- 在「导入与导出」中展开「单独迁移浮鲸素材」，选择「只迁移浮鲸素材」。
   浏览器不支持选目录时默认采用此方式。导出命令追加 `--client atlas-client.zip` 读入该文件。
   导入命令追加 `--client restored-client.zip`，再在目标浏览器用相同模式导入生成的文件。
   命令不会自行读取浏览器。
