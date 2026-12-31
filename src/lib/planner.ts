@@ -29,6 +29,7 @@ export interface SnapshotItem extends ParsedSettingItem {
 }
 export interface StandaloneSnapshot {
   version: 1; locale: string
+  currentProfile?: string
   registries: { expected?: string }
   bundles: Record<string, BundleStatus>; installInfo: Record<string, PackageInstallInfo>
   groups: GroupSpec[]; collections: CollectionSpec[]; presets: PresetSpec[]
@@ -652,7 +653,10 @@ function validSaved(raw: unknown): SavedPreference {
 
 export function parseSnapshotResponse(input: unknown): StandaloneSnapshot {
   if (!isPlainObject(input) || input.version !== CONTRACT_VERSION) throw Error('Unsupported profile snapshot version')
-  checkAllowedKeys(input, 'snapshot', ['version', 'locale', 'registries', 'bundles', 'installInfo', 'groups', 'collections', 'presets', 'items', 'problems'], ['tweakGroups'])
+  checkAllowedKeys(input, 'snapshot', ['version', 'locale', 'registries', 'bundles', 'installInfo', 'groups', 'collections', 'presets', 'items', 'problems'], ['tweakGroups', 'currentProfile'])
+  if (input.currentProfile !== undefined && (typeof input.currentProfile !== 'string' || !input.currentProfile.trim())) {
+    throw Error('Invalid current profile')
+  }
   if (typeof input.locale !== 'string' || !input.locale.trim() || !isPlainObject(input.registries) || !isPlainObject(input.bundles) || !isPlainObject(input.installInfo)
     || !Array.isArray(input.groups) || !Array.isArray(input.collections) || !Array.isArray(input.presets) || !Array.isArray(input.items) || !Array.isArray(input.problems)
     || (input.tweakGroups !== undefined && !Array.isArray(input.tweakGroups))) {

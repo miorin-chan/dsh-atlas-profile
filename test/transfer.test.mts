@@ -56,12 +56,23 @@ function setup(t: TestContext) {
   const run = (...args: string[]) => {
     const result = spawnSync(process.execPath, [
       join(import.meta.dirname, '../lib/transfer-cli.js'), ...args, '--profile', 'web', '--file', 'atlas-profile.zip',
-    ], { cwd: root, encoding: 'utf8' })
+    ], { cwd: root, encoding: 'utf8', env: { ...process.env, DSH_HOME: path('from') } })
     assert.equal(result.signal, null)
     return result
   }
   return { path, put, run }
 }
+
+test('offline export defaults to DSH_HOME but import always requires an explicit destination', async t => {
+  const { path, put, run } = setup(t)
+  for (const [file, value] of Object.entries(files)) put(`from/${file}`, value)
+  const exported = run('export')
+  assert.equal(exported.status, 0, exported.stderr)
+  assert.deepEqual(await unzipFiles(readFileSync(path('atlas-profile.zip'))), fileMap(files))
+  const rejected = run('import')
+  assert.equal(rejected.status, 1)
+  assert.match(rejected.stderr, /Import requires --home/)
+})
 
 test('offline round trip keeps original storage bytes and excludes local approvals, credentials and unused blobs', async t => {
   const { path, put, run } = setup(t)

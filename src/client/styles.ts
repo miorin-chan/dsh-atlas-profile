@@ -631,6 +631,7 @@ const TRANSFER_CSS = `
 .ap-transfer-row > div { min-width: 0; }
 .ap-transfer-row small { margin-top: 2px; }
 .ap-transfer-value { flex: none; max-width: 45%; margin-inline-start: auto; text-align: end; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-secondary); }
+.ap-transfer-path { user-select: text; color: var(--dsw-alias-label-primary); }
 .ap-transfer-value button { color: var(--dsw-alias-state-business-primary); min-height: 30px; }
 .ap-transfer-value input[type=file][hidden] { display: none; }
 .ap-transfer-value .ap-transfer-name { width: 156px; max-width: 100%; box-sizing: border-box; }

@@ -812,7 +812,8 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
         })}
       </div>
     </section>}
-    <Transfer t={t} disabled={locked} hasDraft={Object.keys(state.draft).length > 0} />
+    <Transfer t={t} disabled={locked} hasDraft={Object.keys(state.draft).length > 0}
+      device={device} currentProfile={snapshot.currentProfile} />
     {bar()}
   </>
 }

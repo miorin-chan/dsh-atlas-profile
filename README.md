@@ -60,7 +60,10 @@ Select **Import and export ↗** at the bottom of **All settings**.
 Switching tabs keeps each selection until you leave the page.
 Press `Esc` to return without losing your settings draft.
 
-To **export**, select the DSH home folder containing `profiles` and check the detected profile.
+To **export**, check the preselected DSH profile and use **Choose DSH home folder** in the top bar.
+Select the folder containing `profiles`, normally `~/.dsh` or the folder specified by `DSH_HOME`.
+On macOS, press `⇧⌘G` in the folder picker to enter the path.
+The list then shows profiles in the selected folder.
 For personal glossaries, add the folders containing `.dsh/glossary-extract/plan.json` in order.
 Review the summary and size, then select **Download archive** to save `atlas-profile.zip`.
 Select **Refresh** first to include more recent changes.
@@ -75,7 +78,9 @@ Resolve any conflicts and select **Check again**, then **Confirm import** to wri
 Reinstall plugin dependencies separately and check local links and glossary paths.
 
 For browsers without folder access, run these commands in the built plugin directory with Node.js 22.18 or newer.
-Start with empty destination directories. Repeat `--glossary ROOT` for each personal glossary.
+Omit `--home` on export to use `DSH_HOME` or `~/.dsh`.
+Import always requires an explicit destination. Start with empty destination directories.
+Repeat `--glossary ROOT` for each personal glossary.
 To include browser assets, export `atlas-client.zip` in the panel, pass `--client FILE` as input on export
 and a new `--client FILE` as output on import, then load that file in the destination browser.
 

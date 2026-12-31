@@ -1,12 +1,14 @@
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { MAX_FILE_BYTES, MAX_ZIP_BYTES, ZipLimitError } from './transfer-zip.js'
 import { exportClient, exportArchive, importArchive, restoreClient, TransferError, type Directory } from './transfer.js'
 
 const usage = [
-  'node lib/transfer-cli.js export|import --home DSH_HOME --profile NAME --file ARCHIVE.zip',
+  'node lib/transfer-cli.js export|import [--home DSH_HOME] --profile NAME --file ARCHIVE.zip',
   '  [--glossary PERSONAL_ROOT ...] [--client CLIENT_ZIP]',
+  'Export defaults to $DSH_HOME or ~/.dsh. Import requires --home.',
   'Use trusted archives only. Stop the destination DSH first. Existing different data is never replaced.',
 ].join('\n')
 
@@ -66,7 +68,12 @@ async function main() {
   } })
   if (values.help) return console.log(usage)
   const [action] = positionals
-  const { home, profile, file, client } = values
+  const { profile, file, client } = values
+  const configured = process.env.DSH_HOME
+  const source = configured?.trim() ? configured : '~/.dsh'
+  const selected = values.home ?? (action === 'export' ? source : undefined)
+  const home = selected === '~' ? homedir() : selected?.startsWith('~/') || selected?.startsWith('~\\')
+    ? join(homedir(), selected.slice(2)) : selected
   if (!home || !profile || !file || positionals.length !== 1 || !['export', 'import'].includes(action)) throw Error(usage)
   const roots = await Promise.all((values.glossary ?? []).map(path => realpath(path)))
   if (new Set(roots).size !== roots.length) throw new TransferError('invalid', 'glossary')

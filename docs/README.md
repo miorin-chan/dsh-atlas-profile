@@ -149,7 +149,9 @@ await inbox.apply()
 仅收集便笺引用的附件，按内容标识去重并核对长度和 SHA-256。
 请先完成旧版便笺迁移。自定义后端、旧副本、已安装代码、会话、项目数据和模型文件不在范围内。
 个人词库按选定目录的顺序编号，归档中的绝对路径不会用作写入目标。
-[浏览器](../src/client/transfer-target.ts)直接使用本机目录授权和当前站点的存储，不经过 Host 网络接口。
+[浏览器](../src/client/transfer-target.ts)只从设置快照获取运行中的配置档名称，文件读写使用本机目录授权和当前站点的存储。
+选择来源前可预选当前配置档、`desktop` 或 `web`，选定后列表只显示授权目录中的配置档。
+目录选择器按用途区分起始位置。浏览器决定是否记忆位置，首次选择不能直接传入绝对路径。
 
 [全屏预览](../src/client/transfer-preview.ts)将导出摘要绑定到本次生成的 ZIP，切换选择后不能下载之前的内容。
 读取归档时先按允许的位置和连续词库编号验证内容，无需访问目标。
@@ -164,7 +166,8 @@ await inbox.apply()
 
 在已构建的插件目录使用 Node.js 22.18 或更新版本。预先创建目标主目录，导入前停止目标实例。
 下面的 `source` 和 `destination` 分别为源和目标 `DSH_HOME`。
-输出文件需使用新名称。
+导出省略 `--home` 时使用 `DSH_HOME`，未设置则使用 `~/.dsh`。
+导入必须指定目标。输出文件需使用新名称。
 
 ```sh
 node lib/transfer-cli.js export --home ./source --profile web --file profile.zip

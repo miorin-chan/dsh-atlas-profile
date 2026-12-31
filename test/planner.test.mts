@@ -331,6 +331,8 @@ test('searchPlan matches localized titles, keywords, option labels and package n
   assert.deepEqual(parseApplyCommand(cmd), cmd)
   assert.throws(() => parseApplyCommand({ ...cmd, ticket: undefined }), /ticket/)
   assert.deepEqual(parseSnapshotResponse(snap), snap)
+  assert.equal(parseSnapshotResponse({ ...snap, currentProfile: 'desktop' }).currentProfile, 'desktop')
+  assert.throws(() => parseSnapshotResponse({ ...snap, currentProfile: {} }), /Invalid current profile/)
   assert.throws(() => parseSnapshotResponse({
     ...snap,
     installInfo: {

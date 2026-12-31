@@ -32,7 +32,7 @@ export const inject = ['pluginManager', 'profileContext'] satisfies (keyof Conte
 type Injected = (typeof inject)[number]
 type PluginContext = Pick<Context, Extract<Injected, keyof Context> | 'effect' | 'inject' | 'provide'> & {
   // @deepseek-ai/dsh-app-boot exposes these paths through ProfileContext at startup.
-  get(key: Injected & 'profileContext'): { readonly dir: string; readonly installAnchor: string } | undefined
+  get(key: Injected & 'profileContext'): { readonly name: string; readonly dir: string; readonly installAnchor: string } | undefined
   get(key: `atlas:${string}`): unknown
 }
 
@@ -114,14 +114,14 @@ function singleRow(s: BundleStatus): { state: 'unselected' | 'disabled' | 'activ
 }
 
 export function apply(ctx: PluginContext): void {
+  const { installAnchor, dir, name: currentProfile } = ctx.get('profileContext')!
   ctx.provide('atlasSettings', atlasSettings(ctx, owner => {
-    const { installAnchor, dir } = ctx.get('profileContext')!
     const { resolveBundleDir } = createRequire(installAnchor)('@deepseek-ai/dsh-app-boot')
     return resolveBundleDir('atlas', owner, installAnchor, dir)
-  }))
+  }, currentProfile))
 }
 
-export function atlasSettings(ctx: PluginContext, root: (owner: string) => string) {
+export function atlasSettings(ctx: PluginContext, root: (owner: string) => string, currentProfile?: string) {
   const pm = ctx.pluginManager
   let active = true
   const universeTickets = new Map<string, { spec: string; version: string; registry?: string; expectedRegistry?: string; at: number }>()
@@ -288,6 +288,7 @@ export function atlasSettings(ctx: PluginContext, root: (owner: string) => strin
     live()
     return {
       version: 1, locale, registries: expected ? { expected } : {}, bundles, installInfo,
+      ...(currentProfile ? { currentProfile } : {}),
       groups: standardGroups(locale), collections: [...cols.values()].sort((a, b) => a.id.localeCompare(b.id)),
       presets: bundledPresets(locale), items, problems,
     }
