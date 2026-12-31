@@ -59,17 +59,29 @@
   整组开关和 `commonPresets` 据此跳过它们；不适合本设备的条目直接隐藏。
   步骤表和常用预设名单不必随标志增减：`openSteps` 算出本设备上有内容可选的步骤，其余步骤不显示。
   已安装的旧版包没有 `flags` 时，Host 用 `fallbackFlagsOf` 沿用随包声明。
-- **动态版本核对、逐包推进与一轮设备偏好**（[client-preferences.ts](../src/lib/client-preferences.ts)
+- **核对兼容版本、逐包安装并应用偏好**（[client-preferences.ts](../src/lib/client-preferences.ts)
   与 [standalone-store.ts](../src/lib/standalone-store.ts)）：点按「核对安装项」后，
   通过 `preview-installs` 按当前 DSH 发布线查询兼容版本并签发按包核销的确认票据，
   在原生确认框中展示用途、包名、版本与预计来源（默认聚焦取消）。
   确认后客户端按依赖顺序逐包提交应用并实时更新进度（避免大批安装触发单请求超时）；Host 安装后检查包内声明，
   若无未确认的新增依赖则立即执行原生启停（含默认停用组件行如 `dsh-reduce-motion`）与 `profile` 偏好写入回读，
   旧版尚无 `atlas/settings.json` 的已知包沿用内置声明直接启用。
-  对于随本次安装一并启用的插件，
+  草稿中的纯偏好项紧跟同一行的启用操作，启用失败时跳过，改选停用时撤下同一行的偏好草稿。
   客户端等待 `ctx.inject(['atlas:<itemId>'])` 就绪后在同一轮写入预选的 `device` 作用域偏好，
   并执行写前比较、10 秒超时保护与写后显式回读；未确认结果锁定重试，须取消并重新核对。
   重入设置页刷新期间置 `refreshing` 锁，避免基于旧快照触发应用。
+- **列表默认视图**（[panel-chunk.tsx](../src/client/panel-chunk.tsx) 与
+  [standalone-store.ts](../src/lib/standalone-store.ts)）由 `dsh-session-list-toggle` 和
+  `dsh-watched-sessions` 分别提供。
+  两者的 `#default-view` 在 Host 的 `atlas:<itemId>` 服务上读写 `view`。
+  只有该项返回 `applied` 时，发起页才调用本页同名可选服务的 `view.applied(value)`。
+  本页服务未加载时由插件启动读取默认值，切换失败时单独提示，已保存的值仍有效。
+  打开设置页期间，这两个命名空间的 `settings/document-updated` 通知触发快照重读。
+  提交期间收到的通知合并到提交后处理。重读只更新已保存值并复核草稿，保留各页的临时视图。
+  若重读时发现原来可读的偏好因插件停用或服务中断变得不可用，该项草稿就会过期。
+  即使插件重启后读到相同的保存值，也要还原该项或取消草稿后再选择。
+  旧版插件声明 `view` 为 `device` 时，仍由原设备服务读写，直到插件升级到 `profile` 声明。
+  若草稿创建后或安装时发现作用域变化，保留该项草稿并提示重新核对，避免跨作用域写入。
 - **独立设置页**（[index.tsx](../src/client/index.tsx) 与 [standalone.tsx](../src/client/standalone.tsx)）：
   注册 `settings.section` 与 `settings.section.icon`，[首次显示时才执行页面代码](IMPLEMENTATION.md#设置页按需加载)，
   统一渲染搜索框（支持 `Escape` 清空及「布局示意」定位）、固定预设卡片、

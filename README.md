@@ -20,7 +20,7 @@ to configure independent DeepSeek Harness plugins by experience:
   and install or toggle standalone tools individually (kept out of group tri-state switches).
   Choosing **Review installation** checks compatible versions for the current DSH release line
   in a native confirmation dialog; choosing **Install and apply** installs and enables each package directly,
-  saving staged device preferences in the same pass.
+  saving staged profile and device preferences in the same pass.
 - **Turn settings on without second thoughts**: settings that change familiar actions
   or are still experimental wait in **Read before turning on**, each with the notice its plugin wrote.
   Common presets and group switches skip them, and the guide keeps them to its **Speed up** step.
@@ -41,9 +41,12 @@ to configure independent DeepSeek Harness plugins by experience:
 - **Pick up a habit**: each tip explains one way of working, such as keeping conclusions
   in the workspace before archiving a session.
   **Ask the assistant to add it to AGENTS.md** prepares a prompt in a new session for you to review and send.
-- **Edit device-scoped preferences**: changes such as **Default session list view**, **Hide session list**,
-  and **Default watched sessions view** switch the current page immediately and persist on this device.
-  Same-origin changes or plugin remounts keep your draft visible and ask you to review before overwriting.
+- **Choose default views for the session list and watched sessions.** Applying a new default switches
+  this page immediately and saves the choice for new pages using this profile.
+  Other open pages show the new saved value in Settings and keep their temporary views.
+  If the plugin stops while you are editing, revert the draft for that view and choose again after it restarts.
+  **Hide session list** stays on this device.
+  Older plugins may also store their default views on this device.
 
 DSH's native plugin switches always remain the source of truth.
 After applying, you can continue adjusting plugins anywhere; disabling, refreshing,
