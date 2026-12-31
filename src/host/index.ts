@@ -16,7 +16,7 @@ import { readBundleAsset, readDeclaration } from '../lib/declaration.js'
 import { formatChangeFailure, formatErrorDetail, sanitizeDiagnostic } from '@miorin/dsh-plugin-manager-ui/diagnostic'
 import {
   ASSET_ROUTE, PROFILE_ROUTE, UNIVERSE_OWNER, parseApplyCommand, parseInstallUniverseCommand,
-  parsePreviewInstallsCommand, parsePreviewUniverseCommand,
+  parsePreviewInstallsCommand, parsePreviewUniverseCommand, sameTarget,
   type ApplyCommand, type ApplyResponse, type BundleStatus, type InstallPreviewPackage,
   type InstallPreviewResponse, type ItemApplyOutcome, type SnapshotItem, type StandaloneSnapshot,
   type UniverseInstallResponse, type UniversePreviewResponse,
@@ -606,7 +606,11 @@ export function atlasSettings(ctx: PluginContext, root: (owner: string) => strin
     const ticketExpired = Boolean(cmd.ticket && (!ticketEntry || Date.now() - ticketEntry.at > 600_000))
     for (const op of cmd.operations) {
       const item = byId.get(op.itemId), b = before.bundles[op.owner]
-      if (!item || !b || item.problem || !item.options.some(o => o.id === op.optionId)) return abort('stale', op.itemId, op.owner, 'missing')
+      const option = item?.options.find(o => o.id === op.optionId)
+      if (!item || !b || item.problem || !option) return abort('stale', op.itemId, op.owner, 'missing')
+      if (item.scopes.device || !sameTarget(option.target, op.target)) {
+        return abort('conflict', op.itemId, op.owner, 'declaration-changed')
+      }
       const rowState = item.rowState ?? b.rowState
       const rowId = item.row !== undefined ? item.rowId : b.rowId
       if (b.installed && targetMatches(op.target, rowState === 'active', item.profileSaved, true)) {
@@ -719,7 +723,7 @@ export function atlasSettings(ctx: PluginContext, root: (owner: string) => strin
             const freshOpt = freshItem?.options.find(o => o.id === peerOp.optionId)
             const knownReqs = new Set(peerOp.requires.map(r => `${r.item}/${r.option}`))
             const extraReq = freshOpt?.requires.some(r => !knownReqs.has(`${r.item}/${r.option}`))
-            if (!freshOpt || extraReq || !Object.entries(peerOp.target).every(([k, v]) => freshOpt.target[k] === v)) {
+            if (!freshOpt || extraReq || freshItem?.scopes.device || !sameTarget(freshOpt.target, peerOp.target)) {
               declMismatchByItem.set(peerOp.itemId, extraReq ? 'extra-requires' : 'declaration-changed')
             } else if (peerOp.target.enabled === true) {
               ownerWanted.add(rowModuleName(op.owner, freshItem?.row))
@@ -729,12 +733,12 @@ export function atlasSettings(ctx: PluginContext, root: (owner: string) => strin
         }
         const mismatch = declMismatchByItem.get(op.itemId)
         if (mismatch) {
-          outcomes.push({ itemId: op.itemId, owner: op.owner, status: 'installed-only', reason: mismatch })
+          outcomes.push({ itemId: op.itemId, owner: op.owner, status: op.target.enabled === true ? 'installed-only' : 'conflict', reason: mismatch })
           failed.add(op.itemId); continue
         }
         const snap = await readItemSnap(op.itemId, await loadInventory(cmd.locale), op.target.enabled !== false)
         if (targetMatches(op.target, snap.row.state === 'active', snap.savedPrefs, true)) {
-          outcomes.push({ itemId: op.itemId, owner: op.owner, status: alreadySatisfiedBefore.has(op.itemId) ? 'skipped' : 'applied' })
+          outcomes.push({ itemId: op.itemId, owner: op.owner, status: alreadySatisfiedBefore.has(op.itemId) || op.target.enabled === undefined ? 'skipped' : 'applied' })
           continue
         }
         if (typeof op.target.enabled === 'boolean' && (snap.row.state === 'active') !== op.target.enabled) {

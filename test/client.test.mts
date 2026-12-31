@@ -1281,7 +1281,55 @@ test('the guide asks one question at a time, only drafts until review, and steps
   assert.deepEqual(ui.values('atlas-guide'), ['welcome'])
 })
 
-test('the guide offers device preferences only while their plugin runs, and leads to plugins that need their own setup', async t => {
+test('only a confirmed profile view change switches the page that applied it', async t => {
+  const snap = buildBundledSnap([viewOwner])
+  const view = snap.items.find(i => i.id === viewSetting)!
+  view.profileSaved.view = { state: 'inherited', value: 'attention' }
+  view.profileWritable.view = true
+  let status: 'applied' | 'stale' | 'skipped' = 'stale'
+  t.mock.method(globalThis, 'fetch', async (_url: string, init?: RequestInit) => {
+    if (init?.method !== 'POST') return Response.json(snap)
+    const { operations } = JSON.parse(String(init.body))
+    assert.deepEqual(operations.map((op: any) => op.target), [{ view: 'collapsed' }])
+    if (status !== 'stale') view.profileSaved.view = { state: 'explicit', value: 'collapsed' }
+    return Response.json({ version: 1, status: status === 'stale' ? 'stale' : 'applied', snapshot: snap,
+      outcomes: [{ owner: viewOwner, itemId: viewSetting, status }] })
+  })
+  const ui = await mount(t), applied: string[] = []
+  const detach = ui.attach(`atlas:${viewSetting}`, { version: 1, view: { applied: (value: string) => applied.push(value) } })
+  const choose = () => act(async () => ui.find('atlas-item', viewSetting).findByProps({ 'data-option': 'collapsed' }).props.onClick())
+  await choose()
+  await ui.click('apply')
+  assert.deepEqual(applied, [])
+  await ui.click('cancel')
+  status = 'skipped'
+  await choose()
+  await ui.click('apply')
+  assert.deepEqual(applied, [])
+  view.profileSaved.view = { state: 'inherited', value: 'attention' }
+  await ui.unmount()
+  await ui.open()
+  status = 'applied'
+  await choose()
+  assert.deepEqual(applied, [])
+  await ui.click('apply')
+  assert.deepEqual(applied, ['collapsed'])
+  assert.match(ui.text(), /已保存到配置档/)
+
+  // A local viewer can fail after the write. Keep the saved result and show the local failure.
+  detach()
+  ui.attach(`atlas:${viewSetting}`, { version: 1, view: { applied() { throw Error('Sidebar unavailable') } } })
+  view.profileSaved.view = { state: 'inherited', value: 'attention' }
+  await ui.unmount()
+  await ui.open()
+  await choose()
+  await ui.click('apply')
+  assert.equal(ui.find('atlas-outcome', viewSetting).props['data-outcome-status'], 'applied')
+  assert.match(ui.text(), /已保存，但未能切换本页视图/)
+  assert.equal(ui.find('atlas-outcome-detail', viewSetting).props.children, 'Sidebar unavailable')
+})
+
+test('the guide offers preferences only while their plugin runs, and leads to plugins that need their own setup', async t => {
   let currentSnap = buildBundledSnap([], { uncautioned: true })
   t.mock.method(globalThis, 'fetch', async () => Response.json(currentSnap))
   const ui = await mount(t, [], undefined, createMemoryStorage())
@@ -1405,7 +1453,7 @@ test('the guide ends by introducing every plugin that changes habits, with none 
   assert.ok(ui.values('action').includes('review'))
   await act(async () => ui.find('atlas-step-none', 'boost-sidebar').props.onClick())
   assert.equal(watchedCard().props['data-on'], undefined)
-  assert.ok(!ui.values('action').includes('review'), 'declining clears both the switch and the device preference')
+  assert.ok(!ui.values('action').includes('review'), 'declining clears both the switch and the profile preference')
 
   // Skipping from the first page passes the second and third ones too.
   await ui.click('skip')

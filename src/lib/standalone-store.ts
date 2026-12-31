@@ -10,7 +10,7 @@ import {
   type EvaluatedPlan, type InstallPreviewResponse, type ItemApplyOutcome, type PlannedChange,
   type StandaloneSnapshot, type UniverseInstallResponse, type UniversePreviewResponse,
 } from './planner.js'
-import { rowModuleName, type PreferenceSpec } from './contract.js'
+import { bounded, CONTRACT_VERSION, isPlainObject, rowModuleName, type PreferenceSpec } from './contract.js'
 import type { Platform } from './platform.js'
 
 export interface ApplyingProgress {
@@ -110,7 +110,22 @@ export function createHttpTransport(fetchImpl: FetchLike = defaultFetcher): Stan
   }
 }
 
-export function createStandaloneStore(injectDevice?: DeviceInjector, transport: StandaloneTransport = createHttpTransport()) {
+export function createStandaloneStore(
+  injectDevice?: DeviceInjector, transport: StandaloneTransport = createHttpTransport(),
+  getPageService?: (key: `atlas:${string}`) => unknown,
+) {
+  // A Host write updates the default for future pages. Only the initiating page switches now.
+  async function switchView(ch: PlannedChange) {
+    const view = ch.profilePrefs.find(p => p.prefId === 'view')
+    if (!view || !ch.itemId.endsWith('#default-view')) return
+    const service = getPageService?.(`atlas:${ch.itemId}`)
+    if (service == null) return
+    if (!isPlainObject(service) || service.version !== CONTRACT_VERSION || !isPlainObject(service.view) || typeof service.view.applied !== 'function') {
+      throw Error('Invalid atlas view.applied service')
+    }
+    await bounded(service.view.applied(view.after))
+  }
+
   let disposed = false, locale = 'en', sequence = 0
   const listeners = new Set<() => void>()
   const watchers = new Map<string, { specsKey: string; dispose: () => void }>()
@@ -256,23 +271,24 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
         if (reply.snapshot) { latest = reply.snapshot; hasFreshSnap = true; syncWatchers(latest) }
         for (const o of reply.outcomes) {
           recordOutcome(o)
-          const ch = group.find(c => c.itemId === o.itemId)
-          const hasDev = Boolean(ch?.devicePrefs.length)
-          if (o.status === 'applied') {
-            appliedCount++
+          const ch = group.find(c => c.itemId === o.itemId && c.owner === o.owner)
+          if (o.status === 'applied' || o.status === 'skipped') {
+            if (o.status === 'applied') {
+              appliedCount++
+              if (ch?.profilePrefs.length) {
+                try { await switchView(ch) }
+                catch (err) {
+                  recordOutcome({ ...o, reason: 'view-switch-failed', detail: formatErrorDetail(err) })
+                }
+                if (disposed || turn !== sequence) return
+              }
+            }
             if (ch?.enableChange === 'install-and-enable' || ch?.enableChange === 'enable') {
               const row = latest.items.find(i => i.id === o.itemId)?.row ?? snapshot.items.find(i => i.id === o.itemId)?.row
               freshlyEnabledModules.add(rowModuleName(o.owner, row))
               if (!row) freshlyEnabledOwners.add(o.owner)
             }
-            if (!hasDev) delete draft[o.itemId]
-          } else if (o.status === 'skipped') {
-            if (ch?.enableChange === 'install-and-enable' || ch?.enableChange === 'enable') {
-              const row = latest.items.find(i => i.id === o.itemId)?.row ?? snapshot.items.find(i => i.id === o.itemId)?.row
-              freshlyEnabledModules.add(rowModuleName(o.owner, row))
-              if (!row) freshlyEnabledOwners.add(o.owner)
-            }
-            if (!hasDev) delete draft[o.itemId]
+            if (!ch?.devicePrefs.length) delete draft[o.itemId]
           } else {
             failedItems.add(o.itemId); failedOwners.add(o.owner)
             if (o.status === 'unverified') lockUnverified = true
@@ -293,9 +309,16 @@ export function createStandaloneStore(injectDevice?: DeviceInjector, transport: 
             applyingProgress: { current: stepIndex, total: totalSteps, title: ch.title, phase: 'applying' },
           })
           const liveItem = latest.items.find(i => i.id === ch.itemId)
-          if ((liveItem?.rowState ?? latest.bundles[ch.owner]?.rowState) !== 'active' || !liveItem?.options.some(o => o.id === ch.optionId)) {
+          const option = liveItem?.options.find(o => o.id === ch.optionId)
+          if (!liveItem || !option || (liveItem.rowState ?? latest.bundles[ch.owner]?.rowState) !== 'active') {
             recordOutcome({ itemId: ch.itemId, owner: ch.owner, status: 'stale', reason: 'inactive' })
             if (status === 'applied') status = 'stale'
+            continue
+          }
+          if (ch.devicePrefs.some(p => option.target[p.prefId] !== p.after
+            || !liveItem.preferences.some(s => s.id === p.prefId && s.scope === 'device'))) {
+            recordOutcome({ itemId: ch.itemId, owner: ch.owner, status: 'conflict', reason: 'declaration-changed' })
+            foldStatus('conflict')
             continue
           }
           const justEnabled = freshlyEnabledModules.has(rowModuleName(ch.owner, liveItem?.row)) || freshlyEnabledOwners.has(ch.owner)

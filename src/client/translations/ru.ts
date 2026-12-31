@@ -3,6 +3,8 @@ import type { Messages } from '../messages.js'
 export const ru: Messages = {
   deviceDefault: 'По умолчанию',
   deviceSaved: 'Сохранено на устройстве',
+  profileSaved: 'Сохранено в профиле',
+  viewSwitchFailed: 'Настройка сохранена, но изменить вид на этой странице не удалось',
   incompatiblePlugin: 'Несовместим с этой версией DSH. Эта настройка может не сработать.',
   otherGroup: 'Установленные настройки',
   standaloneInstallDesc: 'DSH установит эти независимые плагины. При отключении или отмене они останутся установленными.',

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import { atlasSettings } from '../index.js'
 import {
   buildApplyCommand, evaluatePlan, parseInstallPreviewResponse, parsePreviewInstallsCommand,
@@ -14,6 +14,8 @@ import { createStandaloneStore } from '../lib/standalone-store.js'
 
 function makeHostFixture(opts: {
   runtime?: string
+  services?: Record<string, unknown>
+  editInstall?: (raw: any) => void
   inspect?: (spec: string) => Promise<any>
   defaultDisabledOwners?: readonly string[]
   omitDeclarationOwners?: readonly string[]
@@ -34,6 +36,7 @@ function makeHostFixture(opts: {
     const dir = dirFor(owner)
     mkdirSync(join(dir, 'atlas'), { recursive: true })
     const raw = structuredClone(BUNDLED_PACKAGE_FALLBACKS[owner].declaration()) as any
+    opts.editInstall?.(raw)
     if (extraReq) {
       raw.items[0].options[0].requires = [{ item: '@extra/dep#x', option: 'on' }]
     }
@@ -41,7 +44,7 @@ function makeHostFixture(opts: {
   }
 
   const ctx: any = {
-    get: (k: string) => k === 'profileContext' ? { installAnchor: join(root, 'package.json'), dir: root } : undefined,
+    get: (k: string) => k === 'profileContext' ? { installAnchor: join(root, 'package.json'), dir: root } : opts.services?.[k],
     effect: (fn: () => () => void) => cleanups.push(fn()),
     pluginManager: {
       listBundles: async () => [...bundles.entries()].map(([name, b]) => ({
@@ -199,7 +202,7 @@ test('previewInstalls resolves DSH release-line versions, issues per-owner ticke
   ].sort())
 })
 
-test('previewInstalls rejects registry drift before installing and single-pass store apply writes device preference after install', async t => {
+test('previewInstalls rejects registry drift before installing', async t => {
   const listOwner = '@miorin/dsh-session-list-toggle'
   const host = makeHostFixture({
     runtime: '0.3.0-rc.4',
@@ -218,7 +221,7 @@ test('previewInstalls rejects registry drift before installing and single-pass s
   assert.equal(unavailablePreview.ticket, undefined)
   assert.deepEqual(unavailablePreview.packages, [{ owner: '@miorin/dsh-reduce-motion', status: 'failed', reason: 'unavailable' }])
 
-  // 1. Registry drift check on ticketed apply.
+  // Registry drift check on ticketed apply.
   const initialSnap = await host.svc.snapshot('zh')
   const driftPreview = await host.svc.previewInstalls('zh', [listOwner])
   assert.equal(driftPreview.status, 'ready')
@@ -229,12 +232,76 @@ test('previewInstalls rejects registry drift before installing and single-pass s
   }))
   assert.equal(driftRes.status, 'conflict')
   assert.equal(host.installedCalls.length, 0)
-  host.setRegistry('https://registry.npmjs.org/')
+})
 
-  // 2. Single-pass install + enable + device preference write via standalone store!
+async function installWatchedView(t: TestContext, editInstall: (raw: any) => void) {
+  const owner = '@miorin/dsh-watched-sessions', view = `${owner}#default-view`
+  const host = makeHostFixture({
+    inspect: async () => ({ status: 'accepted', kind: 'registry', name: owner, version: '0.1.4', bundle: true, registry: 'https://registry.npmjs.org/' }),
+    editInstall,
+  })
+  t.after(() => host.close())
+  const snap = await host.svc.snapshot('zh')
+  const draft = selectItemDraft(snap, {}, selectItemDraft(snap, {}, {}, `${owner}#enabled`, 'on'), view, 'collapsed')
+  const preview = await host.svc.previewInstalls('zh', [owner])
+  const command = buildApplyCommand(snap, evaluatePlan(snap, {}, draft), preview.ticket, { [owner]: { version: '0.1.4' } })
+  const result = await host.svc.apply(command)
+  return { owner, view, result }
+}
+
+test('a default view installed with device scope needs review before any preference write', async t => {
+  const { owner, view, result } = await installWatchedView(t, raw => {
+    raw.preferences.find((p: any) => p.id === 'view').scope = 'device'
+  })
+  assert.equal(result.status, 'partial')
+  assert.equal(result.snapshot?.bundles[owner].rowState, 'active')
+  assert.deepEqual(result.outcomes[1], { owner, itemId: view, status: 'conflict', reason: 'declaration-changed' })
+  assert.equal(result.snapshot?.items.find(i => i.id === view)?.scopes.device, true)
+})
+
+test('a failed activation stops its profile preference without writing or locking retries', async t => {
+  const { owner, view, result } = await installWatchedView(t, raw => {
+    const toggle = raw.items.find((i: any) => i.id === 'enabled')
+    toggle.options.find((o: any) => o.id === 'on').requires = [{ item: '@extra/dep#x', option: 'on' }]
+  })
+  assert.equal(result.status, 'failed')
+  assert.equal(result.snapshot?.bundles[owner].rowState, 'unselected')
+  assert.deepEqual(result.outcomes[1], { owner, itemId: view, status: 'not-run', reason: 'dependency-failed' })
+})
+
+test('a competing write to a profile default view keeps the draft for review', async t => {
+  const owner = '@miorin/dsh-watched-sessions', view = `${owner}#default-view`
+  const write = t.mock.fn()
+  let saved = { state: 'explicit', value: 'all' }
+  const host = makeHostFixture({ services: { [`atlas:${view}`]: { version: 1, view: { read: () => saved, write } } } })
+  t.after(() => host.close())
+  host.seedInstalled(owner, () => {})
+  const store = createStandaloneStore(undefined, { fetchSnapshot: host.svc.snapshot, applyHost: host.svc.apply })
+  t.after(() => store.dispose())
+  await store.refresh()
+  store.selectItem(view, 'collapsed')
+  saved = { state: 'inherited', value: 'all' }
+  await store.apply()
+  assert.equal(store.snapshot().notice?.status, 'stale')
+  assert.equal(store.snapshot().outcomes?.[0].reason, 'preference-changed:view')
+  assert.equal(store.snapshot().draft[view]?.optionId, 'collapsed')
+  assert.equal(write.mock.callCount(), 0)
+})
+
+test('install and enable save the profile view and device visibility in one pass', async t => {
+  const listOwner = '@miorin/dsh-session-list-toggle', view = `${listOwner}#default-view`
+  const events: string[] = []
+  let savedView = { state: 'inherited', value: 'attention' }
+  let hidden = { state: 'inherited', value: false }
+  const host = makeHostFixture({
+    inspect: async () => ({ status: 'accepted', kind: 'registry', name: listOwner, version: '0.1.4', bundle: true, registry: 'https://registry.npmjs.org/' }),
+    services: { [`atlas:${view}`]: { version: 1, view: {
+      read: () => savedView,
+      write: (value: string) => { events.push(`host:${value}`); savedView = { state: 'explicit', value } },
+    } } },
+  })
+  t.after(() => host.close())
   const injections = new Map<string, (scope: { get(k: string): unknown }) => () => void>()
-  const writes: string[] = []
-  let savedView: { state: 'inherited' | 'explicit'; value: string } = { state: 'inherited', value: 'attention' }
   const progressSeen: Array<{ current: number; total: number; phase: string }> = []
   const store = createStandaloneStore(
     (key, install) => {
@@ -249,15 +316,12 @@ test('previewInstalls rejects registry drift before installing and single-pass s
         // Simulate DSH hot-loading the newly enabled client plugin right after host enables it.
         if (res.status === 'applied' && cmd.operations.some(op => op.owner === listOwner && op.target.enabled === true)) {
           setTimeout(() => {
-            const key = `atlas:${listOwner}#default-view`
-            const svc = {
-              version: 1,
-              view: {
-                read: () => savedView,
-                write: (v: string) => { writes.push(v); savedView = { state: 'explicit', value: v } },
-              },
-            }
-            injections.get(key)?.({ get: (k: string) => k === key ? svc : undefined })
+            const key = `atlas:${listOwner}#hide-list`
+            const svc = { version: 1, hidden: {
+              read: () => hidden,
+              write: (value: boolean) => { events.push(`hidden:${value}`); hidden = { state: 'explicit', value } },
+            } }
+            injections.get(key)?.({ get: () => svc })
           }, 15)
         }
         return res
@@ -271,13 +335,13 @@ test('previewInstalls rejects registry drift before installing and single-pass s
   })
 
   await store.refresh('zh')
-  // Stage both enabling dsh-session-list-toggle AND changing its default-view in one single draft!
   store.selectItem(`${listOwner}#enabled`, 'on')
-  store.selectItem(`${listOwner}#default-view`, 'collapsed')
+  store.selectItem(`${listOwner}#hide-list`, 'on')
+  store.selectItem(view, 'collapsed')
   const staged = store.snapshot().plan!
   assert.equal(staged.canApply, true)
   assert.deepEqual(staged.conflicts, [])
-  assert.equal(staged.changes.length, 2)
+  assert.equal(staged.changes.length, 3)
 
   const preview = await store.previewInstalls([listOwner])
   assert.equal(preview.status, 'ready')
@@ -285,10 +349,11 @@ test('previewInstalls rejects registry drift before installing and single-pass s
 
   const done = store.snapshot()
   assert.equal(done.notice?.status, 'applied')
-  assert.equal(done.notice?.count, 2)
-  assert.deepEqual(writes, ['collapsed'])
+  assert.equal(done.notice?.count, 3)
+  assert.deepEqual(events, ['host:collapsed', 'hidden:true'])
   assert.equal(done.snapshot?.bundles[listOwner]?.rowState, 'active')
-  assert.deepEqual(done.devicePrefs[`${listOwner}#default-view`]?.saved.view, { state: 'explicit', value: 'collapsed' })
+  assert.deepEqual(done.snapshot?.items.find(i => i.id === view)?.profileSaved.view, { state: 'explicit', value: 'collapsed' })
+  assert.deepEqual(done.devicePrefs[`${listOwner}#hide-list`]?.saved.hidden, { state: 'explicit', value: true })
   assert.ok(progressSeen.some(p => p.current === 1 && p.total === 2 && p.phase === 'installing'))
   assert.ok(progressSeen.some(p => p.current === 2 && p.total === 2 && p.phase === 'applying'))
 })

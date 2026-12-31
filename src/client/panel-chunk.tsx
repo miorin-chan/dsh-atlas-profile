@@ -42,6 +42,7 @@ export function createProfile(ctx: PluginContext, universe: UniverseSource) {
   const standalone = createStandaloneStore(
     (serviceKey, install) => ctx.inject([serviceKey], install),
     createHttpTransport(createLazyTransportFetch()),
+    key => ctx.get(key),
   )
   const suggestionQueue = createSuggestionQueue()
   const guide = createGuide(TIPS.length)

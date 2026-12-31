@@ -53,13 +53,8 @@ export const iconDataUri = (owner: string): string | undefined => {
 
 interface Choices { items: ItemEvaluation[]; presets: PresetEvaluation[] }
 
-/** Whether a setting can be edited now. Device preferences join as soon as their plugin row is active or staged to enable. */
-const editable = (ev: ItemEvaluation, plan: EvaluatedPlan) => !ev.item.problem
-  && (ev.item.scopes.enabled || ev.bundle.rowState === 'active'
-    || Object.values(plan.items).some(other =>
-      other.item.owner === ev.item.owner
-      && rowModuleName(other.item.owner, other.item.row) === rowModuleName(ev.item.owner, ev.item.row)
-      && other.previewOption?.target.enabled === true))
+/** Preferences are available while their row is running or staged to start. */
+const editable = (ev: ItemEvaluation) => !ev.item.problem && (ev.item.scopes.enabled || ev.rowWillBeActive)
 
 const inSidebar = ({ item }: ItemEvaluation) => Boolean(item.surface?.[0]?.startsWith('sidebar-'))
 
@@ -75,13 +70,13 @@ function choicesOf(step: Step, plan: EvaluatedPlan, device: Platform | undefined
     case 'question': {
       const platformsOf = (id: string) => plan.items[id]?.item.platforms
       return {
-        items: step.items.flatMap(id => plan.items[id] ?? []).filter(ev => !ev.cautioned.length && editable(ev, plan)),
+        items: step.items.flatMap(id => plan.items[id] ?? []).filter(ev => !ev.cautioned.length && editable(ev)),
         presets: plan.presets.filter(p => step.presets.includes(p.preset.id) && !p.cautioned.length && suits(presetPlatforms(p.preset.members, platformsOf), device)),
       }
     }
     case 'boost': return {
       items: Object.values(plan.items).filter(ev => ev.item.cautions && cautionKind(ev.cautioned) === 'impact' && ev.item.control !== 'detail'
-        && boostGroupOf(ev) === step.group && suits(ev.item.platforms, device) && editable(ev, plan))
+        && boostGroupOf(ev) === step.group && suits(ev.item.platforms, device) && editable(ev))
         // The larger features lead, and small tweaks follow.
         .sort((a, b) => Number(Boolean(a.item.tweak)) - Number(Boolean(b.item.tweak))),
       presets: [],

@@ -65,6 +65,25 @@ function makeSnapshot(installedStates: Record<string, BundleStatus['rowState']> 
   }
 }
 
+test('default views follow row activation and never cross scopes in an existing draft', () => {
+  const owner = '@miorin/dsh-session-list-toggle', view = `${owner}#default-view`, toggle = `${owner}#enabled`
+  const snap = makeSnapshot({ [owner]: 'disabled' })
+  const onlyView = selectItemDraft(snap, {}, {}, view, 'attention')
+  assert.deepEqual(evaluatePlan(snap, {}, onlyView).conflicts, [{ kind: 'unavailable', itemId: view, reason: 'inactive' }])
+  const enabled = selectItemDraft(snap, {}, onlyView, toggle, 'on')
+  assert.deepEqual(evaluatePlan(snap, {}, enabled).changes.map(ch => ch.itemId), [toggle, view])
+  const other = '@miorin/dsh-workspace-switcher#enabled'
+  const interleaved = [toggle, other, view].reduce((draft, id) => selectItemDraft(snap, {}, draft, id, id === view ? 'all' : 'on'), {})
+  assert.deepEqual(evaluatePlan(snap, {}, interleaved).changes.map(ch => ch.itemId), [toggle, view, other])
+  const both = selectItemDraft(snap, {}, enabled, `${owner}#hide-list`, 'on')
+  assert.deepEqual(selectItemDraft(snap, {}, both, toggle, 'off'), {})
+
+  const old = snap.items.find(i => i.id === view)!
+  old.preferences[0].scope = 'device'
+  old.scopes = { enabled: false, device: true, profile: false }
+  assert.deepEqual(evaluatePlan(snap, {}, enabled).conflicts, [{ kind: 'stale', itemId: view, reason: 'scope-changed:view' }])
+})
+
 test('export separates row states from saved preferences and never serializes inventory metadata', () => {
   const sidebar = '@miorin/dsh-aggressive-sidebar', id = `${sidebar}#wide-layout`
   const renderer = '@miorin/dsh-mermaid-render', child = `${renderer}#chat`

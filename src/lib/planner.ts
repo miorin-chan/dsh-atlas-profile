@@ -96,7 +96,7 @@ export interface CollectionEvaluation {
   actualState: GroupToggleState; previewState: GroupToggleState; pending: boolean
 }
 export interface ItemEvaluation {
-  item: SnapshotItem; bundle: BundleStatus; actualOption?: SettingOption; previewOption?: SettingOption
+  item: SnapshotItem; bundle: BundleStatus; rowWillBeActive: boolean; actualOption?: SettingOption; previewOption?: SettingOption
   savedPrefs: Record<string, SavedPreference>; writablePrefs: Record<string, boolean>
   explicitDraft?: DraftEntry; impliedOption?: SettingOption; impliedBy: string[]
   pending: boolean; stale: boolean; blocked?: string
@@ -225,19 +225,16 @@ export function selectItemDraft(
   const opt = c && c.item.control !== 'detail' && !c.item.problem ? c.item.options.find(o => o.id === optionId) : undefined
   if (!c || !opt) return draft
   const next: DraftState = { ...draft }
-  const dropSiblingDeviceDrafts = (targetDraft: DraftState) => {
-    if (opt.target.enabled !== false) return
+  if (opt.target.enabled === false) {
     const mod = rowModuleName(c.item.owner, c.item.row)
     for (const peer of snapshot.items) {
-      if (peer.id !== itemId && peer.owner === c.item.owner && rowModuleName(peer.owner, peer.row) === mod
-        && peer.scopes.device && !peer.scopes.enabled && !peer.scopes.profile) {
-        delete targetDraft[peer.id]
+      if (peer.control === 'choice' && !peer.scopes.enabled && peer.owner === c.item.owner && rowModuleName(peer.owner, peer.row) === mod) {
+        delete next[peer.id]
       }
     }
   }
   if (targetMatches(opt.target, c.bundle.rowState === 'active', c.saved, true) && requiresMet(opt, ctx, 'actual')) {
     delete next[itemId]
-    dropSiblingDeviceDrafts(next)
     return next
   }
   const order = Object.values(draft).reduce((m, e) => Math.max(m, e.order), 0) + 1
@@ -251,7 +248,6 @@ export function selectItemDraft(
     ...(epoch !== undefined ? { baselineBindingEpoch: epoch } : {}),
     baselineProfilePrefs, baselineDevicePrefs, baselineTarget: { ...opt.target }, baselineRequires: opt.requires.map(r => ({ ...r })),
   }
-  dropSiblingDeviceDrafts(next)
   return next
 }
 
@@ -316,7 +312,7 @@ export function toggleCollectionDraft(snapshot: StandaloneSnapshot, prefs: Clien
     .reduce((d, m) => selectItemDraft(snapshot, prefs, d, m.id, enable ? 'on' : 'off', `collection:${colId}`), draft)
 }
 
-function sameTarget(a: Record<string, PreferenceValue>, b: Record<string, PreferenceValue>): boolean {
+export function sameTarget(a: Record<string, PreferenceValue>, b: Record<string, PreferenceValue>): boolean {
   const keys = Object.keys(a)
   return keys.length === Object.keys(b).length && keys.every(k => Object.hasOwn(b, k) && a[k] === b[k])
 }
@@ -327,6 +323,10 @@ function preinstalledMatching(entry: DraftEntry, c: ItemCtx): boolean {
 
 function staleReasonOf(entry: DraftEntry, c: ItemCtx, opt: SettingOption, clientPrefs: ClientPreferencesMap): string | undefined {
   if (c.item.problem) return c.item.problem
+  for (const pref of c.item.preferences) {
+    const baseline = pref.scope === 'profile' ? entry.baselineProfilePrefs : entry.baselineDevicePrefs
+    if (Object.hasOwn(opt.target, pref.id) && !Object.hasOwn(baseline, pref.id)) return `scope-changed:${pref.id}`
+  }
   if (c.bundle.installed && targetMatches(opt.target, c.bundle.rowState === 'active', c.saved, true)) return undefined
   if (!sameTarget(entry.baselineTarget, opt.target)) return 'target-changed'
   const sig = (refs: OptionRef[]) => refs.map(r => `${r.item}/${r.option}`).sort().join(',')
@@ -356,14 +356,12 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
   }
 
   const implied = new Map<string, { opt: SettingOption; paths: string[][]; requiredBy: Set<string> }>()
-  const edgeDeps = new Map<string, Set<string>>()
   function expand(fromId: string, fromOpt: SettingOption, parents: string[], caller: string) {
     for (const ref of fromOpt.requires) {
       const step = `${ref.item}/${ref.option}`, path = [...parents, step]
       if (parents.includes(step)) { conflicts.push({ kind: 'cycle', path }); continue }
       const dep = ctx.get(ref.item), depOpt = dep?.item.options.find(o => o.id === ref.option)
       if (!dep || !depOpt || dep.item.problem) { conflicts.push({ kind: 'dangling', itemId: fromId, optionId: fromOpt.id, ref }); continue }
-      (edgeDeps.get(fromId) ?? edgeDeps.set(fromId, new Set()).get(fromId)!).add(ref.item)
       const exp = explicit.get(ref.item)
       if (exp) {
         if (exp.opt.id !== depOpt.id) conflicts.push({ kind: 'requires-explicit-conflict', itemId: ref.item, wanted: depOpt.id, explicit: exp.opt.id, requiredBy: [caller] })
@@ -460,15 +458,8 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
     return { collection, members, actualState: actual, previewState: preview, pending: ids.some(id => explicit.has(id) || implied.has(id)) }
   })
 
-  const rowWillBeActive = (item: SnapshotItem): boolean => {
-    const targetMod = rowModuleName(item.owner, item.row)
-    for (const [id, c] of ctx) {
-      if (c.item.owner !== item.owner || rowModuleName(c.item.owner, c.item.row) !== targetMod) continue
-      const chosen = explicit.get(id)?.opt ?? implied.get(id)?.opt
-      if (chosen && Object.hasOwn(chosen.target, 'enabled')) return chosen.target.enabled === true
-    }
-    return (item.rowState ?? snapshot.bundles[item.owner]?.rowState) === 'active'
-  }
+  const rowTarget = (item: SnapshotItem) => ownerKeys.get(item.owner)?.get(`enabled:${rowModuleName(item.owner, item.row)}`)
+  const rowWillBeActive = (c: ItemCtx) => (rowTarget(c.item)?.value ?? (c.bundle.rowState === 'active')) === true
 
   const rawChanges = new Map<string, PlannedChange>(), installsMap = new Map<string, PlannedInstall>()
   for (const id of new Set([...explicit.keys(), ...implied.keys()])) {
@@ -478,21 +469,19 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
       : wantsOff && c.bundle.rowState === 'active' ? 'disable' : undefined
     const profilePrefs: PlannedPreferenceChange[] = [], devicePrefs: PlannedPreferenceChange[] = []
     let blocked = ['multi-row', 'ambiguous', 'unverified'].includes(c.bundle.rowState) ? `bundle-${c.bundle.rowState}` : undefined
-    const ownerActive = wantsOn || rowWillBeActive(c.item)
+    const ownerActive = rowWillBeActive(c)
     for (const p of c.item.preferences) {
       if (!Object.hasOwn(opt.target, p.id)) continue
       const cur = c.saved[p.id], after = opt.target[p.id]
       if (cur?.state === 'explicit' && cur.value === after) continue
       const ch: PlannedPreferenceChange = { prefId: p.id, scope: p.scope, before: cur, after }
-      if (p.scope === 'profile') {
-        profilePrefs.push(ch)
-        if (c.bundle.rowState === 'active' && (!c.writable[p.id] || cur?.state === 'unavailable')) blocked ??= `preference-unavailable:${p.id}`
-      } else {
+      if (p.scope === 'profile') profilePrefs.push(ch)
+      else {
         devicePrefs.push(ch)
         if (clientPrefs[id]?.error) blocked ??= `device-${clientPrefs[id]!.error}`
-        if (!ownerActive) blocked ??= 'inactive'
-        else if (c.bundle.rowState === 'active' && (!c.writable[p.id] || cur?.state === 'unavailable')) blocked ??= `preference-unavailable:${p.id}`
       }
+      if (!ownerActive) blocked ??= 'inactive'
+      else if (c.bundle.rowState === 'active' && (!c.writable[p.id] || cur?.state === 'unavailable')) blocked ??= `preference-unavailable:${p.id}`
     }
     if (!enableChange && !profilePrefs.length && !devicePrefs.length) continue
     if (enableChange === 'install-and-enable') {
@@ -527,20 +516,34 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
   }
 
   const changes: PlannedChange[] = [], done = new Set<string>(), stack = new Set<string>()
+  // An inactive row must start in this batch before its preferences can be read or written.
+  const afterEnable = new Map<string, string[]>()
+  for (const [id, ch] of rawChanges) {
+    const c = ctx.get(id)!
+    if (c.bundle.rowState === 'active' || c.item.scopes.enabled) continue
+    const toggle = rowTarget(c.item)
+    if (toggle?.value !== true) continue
+    const activation = rawChanges.get(toggle.itemId)!
+    if (!ch.requires.some(r => r.item === activation.itemId)) {
+      ch.requires = [...ch.requires, { item: activation.itemId, option: activation.optionId }]
+    }
+    afterEnable.set(toggle.itemId, [...(afterEnable.get(toggle.itemId) ?? []), id])
+  }
   const ids = [...rawChanges.keys()].sort((a, b) => (explicit.get(a)?.entry.order ?? 1e9) - (explicit.get(b)?.entry.order ?? 1e9) || a.localeCompare(b))
   function emit(id: string) {
     if (done.has(id) || stack.has(id)) return
     stack.add(id)
     const ch = rawChanges.get(id)!
     if (ch.enableChange !== 'disable') {
-      for (const dep of edgeDeps.get(id) ?? []) if (rawChanges.has(dep)) emit(dep)
+      for (const dep of ch.requires) if (rawChanges.has(dep.item)) emit(dep.item)
     } else {
       for (const peer of ids) {
         if (peer !== id && rawChanges.get(peer)?.enableChange === 'disable'
-          && (edgeDeps.get(peer)?.has(id) || ctx.get(peer)?.actual?.requires.some(r => r.item === id))) emit(peer)
+          && (rawChanges.get(peer)?.requires.some(r => r.item === id) || ctx.get(peer)?.actual?.requires.some(r => r.item === id))) emit(peer)
       }
     }
     stack.delete(id); done.add(id); changes.push(ch)
+    for (const pref of afterEnable.get(id) ?? []) emit(pref)
   }
   ids.forEach(emit)
 
@@ -548,7 +551,7 @@ export function evaluatePlan(snapshot: StandaloneSnapshot, clientPrefs: ClientPr
   for (const [id, c] of ctx) {
     const exp = explicit.get(id), imp = implied.get(id), ch = rawChanges.get(id)
     items[id] = {
-      item: c.item, bundle: c.bundle, actualOption: c.actual, previewOption: c.effective,
+      item: c.item, bundle: c.bundle, rowWillBeActive: rowWillBeActive(c), actualOption: c.actual, previewOption: c.effective,
       savedPrefs: c.saved, writablePrefs: c.writable, explicitDraft: exp?.entry, impliedOption: imp?.opt,
       impliedBy: imp ? [...imp.requiredBy].sort() : [], pending: Boolean(ch), stale: Boolean(exp?.stale), blocked: ch?.blocked ?? c.item.problem,
       cautioned: cautionedAmong([id], itemOf),

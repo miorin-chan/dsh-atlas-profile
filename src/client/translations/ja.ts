@@ -3,6 +3,8 @@ import type { Messages } from '../messages.js'
 export const ja: Messages = {
   deviceDefault: '既定値を使用中',
   deviceSaved: 'この端末に保存済み',
+  profileSaved: 'プロファイルに保存済み',
+  viewSwitchFailed: '保存しましたが、このページの表示を切り替えられませんでした',
   incompatiblePlugin: '現在の DSH と互換性がないため、この設定が反映されない場合があります。',
   otherGroup: 'インストール済みの設定',
   standaloneInstallDesc: 'DSH のプラグイン管理から次の独立プラグインをインストールします。無効化や取り消し時もインストールは維持されます。',
@@ -30,7 +32,7 @@ export const ja: Messages = {
   viewSuggestion: '詳細を見る',
   deviceStale: '設定またはプラグインが変更されました。下書きを取り消し、選択し直してください。',
   deviceLoadFailed: 'プラグイン情報を読み込めません。もう一度お試しください。',
-  deviceUnverified: '保存結果を確認できません。下書きを取り消して端末の設定を確認してください。保存済みの変更は残ります。',
+  deviceUnverified: '保存結果を確認できません。下書きを取り消して設定を確認してください。保存済みの変更は残ります。',
   nav: 'Atlas',
   title: 'モジュール型改善計画',
   workspaceHeading: 'あなたのワークスペース',

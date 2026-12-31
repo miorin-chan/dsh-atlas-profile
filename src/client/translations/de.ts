@@ -3,6 +3,8 @@ import type { Messages } from '../messages.js'
 export const de: Messages = {
   deviceDefault: 'Standardwert',
   deviceSaved: 'Auf diesem Gerät gespeichert',
+  profileSaved: 'Im Profil gespeichert',
+  viewSwitchFailed: 'Gespeichert, aber die Ansicht auf dieser Seite konnte nicht gewechselt werden',
   incompatiblePlugin: 'Nicht kompatibel mit dieser DSH-Version. Diese Einstellung greift eventuell nicht.',
   otherGroup: 'Installierte Einstellungen',
   standaloneInstallDesc: 'DSH installiert diese unabhängigen Plugins. Beim Deaktivieren oder Zurücksetzen bleiben sie installiert.',

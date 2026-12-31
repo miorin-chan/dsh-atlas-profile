@@ -3,7 +3,7 @@ import {
   Button, Checkbox, IconCheckCircleOutlineRegular, IconChevronDownOutlineRegular, IconChevronUpOutlineRegular,
   IconCloseOutlineRegular, IconFlatListOutlineRegular, IconRightUpOutlineRegular, IconSearchOutlineRegular, Modal, StateDot, Switch,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import { findMatchingOption, rowModuleName, type Caution } from '../lib/contract.js'
+import { findMatchingOption, type Caution } from '../lib/contract.js'
 import { formatErrorDetail, sanitizeDiagnostic } from '@miorin/dsh-plugin-manager-ui/diagnostic'
 import { suits, type Platform } from '../lib/platform.js'
 import {
@@ -218,11 +218,12 @@ function StandaloneBar({ store, state, plan, t, canToggle, canInstall, titlesByI
         </div>
         {outcomes && outcomes.length > 0 && <ul className="ap-outcomes" data-atlas-outcomes="" aria-label={t('outcomes', { count: outcomes.length })}>
           {outcomes.map(o => {
-            const warn = o.status !== 'applied' && o.status !== 'skipped'
+            const switchFailed = o.reason === 'view-switch-failed'
+            const warn = switchFailed || (o.status !== 'applied' && o.status !== 'skipped')
             const detail = warn ? outcomeDetail(o) : undefined
             return <li key={o.itemId} data-atlas-outcome={o.itemId} data-outcome-status={o.status}>
               <span>{titlesById.get(o.itemId) ?? o.itemId}{o.status === 'installed-only' && <small>{t('installedOnly')}</small>}</span>
-              <span className={warn ? 'ap-warning' : undefined}>{t(OUTCOME_KEY[o.status])}</span>
+              <span className={warn ? 'ap-warning' : undefined}>{t(switchFailed ? 'viewSwitchFailed' : OUTCOME_KEY[o.status])}</span>
               {detail && <pre className="ap-outcome-detail" data-atlas-outcome-detail={o.itemId}>{detail}</pre>}
             </li>
           })}
@@ -475,21 +476,20 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
         {incompatBanner(item.owner)}
       </div>
     }
-    const pureDev = item.scopes.device && !item.scopes.enabled && !item.scopes.profile
+    const preferenceOnly = !item.scopes.enabled
     const primary = item.preferences[0], saved = primary ? savedPrefs[primary.id] : undefined
     const displayOpt = findMatchingOption(item, bundle.rowState === 'active', savedPrefs, false)
     const pressed = explicitDraft?.optionId ?? ev.impliedOption?.id ?? displayOpt?.id
-    const itemErr = state.devicePrefs[item.id]?.error ?? (stale ? 'stale' : undefined)
-    const devWritable = item.preferences.filter(p => p.scope === 'device').every(p => writablePrefs[p.id] && savedPrefs[p.id]?.state !== 'unavailable')
-    const ownerStagedOn = Object.values(plan!.items).some(other =>
-      other.item.owner === item.owner
-      && rowModuleName(other.item.owner, other.item.row) === rowModuleName(item.owner, item.row)
-      && other.previewOption?.target.enabled === true)
+    const itemErr = (item.scopes.device && state.devicePrefs[item.id]?.error) || (stale ? 'stale' : undefined)
+    const writable = item.preferences.every(p => writablePrefs[p.id] && savedPrefs[p.id]?.state !== 'unavailable')
+    const running = bundle.rowState === 'active'
     const disabled = locked || Boolean(item.problem) || state.error === 'unverified' || Boolean(itemErr)
-      || (pureDev ? (bundle.rowState === 'active' ? !devWritable : !ownerStagedOn || !canToggle) : !canToggle)
-    const savedLabel = primary && saved && saved.state !== 'unavailable' ? [saved.state === 'explicit' ? t('deviceSaved') : t('deviceDefault'), displayOpt?.label].filter(Boolean).join(' · ') : undefined
-    const statusMsg = pureDev
-      ? (bundle.rowState !== 'active' ? t(ownerStagedOn ? 'preferencePendingEnable' : 'preferenceRunHint') : saved?.state === 'unavailable' ? t('preferenceUnavailable') : savedLabel)
+      || (!canToggle && (item.scopes.enabled || item.scopes.profile || !running))
+      || (preferenceOnly && (!ev.rowWillBeActive || (running && !writable)))
+    const savedKey = primary?.scope === 'profile' ? 'profileSaved' : 'deviceSaved'
+    const savedLabel = saved && saved.state !== 'unavailable' ? [t(saved.state === 'explicit' ? savedKey : 'deviceDefault'), displayOpt?.label].filter(Boolean).join(' · ') : undefined
+    const statusMsg = preferenceOnly
+      ? (!running ? t(ev.rowWillBeActive ? 'preferencePendingEnable' : 'preferenceRunHint') : !writable ? t('preferenceUnavailable') : savedLabel)
       : (!bundle.installed ? t('absent') : savedLabel)
     return <div key={item.id} className="ap-feature" data-atlas-item={item.id} data-state={bundle.rowState}>
       {cover}
@@ -498,12 +498,12 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
         <div className="ap-row ap-pref">
           <span className="ap-copy">{item.imageUrl && <img className="ap-item-image" src={item.imageUrl} alt="" />}<span>{item.title}{icons}{pending && <span className="ap-state ap-pending">{t('pending')}</span>}</span></span>
           <div className="ap-segments" role="group" aria-label={item.title}>
-            {item.options.map(o => <button key={o.id} type="button" data-option={o.id} data-view-option={item.scopes.device ? o.id : undefined}
+            {item.options.map(o => <button key={o.id} type="button" data-option={o.id} data-view-option={preferenceOnly ? o.id : undefined}
               aria-pressed={pressed === o.id} disabled={disabled} onClick={() => store.selectItem(item.id, o.id)}>{o.label}</button>)}
           </div>
         </div>
         {incompatBanner(item.owner)}
-        {item.description && !(pureDev && universe?.incompatible.has(item.owner)) && <small>{item.description}</small>}
+        {item.description && !(preferenceOnly && universe?.incompatible.has(item.owner)) && <small>{item.description}</small>}
         {note}
         <div className="ap-row ap-device-status"><p role="status">{statusMsg}</p>{detailBtn(item.owner, item.title, bundle.installed)}</div>
         {itemErr && <p role="alert" className="ap-warning">{t(itemErr === 'unverified' ? 'deviceUnverified' : 'deviceStale')}</p>}
