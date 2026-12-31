@@ -3,7 +3,7 @@
 - [使用指南](../README.zh.md)介绍独立安装、体验预设、共享草稿与万物联动。
 - [产品设计](../DESIGN.md)定义独立 Profile 的体验预设、共享草稿、应用边界与成功标准。
 - [配置档与外部数据导入导出](../DESIGN.md#导入导出-dsh-配置档与外部数据)说明存储归属和冲突处理。
-  参见[归档说明](#配置档与档外数据)、[离线命令](#离线导入导出)和独立的[选择性设置导出](#设置导出)。
+  参见[归档说明](#配置档与档外数据)和[离线命令](#离线导入导出)。
 - [设置内容由谁维护](../DESIGN.md#设置内容由谁维护)说明各插件怎样接入，以及缺包、停用和运行时的用户体验。
 - [实现说明](IMPLEMENTATION.md)记录标题链接的去向，以及依赖 DSH 内部细节的部分和失效时的回退。
 - [项目约定](../AGENTS.md)记录开发、构建与检查规则。
@@ -167,21 +167,6 @@ node lib/transfer-cli.js import --home ./destination --profile web --file profil
 
 [往返测试](../test/transfer.test.mts)覆盖空白目标、冲突、损坏附件和中断。
 浏览器验收运行 `node tools/atlas-leaf-pilot/profile-transfer.mts`，可在末尾指定隔离构建目录。
-
-## 设置导出
-
-[全屏清单](../src/client/settings-export.tsx)通过原生 `Modal` 管理焦点与快捷键。
-打开和重新读取时，[客户端状态](../src/lib/standalone-store.ts)获取新快照并重新读取设备偏好。
-[文件生成](../src/lib/settings-export.ts)按条目绑定的插件行读取开关，只接受声明内的显式布尔值或枚举标识。
-枚举标识以英文字母、数字或下划线开头，其余字符还可使用点和连字符。
-预览和下载共用同一份 JSON 文本。
-
-文件的 `format` 为 `atlas-profile`，`version` 为 `1`，`exportedAt` 记录快照时间。
-`settings` 每行包含稳定的设置 `id`，开关行另有 `enabled`，偏好行另有 `preference`、`scope` 与 `value`。
-开关与偏好分别计数，插件标题、运行时行号、安装源和错误详情只用于本机判断或展示。
-
-设备读取与排除规则见[设备偏好测试](../test/device-editor.test.mts)和[快照测试](../test/planner.test.mts)。
-实际下载用工作区的 `node tools/atlas-leaf-pilot/settings-export.mts --shots` 验证。
 
 ## 构建产物
 

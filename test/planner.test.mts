@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseDeclaration, type SavedPreference } from '../lib/contract.js'
-import { exportJson, exportList } from '../lib/settings-export.js'
 import { formatChangeFailure, sanitizeDiagnostic } from '@miorin/dsh-plugin-manager-ui/diagnostic'
 import {
   buildApplyCommand, cautionKind, commonPresets, evaluatePlan, parseApplyCommand, parseApplyResponse, parseInstallPreviewResponse,
@@ -82,39 +81,6 @@ test('default views follow row activation and never cross scopes in an existing 
   old.preferences[0].scope = 'device'
   old.scopes = { enabled: false, device: true, profile: false }
   assert.deepEqual(evaluatePlan(snap, {}, enabled).conflicts, [{ kind: 'stale', itemId: view, reason: 'scope-changed:view' }])
-})
-
-test('export separates row states from saved preferences and never serializes inventory metadata', () => {
-  const sidebar = '@miorin/dsh-aggressive-sidebar', id = `${sidebar}#wide-layout`
-  const renderer = '@miorin/dsh-mermaid-render', child = `${renderer}#chat`
-  const snap = makeSnapshot({ [sidebar]: 'active', [renderer]: 'active', [child]: 'disabled' },
-    { [id]: { mode: { state: 'explicit', value: 'left-sidebar' } } })
-  snap.bundles[sidebar].source = 'file:/local/source'
-  const { entries, excluded } = exportList(snap, {}, 'macos')
-  assert.ok(entries.some(e => e.setting.id === child && 'enabled' in e.setting && !e.setting.enabled))
-  assert.ok(excluded.some(e => e.reason === 'missing'))
-  const exportedAt = '2026-12-30T00:00:00.000Z'
-  const selected = entries.map(e => e.setting).filter(s => s.id === id)
-  assert.deepEqual(JSON.parse(exportJson(selected, exportedAt)), {
-    format: 'atlas-profile', version: 1, exportedAt, settings: [
-      { id, enabled: true }, { id, preference: 'mode', scope: 'profile', value: 'left-sidebar' },
-    ],
-  })
-})
-
-test('inherited, unsupported and unverified settings stay out of the file', () => {
-  const owner = '@miorin/dsh-aggressive-sidebar', id = `${owner}#wide-layout`
-  const snap = makeSnapshot({ [owner]: 'active' }, { [id]: { mode: { state: 'inherited', value: 'fullscreen' } } })
-  const item = snap.items.find(i => i.id === id)!
-  const inspect = () => exportList(snap, {}, 'macos')
-  assert.deepEqual(inspect().entries.map(e => e.setting), [{ id, enabled: true }])
-  assert.ok(inspect().excluded.some(e => e.reason === 'inherited'))
-  item.profileSaved.mode = { state: 'explicit', value: '/private/path' }
-  item.preferences[0].values.push('/private/path')
-  assert.ok(inspect().excluded.some(e => e.reason === 'unsupported' && e.id.includes('mode')))
-  item.rowState = 'ambiguous'
-  assert.deepEqual(inspect().entries, [])
-  assert.ok(inspect().excluded.some(e => e.reason === 'unavailable' && e.id === id))
 })
 
 test('shared draft follows DESIGN.md: turning off focus then completing projects never stops the switcher', () => {

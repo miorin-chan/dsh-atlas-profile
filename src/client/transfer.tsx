@@ -1,12 +1,21 @@
 import { useRef, useState } from 'react'
-import { Button, Checkbox, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Checkbox, IconRightUpOutlineRegular, Input, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { exportArchive, importArchive, TransferError } from '../lib/transfer.js'
 import type { Translate } from './messages.js'
 import { browserTarget, exportClient, importClient } from './transfer-target.js'
 
 type Mode = 'export' | 'import'
 type PickDirectory = (options: { mode: 'read' | 'readwrite' }) => Promise<FileSystemDirectoryHandle>
-type Props = { t: Translate; download(json: string, name: string): void }
+
+function download(json: string, name: string) {
+  const link = document.createElement('a')
+  const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
+  try {
+    link.href = url
+    link.download = name
+    link.click()
+  } finally { setTimeout(() => URL.revokeObjectURL(url), 30_000) }
+}
 
 const problem = {
   conflict: 'transferConflict', invalid: 'transferInvalid', read: 'transferRead',
@@ -22,16 +31,18 @@ function failure(t: Translate, error: unknown) {
   ].filter(Boolean).join('\n')
 }
 
-export function Transfer({ disabled, ...props }: Props & { disabled: boolean }) {
+export function Transfer({ t, disabled }: { t: Translate; disabled: boolean }) {
   const [open, setOpen] = useState(false)
-  return <>
+  return <div className="ap-transfer-launch">
     <Button variant="outline" data-atlas-transfer-open="" aria-haspopup="dialog" disabled={disabled && !open}
-      onClick={() => setOpen(true)}>{props.t('transferTitle')}</Button>
-    {open && <TransferDialog {...props} close={() => setOpen(false)} />}
-  </>
+      onClick={() => setOpen(true)}>
+      {t('transferOpen')}<IconRightUpOutlineRegular size={16} />
+    </Button>
+    {open && <TransferDialog t={t} close={() => setOpen(false)} />}
+  </div>
 }
 
-function TransferDialog({ t, download, close }: Props & { close(): void }) {
+function TransferDialog({ t, close }: { t: Translate; close(): void }) {
   const browser = window as Window & { showDirectoryPicker?: PickDirectory }
   const [mode, setMode] = useState<Mode>('export')
   const [home, setHome] = useState<FileSystemDirectoryHandle>()
@@ -95,7 +106,7 @@ function TransferDialog({ t, download, close }: Props & { close(): void }) {
     footer={<div className="ap-actions">
       <Button disabled={busy} onClick={close}>{t('close')}</Button>
       <Button variant="primary" data-atlas-transfer-run="" disabled={busy || !ready} onClick={run}>
-        {t(importing ? 'transferImport' : 'exportDownload')}
+        {t(importing ? 'transferImport' : 'transferDownload')}
       </Button>
     </div>}>
     <div className="ap-transfer-body">

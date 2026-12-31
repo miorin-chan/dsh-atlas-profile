@@ -56,7 +56,7 @@ With Atlas Universe enabled, this link moves between Settings and Universe inste
 
 ## Profile and data
 
-Open **Profile and data** at the bottom of **All settings**.
+Select **Import and export ↗** at the bottom of **All settings** to open **Profile and data**.
 Select the local `DSH_HOME` directory containing `profiles` and `storages`,
 then enter the profile name, such as `desktop` or `web`.
 For personal glossaries, add the folders containing `.dsh/glossary-extract/plan.json` in order.
@@ -85,13 +85,6 @@ The archive covers the default JSON storage layout.
 It excludes installed code, saved grants, credential stores, sessions and projects.
 Known sensitive settings stop the transfer.
 Free text can still contain secrets.
-
-## Export settings
-
-Select **Export settings** at the bottom of **All settings** to review saved switches and preferences in full screen.
-Device preferences are opt-in. Expand **File preview** to inspect your selection, then choose **Download JSON**.
-Press `Esc` to return with your draft intact.
-This selection cannot be imported as a full archive.
 
 ## Optional Atlas Universe integration
 

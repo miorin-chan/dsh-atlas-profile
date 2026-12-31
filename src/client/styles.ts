@@ -583,9 +583,9 @@ const PAGE_EXTRA_CSS = `
   [data-atlas-profile] .ap-steps button { flex-direction: column; align-items: center; gap: 4px; min-height: 64px; padding: 4px 2px; text-align: center; font-size: 12px; line-height: 16px; }
 }
 `
-const EXPORT_CSS = `
-[data-atlas-profile] .ap-export-launch { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 28px; }
-[data-atlas-profile] .ap-export-launch button, .ap-transfer button { max-width: 100%; height: auto; min-height: 32px; white-space: normal; }
+const TRANSFER_CSS = `
+[data-atlas-profile] .ap-transfer-launch { display: flex; justify-content: center; margin-top: 28px; }
+[data-atlas-profile] .ap-transfer-launch button, .ap-transfer button { max-width: 100%; height: auto; min-height: 32px; white-space: normal; }
 .ap-transfer .ap-transfer-body { overflow-wrap: anywhere; }
 .ap-transfer .ap-transfer-body { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; font-size: 14px; line-height: 21px; }
 .ap-transfer .ap-transfer-body .ap-actions { margin-inline-start: 0; justify-content: flex-start; }
@@ -594,65 +594,5 @@ const EXPORT_CSS = `
 .ap-transfer input { min-width: 0; max-width: 100%; }
 .ap-transfer [data-atlas-transfer-status] { white-space: pre-wrap; user-select: text; }
 .ap-transfer [data-atlas-transfer-status]:empty { display: none; }
-.ap-export-dialog.ap-export-dialog {
-  position: fixed; inset: 0; width: auto; height: auto; padding: 0; border-radius: 0;
-  transform-origin: top left; animation: none; box-shadow: none;
-}
-[data-atlas-export] {
-  --line: .5px solid var(--dsw-alias-border-l2);
-  display: flex; flex-direction: column; height: 100%; min-height: 0; box-sizing: border-box;
-  padding-top: max(var(--dsh-frame-overlay-top, 0px), env(safe-area-inset-top));
-  background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary);
-  font-size: 14px; line-height: 22px; overflow-wrap: anywhere;
-}
-[data-atlas-export] > header {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-  padding: 12px clamp(12px, 3vw, 48px); border-bottom: var(--line);
-}
-[data-atlas-export] button { white-space: normal; min-height: 36px; height: auto; max-width: 100%; }
-.ap-export-scroll { flex: 1; overflow: auto; overscroll-behavior: contain; }
-.ap-export-layout {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: clamp(32px, 6vw, 88px);
-  max-width: 1080px; margin: 0 auto; padding: clamp(24px, 5vh, 60px) 32px max(48px, env(safe-area-inset-bottom));
-}
-.ap-export-overview { position: sticky; top: 24px; align-self: start; min-width: 0; }
-.ap-export-overview:has(.ap-export-preview[open]) { position: static; }
-[data-atlas-export] :is(small,p) { display: block; margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
-.ap-export-overview h2 { margin: 6px 0 12px; font-size: 26px; line-height: 34px; font-weight: 550; }
-.ap-export-overview .ap-export-draft {
-  margin-top: 12px; border-inline-start: 2px solid var(--dsw-alias-state-warn-primary);
-  padding-inline-start: 8px; color: var(--dsw-alias-label-primary);
-}
-.ap-export-overview strong { display: block; margin-top: 24px; font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.ap-export-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
-[data-atlas-export] summary { padding-block: 12px; cursor: pointer; }
-.ap-export-preview { border-block: var(--line); margin-bottom: 10px; }
-.ap-export-preview pre {
-  white-space: pre-wrap; overflow-wrap: anywhere; max-height: min(32vh, 320px); overflow: auto; margin: 0 0 12px; padding: 12px;
-  font-size: 12px; line-height: 18px; border-radius: var(--dsw-radius-sm, 8px); background: var(--dsw-alias-bg-base);
-}
-.ap-export-list section {
-  padding-inline: 18px; border: var(--line); border-radius: var(--dsw-radius-xl, 16px);
-  background: var(--dsw-alias-settings-card-fill, transparent);
-}
-.ap-export-list section + section, .ap-export-list p + section { margin-top: 20px; }
-.ap-export-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 14px; position: relative; }
-.ap-export-row + .ap-export-row, .ap-export-skipped details { border-top: var(--line); }
-.ap-export-row label { display: flex; }
-.ap-export-row label::after { content: ''; position: absolute; inset: 0; }
-.ap-export-group label, .ap-export-skipped h3 { font-weight: 550; }
-.ap-export-row > span { flex: none; max-width: 38%; text-align: end; font-size: 13px; }
-.ap-export-row:has(input:checked) > span { color: var(--dsw-alias-state-business-primary); }
-.ap-export-group small { flex: none; font-variant-numeric: tabular-nums; }
-.ap-export-row > div small { margin: 3px 0 0 24px; font-size: 12px; }
-.ap-export-skipped h3 { font-size: 14px; margin: 14px 0; }
-.ap-export-skipped details > div { padding: 0 0 12px 18px; }
-@media (max-width: 760px), (max-height: 740px) { .ap-export-overview { position: static; } }
-@media (max-width: 760px) {
-  .ap-export-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 20px 16px max(32px, env(safe-area-inset-bottom)); }
-  .ap-export-overview strong { margin-top: 16px; }
-  .ap-export-list section { padding-inline: 12px; }
-  .ap-export-overview h2 { font-size: 22px; line-height: 28px; }
-}
 `
-export const CSS = BASE_CSS + knobTriSwitchCss(PROFILE_OWNER) + SPOTLIGHT_CSS + PAGE_EXTRA_CSS + EXPORT_CSS
+export const CSS = BASE_CSS + knobTriSwitchCss(PROFILE_OWNER) + SPOTLIGHT_CSS + PAGE_EXTRA_CSS + TRANSFER_CSS

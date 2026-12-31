@@ -4,7 +4,6 @@ import { setImmediate as settle } from 'node:timers/promises'
 import { createClientPreferences } from '../lib/client-preferences.js'
 import { parseDeclaration, type PreferenceSpec, type SavedPreference } from '../lib/contract.js'
 import { createStandaloneStore } from '../lib/standalone-store.js'
-import { exportList } from '../lib/settings-export.js'
 import type { StandaloneSnapshot } from '../lib/planner.js'
 
 const viewOwner = '@miorin/dsh-session-list-toggle'
@@ -82,26 +81,6 @@ function fixture() {
   }
   return { data, store, service, notices, writes, injections, attach }
 }
-
-test('export reads the device again, leaves the pending choice alone and refuses stale fallback on failure', async () => {
-  const { store, attach, writes, data } = fixture()
-  await store.refresh()
-  attach()
-  await settle()
-  store.selectItem(viewSetting, 'collapsed')
-  data.saved = explicit('all')
-  const current = await store.readCurrent()
-  assert.ok(current)
-  const list = exportList(current.snapshot, current.devicePrefs, undefined)
-  assert.deepEqual(list.entries.map(e => e.setting), [
-    { id: viewSetting, preference: 'view', scope: 'device', value: 'all' },
-  ])
-  data.offline = true
-  assert.equal(await store.readCurrent(), undefined)
-  assert.equal(store.snapshot().draft[viewSetting].optionId, 'collapsed')
-  assert.deepEqual(writes, [])
-  store.dispose()
-})
 
 test('only explicit values match, preview and repeated apply never duplicate a save, and multiple plugins bind independently', async () => {
   const { store, attach, writes, data } = fixture()
