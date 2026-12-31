@@ -1,9 +1,10 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import {
-  Button, IconArchiveOutlineRegular, IconCheckOutlineRegular, IconChevronLeftOutlineRegular, IconDownloadOutlineRegular,
+  Button, DisclosureRow, FailureNotice, IconArchiveOutlineRegular, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular,
+  IconDownloadOutlineRegular,
   IconFolderOpenOutlineRegular, IconListPenOutlineRegular, IconMicrophoneOutlineRegular, IconPaperclipOutlineRegular,
   IconRefreshOutlineRegular, IconRightUpOutlineRegular, IconSettingsOutlineRegular, IconShieldOutlineRegular,
-  IconSlidersTwoOutlineRegular, IconUploadOutlineRegular, IconWrapLinesOutlineRegular, Input, Modal, SegmentedControl,
+  IconSlidersTwoOutlineRegular, IconUploadOutlineRegular, IconWrapLinesOutlineRegular, Input, Menu, Modal, PathLabel, SegmentedControl,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { TransferError } from '../lib/transfer.js'
 import { imageKey, skinKey } from '../lib/transfer-whale.js'
@@ -65,10 +66,40 @@ function Row({ icon, label, hint, children, field }: {
 }
 
 type Feedback = { kind: 'error' | 'success'; text: string }
-const action = {
-  file: 'transferChooseFile', name: 'transferTargetProfile', glossary: 'transferGlossary', error: 'transferRetry',
-  loading: 'transferBusy', download: 'transferDownload', confirm: 'transferConfirm',
-} as const
+
+function ProfileControl({ label, placeholder, value, profiles, editable, disabled, invalid, onChange }: {
+  label: string; placeholder: string; value: string; profiles: string[]; editable: boolean
+  disabled: boolean; invalid: boolean; onChange(value: string): void
+}) {
+  const [open, setOpen] = useState(false)
+  return <div className="ap-transfer-profile">
+    {editable && <Input data-atlas-transfer-profile="" aria-label={label} disabled={disabled} value={value}
+      className="ap-transfer-name" spellCheck={false} aria-invalid={invalid} onChange={e => onChange(e.target.value)} />}
+    {profiles.length > 0 && <Menu open={open} onClose={() => setOpen(false)} portal align="end" autoFocus
+      className="ap-transfer-anchor" listClassName="ap-transfer-menu" maxVisibleRows={8}
+      items={profiles.map(id => ({ id, label: id }))} selectedId={value}
+      onSelect={name => { setOpen(false); if (name !== value) onChange(name) }}
+      anchor={<Button data-atlas-transfer-profile={editable ? undefined : ''} data-value={value}
+        className="ap-transfer-selector" disabled={disabled} aria-haspopup="menu" aria-expanded={open}
+        aria-label={editable ? placeholder : `${label} · ${value || placeholder}`} onClick={() => setOpen(!open)}>
+        {!editable && <span>{value || placeholder}</span>}
+        <IconChevronDownOutlineRegular size={16} aria-hidden="true" />
+      </Button>} />}
+  </div>
+}
+
+function Offline({ t, relay, busy, toggle }: { t: Translate; relay: boolean; busy: boolean; toggle(): void }) {
+  const [open, setOpen] = useState(relay)
+  return <div data-atlas-transfer-offline="">
+    <DisclosureRow icon={<IconChevronDownOutlineRegular size={16} />} title={t('transferOfflineTitle')}
+      expandable expandOnRowClick open={open} onToggle={() => setOpen(!open)}>
+      {!relay && <p>{t('transferRelayHint')}</p>}
+      <Button data-atlas-transfer-relay="" variant="outline" size="sm" disabled={busy} onClick={toggle}>
+        {t(relay ? 'transferFull' : 'transferRelay')}
+      </Button>
+    </DisclosureRow>
+  </div>
+}
 
 function TransferDialog({ t, hasDraft, device, currentProfile, close }: Props & { close(): void }) {
   const id = useId()
@@ -95,14 +126,16 @@ function TransferDialog({ t, hasDraft, device, currentProfile, close }: Props & 
   const required = file?.summary.glossaries ?? 0
   const done = feedback?.kind === 'success'
   const error = feedback?.kind === 'error' ? feedback.text : preview.kind === 'error' ? failure(t, preview.error) : undefined
+  const recheck = preview.kind === 'error' || preview.kind === 'download' || preview.kind === 'confirm'
   const ready = !busy && !feedback && (preview.kind === 'download' || preview.kind === 'confirm')
-  const homeAction = importing ? 'transferPickTarget' : 'transferPickHome'
-  const step = preview.kind === 'home' ? homeAction
-    : preview.kind === 'name' && !importing ? 'transferProfile' : action[preview.kind]
-  const button = busy ? 'transferBusy' : done ? 'transferFinish' : step
+  const overview = {
+    home: importing ? 'transferReadWrite' : 'transferReadOnly', file: 'transferChooseFile',
+    name: importing ? 'transferTargetProfile' : 'transferProfile', glossary: 'transferGlossary',
+    loading: 'transferBusy', download: 'transferReadyExport', confirm: 'transferReadyImport',
+  } as const
   const title = importing ? (relay ? 'transferImportClient' : 'transferImportTitle')
     : (relay ? 'transferExportClient' : 'transferExportTitle')
-  const overview = preview.kind === 'download' ? 'transferReadyExport' : preview.kind === 'confirm' ? 'transferReadyImport' : step
+  const PrimaryIcon = importing ? IconUploadOutlineRegular : IconDownloadOutlineRegular
 
   function change(next: Draft) {
     setFeedback(undefined)
@@ -165,37 +198,23 @@ function TransferDialog({ t, hasDraft, device, currentProfile, close }: Props & 
   }
 
   function run() {
-    if (done) return leave()
-    if (feedback?.kind === 'error' && (preview.kind === 'confirm' || preview.kind === 'download')) return change({ ...draft })
-    switch (preview.kind) {
-      case 'file': return input.current?.click()
-      case 'home': return pick('home')
-      case 'glossary': return pick('glossary')
-      case 'error': return change({ ...draft })
-      case 'loading': case 'name': return
-      case 'download':
-        return void perform(async () => {
-          download(preview.archive.bytes, preview.archive.name)
-          setFeedback({ kind: 'success', text: t('transferDownloaded') })
-          resetPosition()
-        })
-      case 'confirm':
-        return void perform(async () => {
-          const count = await preview.write()
-          setFeedback({ kind: 'success', text: t('transferImported', { count }) })
-          resetPosition()
-        })
-    }
+    if (!ready) return
+    void perform(async () => {
+      if (preview.kind === 'download') {
+        download(preview.archive.bytes, preview.archive.name)
+        setFeedback({ kind: 'success', text: t('transferDownloaded') })
+      } else if (preview.kind === 'confirm') {
+        const count = await preview.write()
+        setFeedback({ kind: 'success', text: t('transferImported', { count }) })
+      }
+      resetPosition()
+    })
   }
 
-  const retry = !busy && error && (preview.kind === 'confirm' || preview.kind === 'download')
-  const PrimaryIcon = done ? IconCheckOutlineRegular : retry || preview.kind === 'error' ? IconRefreshOutlineRegular
-    : preview.kind === 'download' ? IconDownloadOutlineRegular : preview.kind === 'confirm' ? IconUploadOutlineRegular
-    : preview.kind === 'file' ? IconArchiveOutlineRegular : IconFolderOpenOutlineRegular
   const showHome = !relay && (!importing || file)
   const profiles = home?.profiles ?? (importing ? [] : Array.from(new Set([preferred, 'desktop', 'web'])))
-  const order = t('transferOrder', { count: glossaries.length, total: required })
-  const dictionaryCount = importing ? required : glossaries.length
+  const glossaryHint = importing ? t('transferOrder', { count: glossaries.length, total: required })
+    : glossaries.length ? t('transferGlossaryCount', { count: glossaries.length }) : t('transferOptional')
   const size = archive && new Intl.NumberFormat(undefined, { style: 'unit',
     unit: archive.size < 1e6 ? 'kilobyte' : 'megabyte', maximumFractionDigits: 1,
   }).format(archive.size / (archive.size < 1e6 ? 1e3 : 1e6))
@@ -208,8 +227,8 @@ function TransferDialog({ t, hasDraft, device, currentProfile, close }: Props & 
         options={[{ value: 'export', label: t('transferExport') }, { value: 'import', label: t('transferImport') }]}
         onChange={next => { setFeedback(undefined); setMode(next); resetPosition() }} />
       <Button variant="primary" data-atlas-transfer-run="" data-atlas-transfer-ready={ready ? '' : undefined}
-        disabled={busy || preview.kind === 'loading' || preview.kind === 'name'} icon={<PrimaryIcon size={16} />}
-        onClick={run}>{t(retry ? 'transferRetry' : button)}</Button>
+        disabled={!ready} aria-busy={busy || preview.kind === 'loading'} icon={<PrimaryIcon size={16} />}
+        onClick={run}>{t(importing ? 'transferImport' : 'transferExport')}</Button>
     </header>
     <div className="ap-transfer-scroll" ref={scroll} role="tabpanel" id={`${id}-${mode}-panel`} aria-labelledby={`${id}-${mode}`}>
       <div className="ap-transfer-layout">
@@ -220,100 +239,93 @@ function TransferDialog({ t, hasDraft, device, currentProfile, close }: Props & 
           {!picker && <p className="ap-transfer-warning">{t('transferOffline')}</p>}
           {hasDraft && !importing && !relay && <p className="ap-transfer-warning">{t('transferDraft')}</p>}
           <div className="ap-transfer-info">
-            <strong data-atlas-transfer-status="" role="status" className={error ? 'is-error' : done ? 'is-done' : undefined}>
-              {busy ? t('transferBusy') : error || feedback?.text || t(overview)}
-            </strong>
+            <div data-atlas-transfer-status="">
+              {error && !busy ? <FailureNotice message={error} data-atlas-transfer-retry
+                retryLabel={recheck ? t('transferRetry') : undefined} onRetry={() => change({ ...draft })} />
+                : <strong role="status" className={done ? 'is-done' : undefined}>
+                  {busy ? t('transferBusy') : feedback?.text ?? (preview.kind !== 'error' && t(overview[preview.kind]))}
+                </strong>}
+            </div>
             {archive && <p data-atlas-transfer-filename="">{archive.name} · {size}</p>}
             {!relay && importing && <p>{t('transferStop')}</p>}
             {preview.kind === 'home' && (!importing || device === 'macos') && <p>
               {t(device === 'macos' ? 'transferHintMac' : 'transferHint')}
             </p>}
             {preview.kind === 'name' && <p>{t(importing ? 'transferNameHint' : 'transferSelectProfile')}</p>}
-            {preview.kind === 'glossary' && <p>{order}</p>}
-            {!importing && archive && <Button size="sm" disabled={busy} icon={<IconRefreshOutlineRegular size={14} />}
+            {!importing && archive && !error && <Button size="sm" disabled={busy} icon={<IconRefreshOutlineRegular size={14} />}
               onClick={() => change({ ...draft })}>{t('transferRefresh')}</Button>}
           </div>
-          {picker && <details key={mode} data-atlas-transfer-offline="" open={relay}>
-            <summary>{t('transferOfflineTitle')}</summary>
-            {!relay && <p>{t('transferRelayHint')}</p>}
-            <Button data-atlas-transfer-relay="" variant="outline" size="sm" disabled={busy}
-              onClick={() => { change({ ...initial(!relay), mode }); resetPosition() }}>
-              {t(relay ? 'transferFull' : 'transferRelay')}
-            </Button>
-          </details>}
+          {picker && <Offline key={mode} t={t} relay={relay} busy={busy}
+            toggle={() => { change({ ...initial(!relay), mode }); resetPosition() }} />}
         </aside>
         <div className="ap-transfer-cards">
           {(importing || !relay) && <section>
             <h3>{t(importing ? 'transferDestination' : 'transferSource')}</h3>
-            {importing && <Row icon={<IconArchiveOutlineRegular size={19} />} label={t('transferFile')} hint={file?.name}>
-              <input ref={input} hidden data-atlas-transfer-file="" type="file" accept=".zip,application/zip" disabled={busy}
-                onChange={e => {
-                  const next = e.currentTarget.files?.[0]
-                  e.currentTarget.value = ''
-                  if (next) chooseFile(next)
-                }} />
-              {file && <Button size="sm" disabled={busy} aria-label={`${t('transferChange')} · ${t('transferFile')}`}
-                onClick={() => input.current?.click()}>{t('transferChange')}</Button>}
-            </Row>}
-            {showHome && <Row field="home" icon={<IconFolderOpenOutlineRegular size={19} />}
-              label={t(importing ? 'transferTarget' : 'transferHome')}
-              hint={home?.dir.name ?? t(importing ? 'transferReadWrite' : 'transferReadOnly')}>
-              {home ? <Button size="sm" data-atlas-transfer-home="" disabled={busy}
-                aria-label={`${t('transferChange')} · ${t(importing ? 'transferTarget' : 'transferHome')}`}
-                onClick={() => pick('home')}>{t('transferChange')}</Button>
-                : <span className="ap-transfer-path">{t('transferDefaultHome', { path: defaultHome })}</span>}
-            </Row>}
-            {showHome && <Row icon={<IconSlidersTwoOutlineRegular size={19} />}
-              label={t(importing ? 'transferTargetProfile' : 'transferProfile')}
-              hint={!home ? (importing ? undefined : t('transferPreselect'))
-                : importing && !profiles.includes(profile) ? t('transferNewProfile')
-                : t('transferProfileCount', { count: profiles.length })}>
-              {importing ? <>
-                <Input data-atlas-transfer-profile="" aria-label={t('transferTargetProfile')} disabled={busy} value={profile}
-                  className="ap-transfer-name" spellCheck={false} list={`${id}-profiles`} aria-invalid={preview.kind === 'name'}
-                  onChange={e => change({ ...draft, profile: e.target.value })} />
-                <datalist id={`${id}-profiles`}>{profiles.map(p => <option key={p} value={p} />)}</datalist>
-              </> : <select data-atlas-transfer-profile="" disabled={busy} value={profile} aria-label={t('transferProfile')}
-                onChange={e => change({ ...draft, profile: e.target.value })}>
-                {!profile && <option value="" disabled>{t('transferSelectProfile')}</option>}
-                {profiles.map(p => <option key={p}>{p}</option>)}
-              </select>}
-            </Row>}
+            <div className="ap-transfer-card">
+              {importing && <Row icon={<IconArchiveOutlineRegular size={19} />} label={t('transferFile')} hint={file?.name}>
+                <input ref={input} hidden data-atlas-transfer-file="" type="file" accept=".zip,application/zip" disabled={busy}
+                  onChange={e => {
+                    const next = e.currentTarget.files?.[0]
+                    e.currentTarget.value = ''
+                    if (next) chooseFile(next)
+                  }} />
+                <Button size="sm" variant="outline" data-atlas-transfer-choose-file="" disabled={busy}
+                  aria-label={file ? `${t('transferChange')} · ${t('transferFile')}` : undefined}
+                  onClick={() => input.current?.click()}>{t(file ? 'transferChange' : 'transferChooseFile')}</Button>
+              </Row>}
+              {showHome && <Row field="home" icon={<IconFolderOpenOutlineRegular size={19} />}
+                label={t(importing ? 'transferTarget' : 'transferHome')}>
+                <PathLabel id={`${id}-home`} path={home?.dir.name ?? defaultHome} />
+                <Button size="sm" variant="outline" data-atlas-transfer-home="" disabled={busy} aria-describedby={`${id}-home`}
+                  aria-label={home ? `${t('transferChange')} · ${t(importing ? 'transferTarget' : 'transferHome')}`
+                    : t(importing ? 'transferPickTarget' : 'transferPickHome')}
+                  onClick={() => pick('home')}>{t(home ? 'transferChange' : 'transferChoose')}</Button>
+              </Row>}
+              {showHome && <Row icon={<IconSlidersTwoOutlineRegular size={19} />}
+                label={t(importing ? 'transferTargetProfile' : 'transferProfile')}
+                hint={!home ? undefined : importing && !profiles.includes(profile) ? t('transferNewProfile')
+                  : t('transferProfileCount', { count: profiles.length })}>
+                <ProfileControl label={t(importing ? 'transferTargetProfile' : 'transferProfile')} placeholder={t('transferSelectProfile')}
+                  editable={importing} invalid={preview.kind === 'name'} profiles={profiles} value={profile} disabled={busy}
+                  onChange={name => change({ ...draft, profile: name })} />
+              </Row>}
+            </div>
           </section>}
           {(!importing || file) && <section data-atlas-transfer-summary="">
             <h3>{t(importing ? 'transferContents' : archive ? 'transferWillExport' : 'transferScope')}
               {!archive && <small>{t('transferAvailable')}</small>}
             </h3>
-            {!relay && <>
-              <Row field="plugins" icon={<IconSettingsOutlineRegular size={19} />} label={t('transferPlugins')} hint={t('transferPluginHint')}>
-                {summary && t('transferBundleCount', { count: summary.bundles })}
+            <div className="ap-transfer-card">
+              {!relay && <>
+                <Row field="plugins" icon={<IconSettingsOutlineRegular size={19} />} label={t('transferPlugins')} hint={t('transferPluginHint')}>
+                  {summary && t('transferBundleCount', { count: summary.bundles })}
+                </Row>
+                <Row field="notes" icon={<IconListPenOutlineRegular size={19} />} label={t('transferNotes')}>
+                  {summary && (summary.notes === undefined ? t('transferAbsent')
+                    : t('transferNoteCount', { notes: summary.notes, files: summary.attachments }))}
+                </Row>
+                <Row field="voice" icon={<IconMicrophoneOutlineRegular size={19} />} label={t('transferVoice')}>
+                  {summary && (summary.hotwords === undefined ? t('transferAbsent') : t('transferTermCount', { count: summary.hotwords }))}
+                </Row>
+              </>}
+              <Row field="whale" icon={<IconPaperclipOutlineRegular size={19} />} label={t('transferWhale')}
+                hint={t(importing ? 'transferWhaleTo' : 'transferWhaleFrom')}>
+                {summary && t(summary.whale ? 'transferIncluded' : 'transferAbsent')}
               </Row>
-              <Row field="notes" icon={<IconListPenOutlineRegular size={19} />} label={t('transferNotes')}>
-                {summary && (summary.notes === undefined ? t('transferAbsent')
-                  : t('transferNoteCount', { notes: summary.notes, files: summary.attachments }))}
-              </Row>
-              <Row field="voice" icon={<IconMicrophoneOutlineRegular size={19} />} label={t('transferVoice')}>
-                {summary && (summary.hotwords === undefined ? t('transferAbsent') : t('transferTermCount', { count: summary.hotwords }))}
-              </Row>
-            </>}
-            <Row field="whale" icon={<IconPaperclipOutlineRegular size={19} />} label={t('transferWhale')}
-              hint={t(importing ? 'transferWhaleTo' : 'transferWhaleFrom')}>
-              {summary && t(summary.whale ? 'transferIncluded' : 'transferAbsent')}
-            </Row>
-            {!relay && (!importing || required > 0) && <>
-              <Row field="glossary" icon={<IconWrapLinesOutlineRegular size={19} />} label={t('transferDictionary')}
-                hint={dictionaryCount ? t('transferGlossaryCount', { count: dictionaryCount }) : t('transferOptional')}>
-                {!importing && home &&
-                  <Button size="sm" data-atlas-transfer-glossary="" disabled={busy} onClick={() => pick('glossary')}>{t('transferGlossary')}</Button>}
-              </Row>
-              {glossaries.map((dir, index) => <Row key={index} icon={<IconFolderOpenOutlineRegular size={16} />}
-                label={`${index + 1}. ${dir.name}`}>
-                <Button size="sm" disabled={busy} aria-label={`${t('transferRemove')} · ${index + 1}. ${dir.name}`}
-                  onClick={() => change({ ...draft, glossaries: glossaries.filter(d => d !== dir) })}>
-                  {t('transferRemove')}
-                </Button>
-              </Row>)}
-            </>}
+              {!relay && (!importing || required > 0) && <>
+                <Row field="glossary" icon={<IconWrapLinesOutlineRegular size={19} />} label={t('transferDictionary')} hint={glossaryHint}>
+                  {(!importing || glossaries.length < required) &&
+                    <Button variant="outline" size="sm" data-atlas-transfer-glossary="" disabled={busy} onClick={() => pick('glossary')}>{t('transferGlossary')}</Button>}
+                </Row>
+                {glossaries.map((dir, index) => <Row key={index} icon={<IconFolderOpenOutlineRegular size={16} />}
+                  label={`${index + 1}. ${dir.name}`}>
+                  <Button size="sm" disabled={busy} aria-label={`${t('transferRemove')} · ${index + 1}. ${dir.name}`}
+                    onClick={() => change({ ...draft, glossaries: glossaries.filter(d => d !== dir) })}>
+                    {t('transferRemove')}
+                  </Button>
+                </Row>)}
+              </>}
+            </div>
           </section>}
           <p className="ap-transfer-note"><IconShieldOutlineRegular size={16} />
             {t(importing && !relay ? 'transferDependency' : 'transferPrivacy')}
