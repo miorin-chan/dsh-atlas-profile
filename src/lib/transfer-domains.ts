@@ -39,7 +39,7 @@ function collectNote(raw: unknown, files: Map<string, number>) {
   }
 }
 
-export function noteAttachments(text: string): Map<string, number> {
+export function inspectNotes(text: string) {
   const { global, rows } = domain(text, 'sideby_note', ['sessions', 'workspaces', 'forwarded'])
   if (global !== null) {
     const prefs = record(global)
@@ -55,6 +55,7 @@ export function noteAttachments(text: string): Map<string, number> {
     }
   }
   const files = new Map<string, number>()
+  let count = 0
   for (const table of ['sessions', 'workspaces']) {
     for (const row of rows(table)) {
       check(Number.isFinite(row.updatedAt) && Array.isArray(row.items))
@@ -64,15 +65,17 @@ export function noteAttachments(text: string): Map<string, number> {
         check(Array.isArray(seeds) && seeds.length <= 200 && seeds.every(id))
       } else check(row.sessionId === undefined || id(row.sessionId))
       for (const note of row.items) collectNote(note, files)
+      count += row.items.length
     }
   }
   for (const row of rows('forwarded')) check(Object.entries(row).every(([key, value]) => key && value === true))
-  return files
+  return { count, files }
 }
 
-export function validateVoice(text: string): void {
+export function inspectVoice(text: string): number {
   const { global, rows } = domain(text, 'qwen3_asr', ['choices'])
   check(global === null)
+  let count = 0
   for (const { model, backend, idleTimeoutMs, hotwords } of rows('choices')) {
     check(typeof model === 'string')
     check(backend === undefined || backend === 'gguf' || backend === 'mlx' || backend === 'onnx')
@@ -81,6 +84,9 @@ export function validateVoice(text: string): void {
     if (hotwords === undefined) continue
     check(typeof hotwords === 'string' && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(hotwords))
     const terms = hotwords.split(/[,，、;；\r\n]+/).map(term => term.trim().replace(/[ \t]+/g, ' ')).filter(Boolean)
-    check(terms.every(term => term.length <= 64) && new Set(terms.map(term => term.toLowerCase())).size <= 32)
+    const distinct = new Set(terms.map(term => term.toLowerCase()))
+    check(terms.every(term => term.length <= 64) && distinct.size <= 32)
+    count += distinct.size
   }
+  return count
 }

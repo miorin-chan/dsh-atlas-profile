@@ -28,13 +28,14 @@ function checkFields(value: unknown): void {
   }
 }
 
-export function validateManifest(text: string) {
+export function inspectManifest(text: string): number {
   const manifest = object(JSON.parse(text))
   const bundles = object(object(manifest.dsh).profile).bundles
   if (!Array.isArray(bundles) || bundles.some(name => typeof name !== 'string' || !name.trim())) throw Error('bundles')
   if (Object.values(object(manifest.dependencies ?? {})).some(spec => typeof spec !== 'string')) throw Error('dependencies')
   if (manifest.scripts || manifest.pnpm) throw new UnsafeConfiguration()
   checkFields(manifest)
+  return bundles.length
 }
 
 export function validatePatch(text: string) {

@@ -586,13 +586,69 @@ const PAGE_EXTRA_CSS = `
 const TRANSFER_CSS = `
 [data-atlas-profile] .ap-transfer-launch { display: flex; justify-content: center; margin-top: 28px; }
 [data-atlas-profile] .ap-transfer-launch button, .ap-transfer button { max-width: 100%; height: auto; min-height: 32px; white-space: normal; }
-.ap-transfer .ap-transfer-body { overflow-wrap: anywhere; }
-.ap-transfer .ap-transfer-body { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; font-size: 14px; line-height: 21px; }
-.ap-transfer .ap-transfer-body .ap-actions { margin-inline-start: 0; justify-content: flex-start; }
-.ap-transfer :is(p,ol) { margin: 4px 0 0; color: var(--dsw-alias-label-secondary); font-size: 13px; }
-.ap-transfer .ap-transfer-body > label:has(input:not([type="checkbox"])) { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; }
-.ap-transfer input { min-width: 0; max-width: 100%; }
-.ap-transfer [data-atlas-transfer-status] { white-space: pre-wrap; user-select: text; }
-.ap-transfer [data-atlas-transfer-status]:empty { display: none; }
+.ap-transfer.ap-transfer {
+  --line: .5px solid var(--dsw-alias-border-l2);
+  position: fixed; inset: 0; width: auto; height: auto; gap: 0; padding: 0; border-radius: 0; box-shadow: none;
+  padding-top: max(var(--dsh-frame-overlay-top, 0px), env(safe-area-inset-top));
+  background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary);
+  font-size: 14px; line-height: 22px; overflow-wrap: anywhere;
+}
+.ap-transfer > header {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px;
+  padding: 12px clamp(12px, 3vw, 48px); border-bottom: var(--line); background: var(--dsw-alias-bg-layer-1);
+}
+.ap-transfer > header > button:first-child { justify-self: start; }
+.ap-transfer > header > button:last-child { justify-self: end; }
+.ap-transfer > header [role=tab] { min-width: 76px; min-height: 28px; }
+.ap-transfer-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.ap-transfer-layout {
+  display: grid; grid-template-columns: minmax(0,1fr) minmax(0,2fr); gap: clamp(32px,6vw,88px);
+  box-sizing: content-box; max-width: 1080px; margin: 0 auto; padding: clamp(24px,5vh,60px) 32px max(48px,env(safe-area-inset-bottom));
+}
+.ap-transfer aside { min-width: 0; align-self: start; }
+@media (min-width: 761px) and (min-height: 740px) {
+  .ap-transfer aside { position: sticky; top: 24px; max-height: calc(100dvh - 160px); overflow-y: auto; }
+}
+.ap-transfer :is(small,p) { display: block; margin: 0; font-size: 13px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
+.ap-transfer h2 { margin: 6px 0 12px; font-size: 26px; line-height: 34px; font-weight: 550; }
+.ap-transfer aside > p { font-size: 14px; line-height: 22px; }
+.ap-transfer aside > .ap-transfer-warning { margin-top: 12px; padding-inline-start: 9px; border-inline-start: 2px solid var(--dsw-alias-state-warn-primary); color: inherit; }
+.ap-transfer-info { margin: 24px 0 8px; border-block: var(--line); padding-block: 16px; user-select: text; }
+.ap-transfer-info strong { display: block; font-size: 16px; font-weight: 550; white-space: pre-wrap; }
+.ap-transfer-info strong.is-error { color: var(--dsw-alias-state-error-primary); font-size: 14px; }
+.ap-transfer-info strong.is-done { color: var(--dsw-alias-state-success-primary); }
+.ap-transfer-info p, .ap-transfer-info button, .ap-transfer details button { margin-top: 6px; }
+.ap-transfer summary { padding-block: 8px; cursor: pointer; color: var(--dsw-alias-label-secondary); font-size: 13px; }
+.ap-transfer section {
+  padding-inline: 18px; margin-bottom: 20px; border: .5px solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2));
+  border-radius: var(--dsw-radius-xl,16px); background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-1));
+}
+.ap-transfer h3, .ap-transfer-row { display: flex; align-items: center; gap: 12px; padding-block: 15px; }
+.ap-transfer h3 { margin: 0; font-size: 14px; font-weight: 550; justify-content: space-between; }
+.ap-transfer h3 small { text-align: end; font-weight: 400; }
+.ap-transfer-row { border-top: var(--line); min-height: 28px; box-sizing: content-box; }
+.ap-transfer-row > svg, .ap-transfer-note > svg { flex: none; color: var(--dsw-alias-label-secondary); }
+.ap-transfer-row > div { min-width: 0; }
+.ap-transfer-row small { margin-top: 2px; }
+.ap-transfer-value { flex: none; max-width: 45%; margin-inline-start: auto; text-align: end; font-size: 13px; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-secondary); }
+.ap-transfer-value button { color: var(--dsw-alias-state-business-primary); min-height: 30px; }
+.ap-transfer-value input[type=file][hidden] { display: none; }
+.ap-transfer-value .ap-transfer-name { width: 156px; max-width: 100%; box-sizing: border-box; }
+.ap-transfer-value input { min-width: 0; }
+.ap-transfer-value select { max-width: 100%; padding: 6px 10px; font: inherit; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm,8px); }
+.ap-transfer .ap-transfer-note { display: flex; align-items: flex-start; gap: 8px; padding-inline: 4px; }
+.ap-transfer-note > svg { margin-top: 2px; }
+@media (max-width: 760px) {
+  .ap-transfer > header { grid-template-columns: repeat(2,minmax(0,1fr)); padding: 10px 12px; }
+  .ap-transfer > header [role=tablist] { grid-area: 2 / 1 / 3 / 3; }
+  .ap-transfer > header button { padding-inline: 8px; }
+  .ap-transfer-layout { grid-template-columns: minmax(0,1fr); gap: 18px; padding: 20px 16px max(32px, env(safe-area-inset-bottom)); }
+  .ap-transfer h2 { font-size: 22px; line-height: 28px; margin: 3px 0 6px; }
+  .ap-transfer-info { margin: 14px 0 0; padding-block: 10px; border-bottom: 0; }
+  .ap-transfer section { padding-inline: 13px; margin-bottom: 14px; }
+  .ap-transfer h3, .ap-transfer-row { gap: 8px; padding-block: 12px; }
+  .ap-transfer-row small { font-size: 12px; }
+}
+@media (max-width: 350px) { .ap-transfer-row > svg { display: none; } }
 `
 export const CSS = BASE_CSS + knobTriSwitchCss(PROFILE_OWNER) + SPOTLIGHT_CSS + PAGE_EXTRA_CSS + TRANSFER_CSS

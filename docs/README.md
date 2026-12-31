@@ -130,9 +130,18 @@ await inbox.apply()
 ## 配置档与档外数据
 
 [面板](../src/client/transfer.tsx)和[离线命令](../src/lib/transfer-cli.ts)共用[归档读写](../src/lib/transfer.ts)。
-整份 JSON 使用 `atlas-profile-transfer` 版本 1。
-每条记录只含逻辑位置和原文，二进制附件用 Base64 表示。
-清单与补丁按原文保存。包管理工作区文件只保留根包、依赖布局与同伴依赖设置，排除构建授权。
+整份归档和单独传输的浮鲸素材都使用[标准 ZIP](../src/lib/transfer-zip.ts)，可直接解压查看。
+[文件布局](../src/lib/transfer-files.ts)保留原始目录和文件内容，不需要额外的清单。
+
+| ZIP 中的位置 | 内容 |
+| --- | --- |
+| `profiles/<名称>/` | 原生 `package.json`、`cordis.patch.yml`，以及存在的 `pnpm-lock.yaml` 和 `pnpm-workspace.yaml`。 |
+| `cordis.patch.yml` | 全局补丁，与配置档补丁分开保存。 |
+| `storages/` | 便笺和听写偏好的原始 JSON，以及 `dsh-sideby-note-attachments/` 下按内容标识命名的二进制附件。 |
+| `glossaries/1/`、`glossaries/2/` 等 | 每个所选词库的 `.dsh/glossary-extract/plan.json`，编号从 1 开始。 |
+| `client/whale-post/` | 浏览器原图 `image.*`、原文件名 `name.txt`，以及选用自定义皮肤时的 `skin.txt`。单独传输素材时只包含这一组。 |
+
+包管理工作区文件只保留根包、依赖布局与同伴依赖设置，排除构建授权。
 [配置检查](../src/lib/transfer-config.ts)发现常见凭证字段或权限声明时拒绝整次操作，具体位置随报错给出。
 自由文本和附件仍可能含私人内容。仅在确认来源和配置安全后启动恢复的 DSH。
 
@@ -142,9 +151,14 @@ await inbox.apply()
 个人词库按选定目录的顺序编号，归档中的绝对路径不会用作写入目标。
 [浏览器](../src/client/transfer-target.ts)直接使用本机目录授权和当前站点的存储，不经过 Host 网络接口。
 
-导入先校验归档并比对所有目标。已有相同内容可直接复用，遇到不同内容时在写入前报错。
+[全屏预览](../src/client/transfer-preview.ts)将导出摘要绑定到本次生成的 ZIP，切换选择后不能下载之前的内容。
+读取归档时先按允许的位置和连续词库编号验证内容，无需访问目标。
+目标确定后，预检只比较内容。用户确认后再次校验归档并比对所有目标。
+已有相同内容可直接复用，遇到不同内容时在写入前报错。
 开始写入后逐项回读，中途失败时列出已确认和待处理位置。
 执行期间请勿同时修改目标。归档在内存中处理，大量附件会增加内存占用。
+单个文件最多 64 MiB，解压后合计最多 256 MiB。ZIP 最多 272 MiB、4096 个条目。
+导入接受常规 DEFLATE 或不压缩的 ZIP，拒绝加密、符号链接、路径冲突和校验失败的文件。
 
 ### 离线导入导出
 
@@ -153,14 +167,14 @@ await inbox.apply()
 输出文件需使用新名称。
 
 ```sh
-node lib/transfer-cli.js export --home ./source --profile web --file profile.json
-node lib/transfer-cli.js import --home ./destination --profile web --file profile.json
+node lib/transfer-cli.js export --home ./source --profile web --file profile.zip
+node lib/transfer-cli.js import --home ./destination --profile web --file profile.zip
 ```
 
 - 每个个人词库追加一次 `--glossary 目录`，导入时按相同顺序指定已存在的目标根目录。
-- 传输浮鲸素材时，在「配置档与数据」中选择仅传输本机素材，浏览器不支持选目录时默认采用此方式。
-  导出命令追加 `--client atlas-client.json` 读入该文件。
-  导入命令追加 `--client restored-client.json`，再在目标浏览器用相同模式导入生成的文件。
+- 在「导入与导出」中展开「离线迁移」，选择「只传输本机素材」。
+  浏览器不支持选目录时默认采用此方式。导出命令追加 `--client atlas-client.zip` 读入该文件。
+  导入命令追加 `--client restored-client.zip`，再在目标浏览器用相同模式导入生成的文件。
   命令不会自行读取浏览器。
 - 目标中的安装依赖、缺失的本地链接和跨机器变化的路径需自行检查。
   工具不运行安装脚本或补丁表达式。

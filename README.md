@@ -56,29 +56,32 @@ With Atlas Universe enabled, this link moves between Settings and Universe inste
 
 ## Profile and data
 
-Select **Import and export ↗** at the bottom of **All settings** to open **Profile and data**.
-Select the local `DSH_HOME` directory containing `profiles` and `storages`,
-then enter the profile name, such as `desktop` or `web`.
-For personal glossaries, add the folders containing `.dsh/glossary-extract/plan.json` in order.
-Download the JSON archive to save the profile, global patch, notes and attachments, voice preferences,
-personal glossaries and this browser’s custom Whale post image.
+Select **Import and export ↗** at the bottom of **All settings**.
+Switching tabs keeps each selection until you leave the page.
+Press `Esc` to return without losing your settings draft.
 
-Import only archives you trust.
-They can contain private text, attachments, local paths and settings that DSH interprets on startup.
-Stop the target DSH instance first.
-From another instance select **Import**, the destination home, profile name and archive.
-Supply glossary roots in the same order. Browser assets go to the current browser.
-Resolve reported conflicts yourself before retrying.
+To **export**, select the DSH home folder containing `profiles` and check the detected profile.
+For personal glossaries, add the folders containing `.dsh/glossary-extract/plan.json` in order.
+Review the summary and size, then select **Download archive** to save `atlas-profile.zip`.
+Select **Refresh** first to include more recent changes.
+Unzip it to browse the original files. Keep the file private.
+It may contain personal text, attachments, local paths and settings that DSH interprets on startup.
+
+To **import**, choose a trusted ZIP archive and review its contents.
+Stop the destination DSH instance. From another instance, select the destination home folder.
+Keep the original profile name or choose a new one.
+Supply glossary roots in the original order. Browser assets go to the current browser.
+Resolve any conflicts and select **Check again**, then **Confirm import** to write the data.
 Reinstall plugin dependencies separately and check local links and glossary paths.
 
 For browsers without folder access, run these commands in the built plugin directory with Node.js 22.18 or newer.
 Start with empty destination directories. Repeat `--glossary ROOT` for each personal glossary.
-To include browser assets, export the local asset file in the panel, pass `--client FILE`
-as input on export and a new `--client FILE` as output on import, then load that file in the destination browser.
+To include browser assets, export `atlas-client.zip` in the panel, pass `--client FILE` as input on export
+and a new `--client FILE` as output on import, then load that file in the destination browser.
 
 ```sh
-node lib/transfer-cli.js export --home ./source --profile web --file profile.json
-node lib/transfer-cli.js import --home ./destination --profile web --file profile.json
+node lib/transfer-cli.js export --home ./source --profile web --file profile.zip
+node lib/transfer-cli.js import --home ./destination --profile web --file profile.zip
 ```
 
 The archive covers the default JSON storage layout.

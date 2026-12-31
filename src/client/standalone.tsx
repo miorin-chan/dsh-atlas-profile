@@ -812,7 +812,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
         })}
       </div>
     </section>}
-    <Transfer t={t} disabled={locked} />
+    <Transfer t={t} disabled={locked} hasDraft={Object.keys(state.draft).length > 0} />
     {bar()}
   </>
 }

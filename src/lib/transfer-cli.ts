@@ -1,11 +1,12 @@
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { clientJson, exportArchive, importArchive, restoreClient, TransferError, type Directory } from './transfer.js'
+import { MAX_FILE_BYTES, MAX_ZIP_BYTES, ZipLimitError } from './transfer-zip.js'
+import { exportClient, exportArchive, importArchive, restoreClient, TransferError, type Directory } from './transfer.js'
 
 const usage = [
-  'node lib/transfer-cli.js export|import --home DSH_HOME --profile NAME --file ARCHIVE',
-  '  [--glossary PERSONAL_ROOT ...] [--client CLIENT_JSON]',
+  'node lib/transfer-cli.js export|import --home DSH_HOME --profile NAME --file ARCHIVE.zip',
+  '  [--glossary PERSONAL_ROOT ...] [--client CLIENT_ZIP]',
   'Use trusted archives only. Stop the destination DSH first. Existing different data is never replaced.',
 ].join('\n')
 
@@ -38,6 +39,7 @@ function directory(root: string): Directory {
       const info = await stat(file)
       if (!info) return
       if (!info.isFile()) throw new TransferError('unsafe', path)
+      if (info.size > MAX_FILE_BYTES) throw new ZipLimitError(`File too large: ${path}`)
       return readFile(file)
     },
     async create(path, bytes) {
@@ -48,6 +50,13 @@ function directory(root: string): Directory {
       }
     },
   }
+}
+
+async function readZip(path: string) {
+  const info = await stat(path)
+  if (!info?.isFile()) throw new TransferError('read', 'archive')
+  if (info.size > MAX_ZIP_BYTES) throw new ZipLimitError('ZIP archive too large')
+  return readFile(path)
 }
 
 async function main() {
@@ -68,15 +77,15 @@ async function main() {
   }
   const target = { home: directory(await realpath(home)), profile, glossaries: roots.map(directory), client: client ? relay : undefined }
   if (action === 'export') {
-    if (client) await restoreClient(relay, await readFile(client, 'utf8'))
-    const json = await exportArchive(target)
-    await writeFile(file, json, { flag: 'wx', mode: 0o600 })
+    if (client) await restoreClient(relay, await readZip(client))
+    const bytes = await exportArchive(target)
+    await writeFile(file, bytes, { flag: 'wx', mode: 0o600 })
     console.log(`export: ${resolve(file)}`)
   } else {
     if (client && await stat(client)) throw new TransferError('conflict', 'client')
-    const count = await importArchive(target, await readFile(file, 'utf8'))
+    const count = await importArchive(target, await readZip(file))
     if (client) {
-      try { await writeFile(client, await clientJson(relay), { flag: 'wx', mode: 0o600 }) } catch {
+      try { await writeFile(client, await exportClient(relay), { flag: 'wx', mode: 0o600 }) } catch {
         throw Error(`written: ${count - data.size} files; pending: ${client}`)
       }
     }

@@ -1,6 +1,8 @@
-import { clientJson, restoreClient, TransferError, type Directory, type TransferTarget } from '../lib/transfer.js'
+/// <reference lib="dom.asynciterable" />
+import { isProfileName, TransferError, type Directory, type TransferTarget } from '../lib/transfer.js'
+import { MAX_FILE_BYTES, ZipLimitError } from '../lib/transfer-zip.js'
 
-const client: Directory = {
+export const client: Directory = {
   async read(key) {
     const raw = localStorage.getItem(key)
     if (raw !== null) return new TextEncoder().encode(raw)
@@ -12,8 +14,19 @@ const client: Directory = {
   },
 }
 
-export const exportClient = () => clientJson(client)
-export const importClient = (json: string) => restoreClient(client, json)
+/** Look only in the selected home. A new import destination need not exist yet. */
+export async function profileNames(home: FileSystemDirectoryHandle): Promise<string[]> {
+  let profiles: FileSystemDirectoryHandle
+  try { profiles = await home.getDirectoryHandle('profiles') } catch (err) {
+    if (err instanceof DOMException && err.name === 'NotFoundError') return []
+    throw err
+  }
+  const names: string[] = []
+  for await (const [name, entry] of profiles) {
+    if (entry.kind === 'directory' && isProfileName(name)) names.push(name)
+  }
+  return names.sort()
+}
 
 function directory(root: FileSystemDirectoryHandle): Directory {
   async function parent(path: string, create: boolean) {
@@ -28,6 +41,7 @@ function directory(root: FileSystemDirectoryHandle): Directory {
       try {
         const { dir, name } = await parent(path, false)
         const file = await (await dir.getFileHandle(name)).getFile()
+        if (file.size > MAX_FILE_BYTES) throw new ZipLimitError('ZIP content too large')
         return new Uint8Array(await file.arrayBuffer())
       } catch (e) {
         if (!(e instanceof DOMException && e.name === 'NotFoundError')) throw e
