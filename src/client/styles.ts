@@ -150,8 +150,8 @@ const BASE_CSS = `
 [data-atlas-profile] .ap-chevron { color: var(--ap-secondary); flex: none; }
 [data-atlas-profile] [aria-expanded=true] > .ap-chevron { transform: rotate(180deg); }
 [data-atlas-profile] .ap-scene-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-/* Presets, the plugins that change habits and the "not needed" answer are the same kind of card. */
-[data-atlas-profile] :is(.ap-scene,.ap-boost,.ap-none-card) {
+/* Presets and the plugins that change default actions share one card style. */
+[data-atlas-profile] :is(.ap-scene,.ap-boost) {
   box-sizing: border-box; padding: 12px 14px; border: var(--ap-card-border); border-radius: var(--dsw-radius-md, 12px);
 }
 [data-atlas-profile] .ap-scene { position: relative; display: flex; flex-direction: column; }
@@ -183,7 +183,7 @@ const BASE_CSS = `
 [data-atlas-profile] .ap-boost .ap-feature:last-child :is(.ap-toggle .ap-copy,.ap-wide) { padding-bottom: 0; }
 [data-atlas-profile] .ap-boost .ap-layout-preview { padding-block: 4px 0; }
 [data-atlas-profile] .ap-boost .ap-diagrams { margin-bottom: 0; padding-bottom: 0; }
-[data-atlas-profile] :is(.ap-scene:has(input:is(:checked,:indeterminate):enabled),.ap-boost[data-on],.ap-none-card[aria-pressed="true"]) {
+[data-atlas-profile] :is(.ap-scene:has(input:is(:checked,:indeterminate):enabled),.ap-boost[data-on]) {
   background: var(--dsw-alias-appearance-selected-fill, var(--dsw-alias-interactive-bg-active));
   border-color: var(--dsw-alias-appearance-selected-border, var(--ap-secondary));
 }
@@ -297,7 +297,7 @@ const BASE_CSS = `
 @media (hover: hover) {
   [data-atlas-profile] :not(.ap-scene):has(> .ap-locate:hover)::before { background: var(--dsw-alias-interactive-bg-hover); }
   [data-atlas-profile] :is(.ap-group,.ap-composite) > summary:hover { color: var(--ap-accent); }
-  [data-atlas-profile] :is(.ap-scene:has(input:enabled:not(:checked,:indeterminate)),.ap-none-card:not([aria-pressed="true"],:disabled)):hover { background-color: var(--dsw-alias-interactive-bg-hover); }
+  [data-atlas-profile] .ap-scene:has(input:enabled:not(:checked,:indeterminate)):hover { background-color: var(--dsw-alias-interactive-bg-hover); }
   [data-atlas-profile] .ap-steps button:hover { background: var(--dsw-alias-interactive-bg-hover); }
 }
 @container atlas-profile (min-width: 520px) {
@@ -429,8 +429,8 @@ export const SPOTLIGHT_CSS = `
 const PAGE_EXTRA_CSS = `
 /* ---- Onboarding welcome, Q&A, review, done & chips ---- */
 [data-atlas-profile] .ap-guide p { font-size: 13px; line-height: 20px; }
-[data-atlas-profile] .ap-guide :is(.ap-path-copy,.ap-none-copy,.ap-rv-copy,.ap-done-text) strong { display: block; font-size: 14px; line-height: 20px; font-weight: 500; }
-[data-atlas-profile] .ap-guide :is(.ap-path-copy,.ap-none-copy,.ap-rv-copy,.ap-done-text) small { margin-top: 2px; text-wrap: pretty; }
+[data-atlas-profile] .ap-guide :is(.ap-path-copy,.ap-rv-copy,.ap-done-text) strong { display: block; font-size: 14px; line-height: 20px; font-weight: 500; }
+[data-atlas-profile] .ap-guide :is(.ap-path-copy,.ap-rv-copy,.ap-done-text) small { margin-top: 2px; text-wrap: pretty; }
 [data-atlas-profile] :is(.ap-welcome-hero,.ap-paths,.ap-rv-top,.ap-done-hero,.ap-rv-group,.ap-done-list,.ap-surface-pop) {
   border: var(--ap-card-border); border-radius: var(--ap-card-radius);
 }
@@ -470,15 +470,6 @@ const PAGE_EXTRA_CSS = `
 [data-atlas-profile] .ap-qgrid:has(> .ap-qleft > .ap-boost) > .ap-qmap { position: sticky; top: 8px; }
 [data-atlas-profile] :is(.ap-qleft,.ap-scene-stack) { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 [data-atlas-profile] .ap-qleft > .ap-section { border-radius: var(--dsw-radius-md, 12px); }
-[data-atlas-profile] .ap-none-card { display: flex; align-items: flex-start; gap: 10px; width: 100%; font: inherit; text-align: start; background: none; color: inherit; cursor: pointer; }
-[data-atlas-profile] .ap-none-card:disabled { cursor: default; }
-/* The look of the native Checkbox beside it. */
-[data-atlas-profile] .ap-none-box {
-  display: inline-flex; align-items: center; justify-content: center; flex: none; box-sizing: border-box; width: 16px; height: 16px; margin-top: 2px;
-  border: .5px solid var(--dsw-alias-border-l4); border-radius: var(--dsw-radius-xs, 4px); background: var(--dsw-alias-bg-layer-1); color: var(--ap-on-accent);
-}
-[data-atlas-profile] .ap-none-card[aria-pressed="true"] .ap-none-box { border-color: var(--dsw-alias-button-primary-fill); background: var(--dsw-alias-button-primary-fill); }
-[data-atlas-profile] .ap-none-copy { min-width: 0; }
 [data-atlas-profile] .ap-qmap { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 /* Two lines from the start: pointing at a card adds the second one without pushing the tip down. */
 [data-atlas-profile] .ap-legend { list-style: none; display: grid; align-content: start; gap: 4px; min-height: 40px; font-size: 12px; line-height: 18px; color: var(--ap-secondary); }

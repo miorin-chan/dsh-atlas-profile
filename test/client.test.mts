@@ -1207,23 +1207,19 @@ test('the guide asks one question at a time, only drafts until review, and steps
   assert.ok(ui.find('atlas-quick-select', ''))
   assert.equal(storage.length, 0)
 
-  // Start the guide -> Question 1 (projects), with explicit negative answer card & fixed Next button.
+  // Start the guide -> Question 1 (projects), with no negative answer card and a fixed Next button.
   await act(async () => ui.find('atlas-guide-start', '').props.onClick())
   assert.deepEqual(ui.values('atlas-guide'), ['projects'])
   assert.deepEqual(ui.values('preset'), ['projects'])
   assert.equal(ui.find('preset', 'projects').props['data-state'], 'off')
-  assert.ok(ui.find('atlas-step-none', 'projects'))
+  assert.deepEqual(ui.values('atlas-step-none'), [])
   assert.match(ui.text(), /将安装 3 个插件/)
   assert.match(ui.text(), /下一步/)
   assert.match(ui.text(), /跳过此题/)
-
-  // Answering "Not needed" when nothing is active marks declined without writing to draft.
-  await act(async () => ui.find('atlas-step-none', 'projects').props.onClick())
-  assert.equal(ui.find('atlas-step-none', 'projects').props['aria-pressed'], true)
+  assert.ok(!ui.values('action').includes('review'))
   assert.equal(posts.length, 0)
 
   await pick('projects')
-  assert.equal(ui.find('atlas-step-none', 'projects').props['aria-pressed'], false)
   assert.ok(ui.values('action').includes('review'))
   await ui.click('next')
   assert.deepEqual(ui.values('preset'), ['background', 'changes', 'reading'])
@@ -1475,17 +1471,18 @@ test('the guide ends by introducing every plugin that changes habits, with none 
   assert.ok(first.includes(pin) && second.includes(keys))
   assert.ok(!ui.values('action').includes('review'), 'nothing is drafted')
 
-  // A choice is drafted, counted under the shared step, and taken back by the negative answer.
+  // A choice is drafted, counted under the shared step, and cleared by toggling the switch back off.
+  assert.deepEqual(ui.values('atlas-step-none'), [])
   await ui.click('back')
   assert.deepEqual(ui.values('atlas-guide'), ['boost-window'])
   await act(async () => ui.find('atlas-boost', keys).findByType('switch-stub' as any).props.onChange(true))
   assert.equal(ui.find('atlas-boost', keys).props['data-on'], '')
   assert.match(JSON.stringify(ui.find('atlas-step', 'boost-sidebar').findByType('small').props.children), /1/)
-  await act(async () => ui.find('atlas-step-none', 'boost-window').props.onClick())
+  await act(async () => ui.find('atlas-boost', keys).findByType('switch-stub' as any).props.onChange(false))
   assert.equal(ui.find('atlas-boost', keys).props['data-on'], undefined)
   assert.ok(!ui.values('action').includes('review'))
 
-  // Enabling watched sessions unlocks its default view inline, and declining clears both.
+  // Enabling watched sessions unlocks its default view inline, and turning the switch back off clears both.
   await ui.click('back')
   assert.deepEqual(ui.values('atlas-guide'), ['boost-sidebar'])
   const watchedCard = () => ui.find('atlas-boost', watched)
@@ -1495,9 +1492,9 @@ test('the guide ends by introducing every plugin that changes habits, with none 
   assert.equal(watchedCard().findAllByProps({ className: 'ap-caution' }).length, 1, 'one notice for the package')
   await act(async () => watchedCard().findByProps({ 'data-option': 'attention' }).props.onClick())
   assert.ok(ui.values('action').includes('review'))
-  await act(async () => ui.find('atlas-step-none', 'boost-sidebar').props.onClick())
+  await act(async () => watchedCard().findByType('switch-stub' as any).props.onChange(false))
   assert.equal(watchedCard().props['data-on'], undefined)
-  assert.ok(!ui.values('action').includes('review'), 'declining clears both the switch and the profile preference')
+  assert.ok(!ui.values('action').includes('review'), 'turning off clears both the switch and the profile preference')
 
   // Skipping from the first page passes the second and third ones too.
   await ui.click('skip')

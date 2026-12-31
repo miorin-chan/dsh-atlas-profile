@@ -6,8 +6,6 @@ export interface GuideState {
   phase: GuidePhase
   step: number
   tip: number
-  /** Steps where the user explicitly chose "not needed" so the stepper shows that choice. */
-  declined: Readonly<Record<string, boolean>>
   /** Steps the user has already passed through without selecting anything. */
   visited: Readonly<Record<string, boolean>>
   /** Whether the user chose "don't show again" on the Universe recommendation banner. */
@@ -33,7 +31,6 @@ export function createGuide(tipCount: number) {
     phase: 'welcome',
     step: 0,
     tip: Math.floor(Math.random() * tipCount),
-    declined: {},
     visited: {},
     universeDismissed: readStorage(DISMISS_UNIVERSE_KEY) === '1',
     presetsFolded: readStorage(FOLD_PRESETS_KEY) === '1',
@@ -56,12 +53,6 @@ export function createGuide(tipCount: number) {
     go(step: number, markVisited?: string) {
       const visited = markVisited ? { ...state.visited, [markVisited]: true } : state.visited
       publish({ phase: 'steps', step, visited })
-    },
-    setDeclined(stepId: string, declined: boolean) {
-      const next = { ...state.declined }
-      if (declined) next[stepId] = true
-      else delete next[stepId]
-      publish({ declined: next })
     },
     complete() { remember(); publish({ phase: 'done' }) },
     finish() { remember(); publish({ view: 'all', phase: 'welcome', step: 0 }) },

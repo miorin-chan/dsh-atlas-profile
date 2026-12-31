@@ -23,7 +23,7 @@ const ACP_ITEM = '@miorin/dsh-acp-agents#enabled'
 
 /** Steps with the same label share one place in the stepper. */
 interface StepBase { id: string; label: ProfileLabelKey }
-interface AskingStep extends StepBase { ask: ProfileLabelKey; why: ProfileLabelKey; noneLabel: ProfileLabelKey; tip?: TipId }
+interface AskingStep extends StepBase { ask: ProfileLabelKey; why: ProfileLabelKey; tip?: TipId }
 /** Offers what it lists, as long as nothing there has to be read about first. */
 interface QuestionStep extends AskingStep { kind: 'question'; items: readonly string[]; presets: readonly string[] }
 /** Introduces every plugin that changes familiar actions, found by its flag: sidebar, window/shortcuts, or appearance/motion. */
@@ -33,15 +33,15 @@ interface ReviewStep extends StepBase { kind: 'review' }
 type Step = QuestionStep | BoostStep | ReviewStep
 
 export const STEPS: readonly Step[] = [
-  { kind: 'question', id: 'projects', label: 'stepProjects', ask: 'askProjects', why: 'whyProjects', noneLabel: 'noneProjects', items: [], presets: ['projects'], tip: 'topic' },
-  { kind: 'question', id: 'waiting', label: 'stepWaiting', ask: 'askWaiting', why: 'whyWaiting', noneLabel: 'noneWaiting', items: [], presets: ['background', 'changes', 'reading'], tip: 'done' },
-  { kind: 'question', id: 'writing', label: 'stepWriting', ask: 'askWriting', why: 'whyWriting', noneLabel: 'noneWriting', items: [QUICK_PHRASES_ITEM], presets: ['notes', 'voice'], tip: 'note' },
-  { kind: 'question', id: 'wrap-up', label: 'stepWrapUp', ask: 'askWrapUp', why: 'whyWrapUp', noneLabel: 'noneWrapUp', items: [], presets: ['archive', 'focus', 'continue'], tip: 'archive' },
-  { kind: 'question', id: 'agents', label: 'stepAgents', ask: 'askAgents', why: 'whyAgents', noneLabel: 'noneAgents', items: [ACP_ITEM], presets: ['models'], tip: 'repeat' },
-  { kind: 'question', id: 'window', label: 'stepWindow', ask: 'askWindow', why: 'whyWindow', noneLabel: 'noneWindow', items: [WIDE_ITEM, LIST_VIEW_ITEM], presets: ['session-list', 'mobile'], tip: 'unread' },
-  { kind: 'boost', id: 'boost-sidebar', label: 'stepBoost', ask: 'askBoostSidebar', why: 'whyBoostSidebar', noneLabel: 'noneBoost', group: 'sidebar' },
-  { kind: 'boost', id: 'boost-window', label: 'stepBoost', ask: 'askBoostWindow', why: 'whyBoostWindow', noneLabel: 'noneBoost', group: 'window' },
-  { kind: 'boost', id: 'boost-appearance', label: 'stepBoost', ask: 'askBoostAppearance', why: 'whyBoostAppearance', noneLabel: 'noneBoostAppearance', group: 'appearance' },
+  { kind: 'question', id: 'projects', label: 'stepProjects', ask: 'askProjects', why: 'whyProjects', items: [], presets: ['projects'], tip: 'topic' },
+  { kind: 'question', id: 'waiting', label: 'stepWaiting', ask: 'askWaiting', why: 'whyWaiting', items: [], presets: ['background', 'changes', 'reading'], tip: 'done' },
+  { kind: 'question', id: 'writing', label: 'stepWriting', ask: 'askWriting', why: 'whyWriting', items: [QUICK_PHRASES_ITEM], presets: ['notes', 'voice'], tip: 'note' },
+  { kind: 'question', id: 'wrap-up', label: 'stepWrapUp', ask: 'askWrapUp', why: 'whyWrapUp', items: [], presets: ['archive', 'focus', 'continue'], tip: 'archive' },
+  { kind: 'question', id: 'agents', label: 'stepAgents', ask: 'askAgents', why: 'whyAgents', items: [ACP_ITEM], presets: ['models'], tip: 'repeat' },
+  { kind: 'question', id: 'window', label: 'stepWindow', ask: 'askWindow', why: 'whyWindow', items: [WIDE_ITEM, LIST_VIEW_ITEM], presets: ['session-list', 'mobile'], tip: 'unread' },
+  { kind: 'boost', id: 'boost-sidebar', label: 'stepBoost', ask: 'askBoostSidebar', why: 'whyBoostSidebar', group: 'sidebar' },
+  { kind: 'boost', id: 'boost-window', label: 'stepBoost', ask: 'askBoostWindow', why: 'whyBoostWindow', group: 'window' },
+  { kind: 'boost', id: 'boost-appearance', label: 'stepBoost', ask: 'askBoostAppearance', why: 'whyBoostAppearance', group: 'appearance' },
   { kind: 'review', id: 'review', label: 'stepReview' },
 ]
 export const REVIEW_STEP = STEPS.length - 1
@@ -121,20 +121,18 @@ function assignPins(items: readonly { surfaces: readonly SurfaceId[] }[]): { pin
 }
 
 export function GuideView({
-  phase, index, steps, snapshot, plan, device, t, locale, busy, declined, visited, lastApplied,
-  askRef, onStart, onQuickCommon, onBrowseAll, go, onDeclineStep, onClearDecline,
+  phase, index, steps, snapshot, plan, device, t, locale, busy, visited, lastApplied,
+  askRef, onStart, onQuickCommon, onBrowseAll, go,
   renderPreset, renderItem, onRevertItem, tipAction, more, onTakeMeThere, onRestorePrevious, onFinishDone, onOpenRelated,
 }: {
   /** The step on screen, one of `steps`. */
   phase: GuidePhase; index: number; steps: readonly number[]; snapshot: StandaloneSnapshot; plan: EvaluatedPlan
   device: Platform | undefined; t: Translate; locale: string; busy: boolean
-  declined: Readonly<Record<string, boolean>>; visited: Readonly<Record<string, boolean>>
+  visited: Readonly<Record<string, boolean>>
   lastApplied?: AppliedSummary; askRef: Ref<HTMLHeadingElement>
   onStart: () => void; onQuickCommon?: () => void; onBrowseAll: () => void
   go: (step: number) => void
-  onDeclineStep: (stepId: string, activeItemIds: readonly string[], pendingPrefIds: readonly string[]) => void
-  onClearDecline: (stepId: string) => void
-  renderPreset: (preset: PresetEvaluation, hover?: { onEnter: () => void; onLeave: () => void; onToggle?: () => void }) => ReactNode
+  renderPreset: (preset: PresetEvaluation, hover?: { onEnter: () => void; onLeave: () => void }) => ReactNode
   /** `noted` adds what its plugin asks users to know. */
   renderItem: (ev: ItemEvaluation, noted?: boolean) => ReactNode
   onRevertItem: (id: string) => void
@@ -263,10 +261,8 @@ export function GuideView({
     {[...new Set(steps.map(i => STEPS[i].label))].map((label, position) => {
       const pages = steps.filter(i => STEPS[i].label === label), here = pages.includes(index), first = STEPS[pages[0]]
       const selected = pages.reduce((sum, i) => sum + stepSelectedCount(STEPS[i], plan, device), 0)
-      const isDeclined = selected === 0 && pages.every(i => declined[STEPS[i].id])
-      const answered = selected > 0 || isDeclined
+      const answered = selected > 0
       const sub = selected > 0 ? t('stepSelected', { count: selected })
-        : isDeclined ? t('stepDeclined')
         : !here && pages.some(i => visited[STEPS[i].id]) ? t('stepSkipped') : undefined
       return <button key={label} type="button" data-atlas-step={first.id} data-done={answered && !here ? '' : undefined}
         aria-current={here ? 'step' : undefined} onClick={() => go(pages[0])}>
@@ -344,15 +340,6 @@ export function GuideView({
   const plugins = [...new Set(items.map(ev => ev.item.owner))].map(owner => ({ owner, settings: items.filter(ev => ev.item.owner === owner) }))
   const tip = TIPS.find(entry => entry.id === step.tip)
   const onScreen = [...items.map(ev => ev.item.id), ...presets.flatMap(p => p.preset.members)]
-  const activeStepItemIds = [
-    ...presets.flatMap(p => p.preset.members.filter(id => plan.items[id] && isOn(plan.items[id]))),
-    ...items.filter(isOn).map(ev => ev.item.id),
-  ]
-  const pendingPrefIds = items.filter(ev => ev.pending && !ev.item.scopes.enabled).map(ev => ev.item.id)
-  const declineIds = [...new Set([...activeStepItemIds, ...pendingPrefIds])]
-  const activeItemNames = declineIds.map(id => plan.items[id]?.item.title ?? id)
-  const noneActive = declineIds.length === 0
-  const noneSelected = Boolean(declined[step.id]) && noneActive
 
   const selectedSurfaces: SurfaceId[] = [...new Set([
     ...presets.filter(p => p.previewState !== 'off').flatMap(p => p.surfaces),
@@ -392,17 +379,8 @@ export function GuideView({
             {presets.map(p => renderPreset(p, {
               onEnter: () => setHoveredSurfaces(p.surfaces),
               onLeave: () => setHoveredSurfaces([]),
-              onToggle: () => onClearDecline(step.id),
             }))}
           </div>}
-          <button type="button" className="ap-none-card" data-atlas-step-none={step.id} aria-pressed={noneSelected}
-            disabled={busy} onClick={() => onDeclineStep(step.id, [...new Set(activeStepItemIds)], pendingPrefIds)}>
-            <span className="ap-none-box" aria-hidden="true">{noneSelected && <IconCheckOutlineRegular size={12} />}</span>
-            <span className="ap-none-copy">
-              <strong>{t(step.noneLabel)}</strong>
-              <small>{noneActive ? t('noneKeepDesc') : t('noneDisableDesc', { names: activeItemNames.join(' · ') })}</small>
-            </span>
-          </button>
         </div>
         <aside className="ap-qmap">
           <DshMap active={selectedSurfaces} hovered={hoveredSurfaces} labels={labels} size="md" ariaLabel={selectedText} />

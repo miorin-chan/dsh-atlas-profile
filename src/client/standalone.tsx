@@ -311,7 +311,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
   const [beside, setBeside] = useState(false)
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({})
   const sLabels = useMemo(() => surfaceLabels(locale), [locale])
-  const { view: rawView, phase, step, tip, declined, visited, universeDismissed, presetsFolded } = useSyncExternalStore(guide.subscribe, guide.snapshot)
+  const { view: rawView, phase, step, tip, visited, universeDismissed, presetsFolded } = useSyncExternalStore(guide.subscribe, guide.snapshot)
   const view: ProfileView = allowGuide ? rawView : 'all'
   useEffect(() => {
     if (!surfaceOpen || view !== 'all' || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return
@@ -528,7 +528,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
 
   function renderPreset(
     { preset, previewState, pending, requiredItemIds, installOwners, sharedInstallOwners, additionalInstallOwners, surfaces, cautioned }: PresetEvaluation,
-    hover?: { onEnter: () => void; onLeave: () => void; onToggle?: () => void },
+    hover?: { onEnter: () => void; onLeave: () => void },
   ) {
     const primarySurface = surfaces.find(s => s !== 'none')
     const sharedSet = new Set(sharedInstallOwners)
@@ -543,7 +543,7 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
       onMouseEnter={hover?.onEnter} onMouseLeave={hover?.onLeave} onFocus={hover?.onEnter} onBlur={hover?.onLeave}>
       {locator(preset.id, preset.title, ownersOf(preset.members))}
       <Checkbox label={preset.title} checked={previewState === 'on'} indeterminate={previewState === 'partial'}
-        disabled={toggleDisabled} onChange={() => { hover?.onToggle?.(); store.togglePreset(preset.id, previewState !== 'on') }} />
+        disabled={toggleDisabled} onChange={() => { store.togglePreset(preset.id, previewState !== 'on') }} />
       <small>{preset.description}</small>
       {cautionNotes(cautioned)}
       <div className="ap-chips">
@@ -598,17 +598,11 @@ export function StandaloneProfile({ store, state, t, locale = 'en', canToggle, c
     return <>
       <div className="ap-toolbar">{viewSwitch}</div>
       <GuideView phase={phase} index={current} steps={steps} snapshot={snapshot} plan={plan} device={device} t={t} locale={locale} busy={busy}
-        declined={declined} visited={visited} lastApplied={state.lastApplied} askRef={askRef}
+        visited={visited} lastApplied={state.lastApplied} askRef={askRef}
         onStart={() => { arrive.current = 'ask'; guide.start() }}
         onQuickCommon={canQuickSelect ? () => { store.selectRecommended(device); go(REVIEW_STEP) } : undefined}
         onBrowseAll={() => { arrive.current = 'view'; guide.finish() }}
         go={next => go(next)}
-        onDeclineStep={(stepId, activeIds, pendingPrefIds) => {
-          guide.setDeclined(stepId, true)
-          if (activeIds.length) store.toggleGroup(activeIds, false, `decline:${stepId}`)
-          for (const id of pendingPrefIds) store.revertItem(id)
-        }}
-        onClearDecline={stepId => guide.setDeclined(stepId, false)}
         tipAction={(tipItem, onScreen) => tipAction(tipItem, onScreen, false)}
         renderPreset={renderPreset}
         renderItem={renderItem}
