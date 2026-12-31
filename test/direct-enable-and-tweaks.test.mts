@@ -269,6 +269,34 @@ test('a failed activation stops its profile preference without writing or lockin
   assert.deepEqual(result.outcomes[1], { owner, itemId: view, status: 'not-run', reason: 'dependency-failed' })
 })
 
+test('notifications during a profile write trigger a single fresh read after the result', async t => {
+  const owner = '@miorin/dsh-watched-sessions', view = `${owner}#default-view`
+  let saved = { state: 'explicit', value: 'all' }
+  const host = makeHostFixture({ services: { [`atlas:${view}`]: { version: 1, view: {
+    read: () => saved, write: (value: string) => { saved = { state: 'explicit', value } },
+  } } } })
+  t.after(() => host.close())
+  host.seedInstalled(owner, () => {})
+  const events: string[] = []
+  const store = createStandaloneStore(undefined, {
+    fetchSnapshot: async locale => { events.push('read'); return host.svc.snapshot(locale) },
+    async applyHost(cmd) {
+      const result = await host.svc.apply(cmd)
+      store.invalidate()
+      store.invalidate()
+      events.push('reply')
+      return result
+    },
+  }, () => ({ version: 1, view: { applied: (value: string) => events.push(value) } }))
+  t.after(() => store.dispose())
+  await store.refresh()
+  store.selectItem(view, 'collapsed')
+  await store.apply()
+  assert.deepEqual(events, ['read', 'reply', 'collapsed', 'read'])
+  assert.deepEqual(store.snapshot().draft, {})
+  assert.equal(store.snapshot().notice?.status, 'applied')
+})
+
 test('a competing write to a profile default view keeps the draft for review', async t => {
   const owner = '@miorin/dsh-watched-sessions', view = `${owner}#default-view`
   const write = t.mock.fn()

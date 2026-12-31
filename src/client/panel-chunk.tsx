@@ -6,6 +6,8 @@
 
 import type { PluginContext } from './index.js'
 import type {} from '@deepseek-ai/dsh-api-remote-access/client'
+import type {} from '@deepseek-ai/dsh-api-remotes/client'
+import type {} from '@deepseek-ai/dsh-settings/types'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { Button, IconRightUpOutlineRegular, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -44,6 +46,11 @@ export function createProfile(ctx: PluginContext, universe: UniverseSource) {
     createHttpTransport(createLazyTransportFetch()),
     key => ctx.get(key),
   )
+  // Settings and Universe can show the same store at the same time. Subscribe only once.
+  let readers = 0
+  ctx.inject(['remote'], scope => scope.remote.$on('settings/document-updated', ns => {
+    if (readers && (ns === 'dsh-session-list-toggle' || ns === 'dsh-watched-sessions')) standalone.invalidate()
+  }))
   const suggestionQueue = createSuggestionQueue()
   const guide = createGuide(TIPS.length)
   const spotlight = createSpotlight()
@@ -74,7 +81,10 @@ export function createProfile(ctx: PluginContext, universe: UniverseSource) {
       accept,
     )
     useEffect(() => {
-      if (canRead) void standalone.refresh(ctx.locale.getSnapshot().active)
+      if (!canRead) return
+      readers++
+      void standalone.refresh(ctx.locale.getSnapshot().active)
+      return () => { readers-- }
     }, [canRead, language])
     const nav = ctx.get?.('pluginNavigation')
     const home = universeLink(universeSvc, close)

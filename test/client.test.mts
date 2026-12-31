@@ -1281,6 +1281,50 @@ test('the guide asks one question at a time, only drafts until review, and steps
   assert.deepEqual(ui.values('atlas-guide'), ['welcome'])
 })
 
+test('settings notifications refresh visible saved views and preserve conflicting drafts across remounts', async t => {
+  const snap = buildBundledSnap([viewOwner])
+  const view = snap.items.find(i => i.id === viewSetting)!
+  view.profileSaved.view = { state: 'explicit', value: 'attention' }
+  view.profileWritable.view = true
+  let reads = 0
+  t.mock.method(globalThis, 'fetch', async () => { reads++; return Response.json(snap) })
+  const ui = await mount(t)
+  const notify = new Set<(ns: string) => void>()
+  const remote = { $on(event: string, fn: (ns: string) => void) {
+    assert.equal(event, 'settings/document-updated')
+    notify.add(fn)
+    return () => notify.delete(fn)
+  } }
+  const publish = (ns: string) => act(async () => { for (const fn of notify) fn(ns) })
+  const detach = ui.attach('remote', remote)
+  assert.equal(notify.size, 1)
+  const applied = t.mock.fn()
+  ui.attach(`atlas:${viewSetting}`, { version: 1, view: { applied } })
+  const entry = () => ui.find('atlas-item', viewSetting).findByProps({ className: 'ap-wide' }).props
+  const before = reads
+  await publish('other-settings')
+  assert.equal(reads, before)
+  await act(async () => ui.find('atlas-item', viewSetting).findByProps({ 'data-option': 'all' }).props.onClick())
+  view.profileSaved.view = { state: 'explicit', value: 'collapsed' }
+  await publish('dsh-session-list-toggle')
+  assert.equal(entry()['data-value'], 'collapsed')
+  assert.equal(entry()['data-draft'], 'all')
+  assert.equal(entry()['data-error'], 'stale')
+  assert.equal(ui.action('apply').props.disabled, true)
+  assert.equal(applied.mock.callCount(), 0)
+  detach()
+  assert.equal(notify.size, 0)
+  ui.attach('remote', remote)
+  assert.equal(notify.size, 1)
+  const afterRemount = reads
+  await publish('dsh-watched-sessions')
+  assert.equal(reads, afterRemount + 1)
+  await ui.unmount()
+  const closed = reads
+  await publish('dsh-watched-sessions')
+  assert.equal(reads, closed)
+})
+
 test('only a confirmed profile view change switches the page that applied it', async t => {
   const snap = buildBundledSnap([viewOwner])
   const view = snap.items.find(i => i.id === viewSetting)!

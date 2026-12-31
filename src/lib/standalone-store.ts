@@ -127,6 +127,7 @@ export function createStandaloneStore(
   }
 
   let disposed = false, locale = 'en', sequence = 0
+  let refreshAfterApply = false
   const listeners = new Set<() => void>()
   const watchers = new Map<string, { specsKey: string; dispose: () => void }>()
   const prefs = createClientPreferences(() => { if (!disposed && !state.busy) recompute() })
@@ -187,6 +188,11 @@ export function createStandaloneStore(
   }
 
   async function refresh(nextLocale = locale): Promise<void> { await readCurrent(nextLocale) }
+
+  function invalidate() {
+    if (state.busy) refreshAfterApply = true
+    else void refresh()
+  }
 
   function editDraft(fn: (snap: StandaloneSnapshot, dev: ClientPreferencesMap, draft: DraftState) => DraftState) {
     if (disposed || state.busy || state.refreshing || !state.snapshot || state.error === 'unverified') return
@@ -370,6 +376,10 @@ export function createStandaloneStore(
       error: lockUnverified ? 'unverified' : status === 'stale' ? 'stale' : undefined,
       errorDetail,
     })
+    if (refreshAfterApply) {
+      refreshAfterApply = false
+      await refresh()
+    }
   }
 
   async function previewInstalls(owners: string[]): Promise<InstallPreviewResponse> {
@@ -401,7 +411,7 @@ export function createStandaloneStore(
   }
 
   return {
-    prefs, refresh, readCurrent, apply, previewInstalls, previewUniverse, installUniverse,
+    prefs, refresh, invalidate, readCurrent, apply, previewInstalls, previewUniverse, installUniverse,
     selectItem: (id: string, opt: string) => editDraft((s, d, dr) => selectItemDraft(s, d, dr, id, opt)),
     togglePreset: (id: string, on: boolean) => editDraft((s, d, dr) => togglePresetDraft(s, d, dr, id, on)),
     selectRecommended: (device?: Platform) => editDraft((s, d, dr) => selectCommonPresetsDraft(s, d, dr, device)),
