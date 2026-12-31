@@ -269,6 +269,32 @@ test('a failed activation stops its profile preference without writing or lockin
   assert.deepEqual(result.outcomes[1], { owner, itemId: view, status: 'not-run', reason: 'dependency-failed' })
 })
 
+test('stopping and restarting a profile view provider cannot revive its old draft', async t => {
+  const owner = '@miorin/dsh-watched-sessions', view = `${owner}#default-view`
+  const host = makeHostFixture({ services: { [`atlas:${view}`]: { version: 1, view: {
+    read: () => ({ state: 'explicit', value: 'attention' }), write() {},
+  } } } })
+  t.after(() => host.close())
+  host.seedInstalled(owner, () => {})
+  const store = createStandaloneStore(undefined, { fetchSnapshot: host.svc.snapshot, applyHost: host.svc.apply })
+  t.after(() => store.dispose())
+  await store.refresh()
+  store.selectItem(view, 'collapsed')
+  assert.ok(store.snapshot().plan?.canApply)
+  for (const option of ['off', 'on']) {
+    const toggle = await host.svc.open(`${owner}#enabled`)
+    toggle.select(option)
+    await toggle.apply()
+    await store.refresh()
+    assert.equal(store.snapshot().plan?.canApply, false, option)
+    assert.equal(store.snapshot().draft[view]?.optionId, 'collapsed')
+  }
+  assert.deepEqual(store.snapshot().plan?.conflicts, [{ kind: 'stale', itemId: view, reason: 'provider-remounted' }])
+  store.revertItem(view)
+  store.selectItem(view, 'collapsed')
+  assert.ok(store.snapshot().plan?.canApply)
+})
+
 test('notifications during a profile write trigger a single fresh read after the result', async t => {
   const owner = '@miorin/dsh-watched-sessions', view = `${owner}#default-view`
   let saved = { state: 'explicit', value: 'all' }

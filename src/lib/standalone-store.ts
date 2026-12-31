@@ -140,10 +140,30 @@ export function createStandaloneStore(
     for (const l of listeners) l()
   }
 
+  // Keep a draft tied to the provider it was read from, even if a restart restores the same value.
+  function reconcileProviders(snap: StandaloneSnapshot, draft: DraftState): DraftState {
+    let next = draft
+    for (const entry of Object.values(draft)) {
+      if (entry.profileProviderDetached || entry.baselineRowState !== 'active') continue
+      const keys = Object.keys(entry.baselineProfilePrefs).filter(key => {
+        const saved = entry.baselineProfilePrefs[key]
+        return saved && saved.state !== 'unavailable' && Object.hasOwn(entry.baselineTarget, key)
+      })
+      if (!keys.length) continue
+      const item = snap.items.find(i => i.id === entry.itemId)
+      if (item && (item.rowState ?? snap.bundles[item.owner]?.rowState) === 'active'
+        && keys.every(key => item.profileSaved[key] && item.profileSaved[key].state !== 'unavailable')) continue
+      if (next === draft) next = { ...draft }
+      next[entry.itemId] = { ...entry, profileProviderDetached: true }
+    }
+    return next
+  }
+
   function recompute(patch: Partial<StandaloneStoreState> = {}) {
     const snap = 'snapshot' in patch ? patch.snapshot : state.snapshot
     const dev = 'devicePrefs' in patch ? patch.devicePrefs! : prefs.snapshot()
-    const draft = 'draft' in patch ? patch.draft! : state.draft
+    const current = patch.draft ?? state.draft
+    const draft = patch.snapshot ? reconcileProviders(patch.snapshot, current) : current
     publish({ ...state, ...patch, snapshot: snap, devicePrefs: dev, draft, plan: snap ? evaluatePlan(snap, dev, draft) : undefined })
   }
 

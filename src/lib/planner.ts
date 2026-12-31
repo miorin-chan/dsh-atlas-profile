@@ -44,6 +44,7 @@ export type ClientPreferencesMap = Record<string, ClientItemPreferences | undefi
 export interface DraftEntry {
   itemId: string; optionId: string; order: number; source: string
   baselineRowState: RowState; baselineRowId?: string; baselineBindingEpoch?: number
+  profileProviderDetached?: true
   baselineProfilePrefs: Record<string, SavedPreference | undefined>
   baselineDevicePrefs: Record<string, SavedPreference | undefined>
   baselineTarget: Record<string, PreferenceValue>
@@ -328,6 +329,7 @@ function staleReasonOf(entry: DraftEntry, c: ItemCtx, opt: SettingOption, client
     if (Object.hasOwn(opt.target, pref.id) && !Object.hasOwn(baseline, pref.id)) return `scope-changed:${pref.id}`
   }
   if (c.bundle.installed && targetMatches(opt.target, c.bundle.rowState === 'active', c.saved, true)) return undefined
+  if (entry.profileProviderDetached) return 'provider-remounted'
   if (!sameTarget(entry.baselineTarget, opt.target)) return 'target-changed'
   const sig = (refs: OptionRef[]) => refs.map(r => `${r.item}/${r.option}`).sort().join(',')
   if (sig(entry.baselineRequires) !== sig(opt.requires)) return 'requires-changed'
