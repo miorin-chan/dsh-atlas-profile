@@ -265,7 +265,7 @@ export const es: Messages = {
   whyProjects: 'Cambie con un atajo y muestre cada espacio en títulos y listas.',
   whyWaiting: 'Reciba avisos al terminar y vea cambios, diagramas o tamaño de código.',
   whyWriting: 'Notas junto al chat, traducción o dictado local por voz.',
-  whyWrapUp: 'Siga en el mismo espacio o recupere y continúe sesiones anteriores.',
+  whyWrapUp: 'Encuentre sesiones por títulos anteriores, lea archivos o continúe el contexto.',
   whyAgents: 'Guarde preajustes de modelos o conecte agentes ACP externos.',
   whyWindow: 'Ajuste el panel derecho en pantalla ancha y qué sesiones quedan visibles.',
   whyBoostSidebar: 'Cambia cómo se contrae, fija o muestra aprobaciones la barra. Apagado de inicio.',

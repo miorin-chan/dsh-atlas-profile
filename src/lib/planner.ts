@@ -277,7 +277,7 @@ export function suggestable(snapshot: StandaloneSnapshot | undefined, owner: str
 }
 
 /** Presets that work side by side for most people. The rest answer a particular need, so they are chosen one by one. */
-export const COMMON_PRESETS: ReadonlySet<string> = new Set(['projects', 'sidebar-inbox', 'background', 'archive', 'focus', 'mobile'])
+export const COMMON_PRESETS: ReadonlySet<string> = new Set(['projects', 'sidebar-inbox', 'background', 'focus', 'mobile'])
 
 /** The common presets to offer on this device. One that would turn on a cautioned setting is left to the user. */
 export function commonPresets(snapshot: StandaloneSnapshot, device?: Platform): PresetSpec[] {

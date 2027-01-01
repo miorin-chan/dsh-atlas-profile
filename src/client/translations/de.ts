@@ -265,7 +265,7 @@ export const de: Messages = {
   whyProjects: 'Per Kürzel wechseln und Arbeitsbereiche in Titeln und Listen zeigen.',
   whyWaiting: 'Bei Abschluss benachrichtigen lassen und Diffs, Diagramme oder Codeumfang prüfen.',
   whyWriting: 'Notizen neben dem Chat, Übersetzung oder lokales Diktieren.',
-  whyWrapUp: 'Im Arbeitsbereich bleiben oder alte Sitzungen finden und fortführen.',
+  whyWrapUp: 'Alte Sitzungen über frühere Titel finden, archivierte lesen oder Kontext fortführen.',
   whyAgents: 'Modell-Voreinstellungen speichern oder externe ACP-Agenten anbinden.',
   whyWindow: 'Breite des rechten Panels und sichtbare Sitzungen in der Liste festlegen.',
   whyBoostSidebar: 'Ändert Einklappen, Anheften oder den Ort von Freigaben. Standardmäßig aus.',

@@ -265,7 +265,7 @@ export const fr: Messages = {
   whyProjects: 'Changez par raccourci et affichez le nom dans titres et listes.',
   whyWaiting: 'Alertes en fin de tâche, différences, diagrammes et taille du code.',
   whyWriting: 'Notes à côté du chat, traduction ou dictée locale.',
-  whyWrapUp: 'Restez dans l’espace ou retrouvez et prolongez d’anciennes sessions.',
+  whyWrapUp: 'Retrouvez d’anciennes sessions, lisez les archives ou prolongez le contexte.',
   whyAgents: 'Enregistrez vos préréglages ou ajoutez des agents ACP externes.',
   whyWindow: 'Réglez le panneau droit et les sessions conservées dans la liste.',
   whyBoostSidebar: 'Change le repli, l’épinglage ou l’emplacement des approbations. Désactivé par défaut.',

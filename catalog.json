@@ -7,7 +7,6 @@
     "@miorin/dsh-session-workspace-label",
     "@miorin/dsh-collapsed-sidebar-status",
     "@miorin/dsh-activity-hub",
-    "@miorin/dsh-workspace-after-archive",
     "@miorin/dsh-archived-session-viewer",
     "@miorin/dsh-mobile-utilities",
     "@miorin/dsh-session-list-toggle",

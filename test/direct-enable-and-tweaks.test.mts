@@ -105,8 +105,8 @@ function makeHostFixture(opts: {
   }
 }
 
-test('bundled catalog covers 60 plugins (20 core + 33 tweaks + 7 standalone) across 9 purpose groups', () => {
-  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 60)
+test('bundled catalog covers 59 plugins (19 core + 33 tweaks + 7 standalone) across 9 purpose groups', () => {
+  assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).length, 59)
   assert.equal(Object.keys(BUNDLED_PACKAGE_FALLBACKS).filter(isStandaloneOwner).length, 7)
   assert.ok(isStandaloneOwner('@miorin/dsh-tinyasr'))
   const groups = standardGroups('zh')
@@ -448,12 +448,12 @@ test('unified group toggle, incremental preset installs, restoreBaselineDraft an
   assert.equal(Object.keys(restored).length, 1)
   assert.equal(restored['@miorin/dsh-session-title-history#enabled'].source, 'restore')
 
-  // Away from a phone, quick-select stages the common presets for every device that need no caution and leaves the others alone (9 packages including the hub).
+  // Away from a phone, quick-select stages the common presets for every device that need no caution and leaves the others alone (8 packages including the hub).
   const desktopPlan = evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {}, 'macos'))
   assert.equal(desktopPlan.canApply, true)
-  assert.equal(desktopPlan.installs.length, 9)
+  assert.equal(desktopPlan.installs.length, 8)
   assert.deepEqual(desktopPlan.presets.filter(p => p.previewState !== 'on').map(p => p.preset.id), ['sidebar-inbox', 'changes', 'continue', 'session-list', 'models', 'reading', 'notes', 'voice', 'mobile'])
-  assert.equal(evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {})).installs.length, 9)
+  assert.equal(evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {})).installs.length, 8)
 
   // On a phone the three extra features share a single installation.
   const allPresetsPlan = evaluatePlan(snap, {}, selectCommonPresetsDraft(snap, {}, {}, 'mobile'))

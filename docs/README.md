@@ -32,9 +32,9 @@
 - **随包默认预设、独立工具与共享草稿**（[presets.ts](../src/lib/presets.ts)、
   [catalog-data.ts](../src/lib/catalog-data.ts) 与 [planner.ts](../src/lib/planner.ts)）：
   随 Profile 提供与万物共用的 9 个用途分组（新增「语音与文字处理」）、侧栏待办开放组合元数据、
-  13 个默认固定预设（含 `reading`、`notes`、`voice`；`COMMON_PRESETS` 保留 6 个彼此兼顾的常用组合）、
+  12 个默认固定预设（含 `reading`、`notes`、`voice`；`COMMON_PRESETS` 保留 5 个彼此兼顾的常用组合）、
   归入「只看小改动」的 33 个轻量微调插件、7 个独立工具（`standalone: true`，可单独安装与开关并计入标题已开数，
-  但跳过整组三态开关），以及共 60 个随包项目（20 core + 33 tweaks + 7 standalone）的八语离线资料。
+  但跳过整组三态开关），以及共 59 个随包项目（19 core + 33 tweaks + 7 standalone）的八语离线资料。
   这份目录快照由工作区发布流程扫描各插件的 `atlas/settings.json`、
   语言文件与图标后生成（`node tools/dsh-release/cli.mts catalog`，加 `--check` 核对是否过期），
   [catalog.json](../catalog.json) 只记录本版本选入的 `core`、`tweaks` 与 `standalone` 清单，插件元数据仍在各自仓库维护。

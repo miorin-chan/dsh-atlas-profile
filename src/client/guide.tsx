@@ -36,7 +36,7 @@ export const STEPS: readonly Step[] = [
   { kind: 'question', id: 'projects', label: 'stepProjects', ask: 'askProjects', why: 'whyProjects', items: [], presets: ['projects'], tip: 'topic' },
   { kind: 'question', id: 'waiting', label: 'stepWaiting', ask: 'askWaiting', why: 'whyWaiting', items: [], presets: ['background', 'changes', 'reading'], tip: 'done' },
   { kind: 'question', id: 'writing', label: 'stepWriting', ask: 'askWriting', why: 'whyWriting', items: [QUICK_PHRASES_ITEM], presets: ['notes', 'voice'], tip: 'note' },
-  { kind: 'question', id: 'wrap-up', label: 'stepWrapUp', ask: 'askWrapUp', why: 'whyWrapUp', items: [], presets: ['archive', 'focus', 'continue'], tip: 'archive' },
+  { kind: 'question', id: 'wrap-up', label: 'stepWrapUp', ask: 'askWrapUp', why: 'whyWrapUp', items: [], presets: ['focus', 'continue'], tip: 'archive' },
   { kind: 'question', id: 'agents', label: 'stepAgents', ask: 'askAgents', why: 'whyAgents', items: [ACP_ITEM], presets: ['models'], tip: 'repeat' },
   { kind: 'question', id: 'window', label: 'stepWindow', ask: 'askWindow', why: 'whyWindow', items: [WIDE_ITEM, LIST_VIEW_ITEM], presets: ['session-list', 'mobile'], tip: 'unread' },
   { kind: 'boost', id: 'boost-sidebar', label: 'stepBoost', ask: 'askBoostSidebar', why: 'whyBoostSidebar', group: 'sidebar' },

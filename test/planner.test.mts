@@ -393,7 +393,7 @@ test('searchPlan matches localized titles, keywords, option labels and package n
 test('bundled presets only name packages Profile can install offline, and the phone preset leaves desktop input alone', () => {
   const snap = makeSnapshot()
   const known = new Set(snap.items.map(item => item.id))
-  assert.deepEqual(snap.presets.map(p => p.id), ['projects', 'sidebar-inbox', 'background', 'archive', 'focus', 'changes', 'continue', 'session-list', 'models', 'reading', 'notes', 'voice', 'mobile'])
+  assert.deepEqual(snap.presets.map(p => p.id), ['projects', 'sidebar-inbox', 'background', 'focus', 'changes', 'continue', 'session-list', 'models', 'reading', 'notes', 'voice', 'mobile'])
   for (const preset of snap.presets) {
     for (const member of preset.members) assert.ok(known.has(member), member)
     const plan = evaluatePlan(snap, {}, togglePresetDraft(snap, {}, {}, preset.id, true))
@@ -443,8 +443,8 @@ test('a caution counts for whatever turns the setting on, including through what
   assert.deepEqual(owners(calm, `${user}#enabled`), [])
   assert.deepEqual(owners(wary, `${user}#enabled`), [base])
   assert.deepEqual(owners(wary, `${plain}#enabled`), [])
-  assert.deepEqual(common(calm), ['projects', 'background', 'archive', 'focus'])
-  assert.deepEqual(common(wary), ['background', 'archive', 'focus'])
+  assert.deepEqual(common(calm), ['projects', 'background', 'focus'])
+  assert.deepEqual(common(wary), ['background', 'focus'])
   assert.deepEqual([base, user, plain, '@x/unknown', phone].map(owner => suggestable(wary, owner, 'macos')), [false, false, true, true, false])
   assert.equal(suggestable(calm, base, 'macos'), true)
   assert.equal(suggestable(undefined, base, 'macos'), true)

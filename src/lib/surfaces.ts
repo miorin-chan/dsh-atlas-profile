@@ -152,7 +152,6 @@ const SERIES_META: Readonly<Record<string, { purpose: string; surfaces: readonly
   '@miorin/dsh-preview-file-navigation': { purpose: 'workspace', surfaces: ['sidebar-list', 'right'] },
   '@miorin/dsh-workspace-switcher': { purpose: 'workspace', surfaces: ['none'] },
   '@miorin/dsh-workspace-title-badge': { purpose: 'workspace', surfaces: ['titlebar'] },
-  '@miorin/dsh-workspace-after-archive': { purpose: 'workspace', surfaces: ['none'] },
   '@miorin/dsh-workspace-commands': { purpose: 'workspace', surfaces: ['titlebar', 'right'] },
   '@miorin/dsh-sideby-note': { purpose: 'workspace', surfaces: ['right', 'titlebar'] },
   '@miorin/dsh-resonance': { purpose: 'workspace', surfaces: ['right', 'chat'] },
@@ -368,23 +367,6 @@ const BUNDLED_LANDMARKS: Readonly<Record<string, LandmarkSpec>> = {
       fr: 'Lisez les sessions archivées depuis le volet, la recherche ou le menu sans les désarchiver.',
       pt: 'Leia sessões arquivadas pela barra lateral, busca ou menu sem precisar desarquivá-las.',
       ru: 'Открывайте архивные сеансы из боковой панели, поиска или меню без восстановления из архива.',
-    },
-  },
-  '@miorin/dsh-workspace-after-archive#enabled': {
-    text: {
-      en: 'Archiving the current session automatically starts a new conversation in the same workspace.',
-      zh: '归档当前会话后，自动在原工作区打开新对话。',
-      ja: '現在のセッションをアーカイブすると、同じワークスペースで新しい会話が自動で開きます。',
-      de: 'Nach dem Archivieren der aktuellen Sitzung öffnet sich automatisch eine neue im selben Arbeitsbereich.',
-      es: 'Al archivar la sesión actual, se abre automáticamente una conversación nueva en el mismo espacio.',
-      fr: 'Après archivage de la session en cours, une nouvelle conversation s’ouvre dans le même espace.',
-      pt: 'Ao arquivar a sessão atual, uma nova conversa se abre automaticamente no mesmo espaço de trabalho.',
-      ru: 'После архивации текущего сеанса автоматически открывается новый в той же рабочей области.',
-    },
-    when: {
-      en: 'Takes effect when archiving a session', zh: '归档会话时生效', ja: 'アーカイブ時に動作',
-      de: 'Wirkt beim Archivieren einer Sitzung', es: 'Actúa al archivar una sesión',
-      fr: 'S’applique lors de l’archivage', pt: 'Atua ao arquivar uma sessão', ru: 'Срабатывает при архивации сеанса',
     },
   },
   '@miorin/dsh-aggressive-sidebar#wide-layout': {

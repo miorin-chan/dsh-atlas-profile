@@ -11,11 +11,11 @@ to configure independent DeepSeek Harness plugins by experience:
   Skip any step, or use **Select common presets** to stage the common presets that suit this device in one click.
   Plugins only change when you apply at the end.
   Afterwards this device opens **All settings** first, and you can return to the guide at any time.
-- **Browse 13 bundled presets and 60 plugins offline**.
-  Search and combine thirteen bundled presets, such as **Switch projects**,
-  **Understand this turn’s changes**, **Read diagrams, code size, and papers**,
-  **Jot notes and assist replies**, **Voice dictation and text polish**, and **Trim the session list**,
-  organized across nine unified purpose groups (including **Voice and text processing**) shared with Atlas Universe.
+- **Browse 12 bundled presets and 59 plugins offline**.
+  Search and combine twelve bundled presets, such as **Switch projects**, **Understand this turn’s changes**,
+  **Read diagrams, code size, and papers**, **Jot notes and assist replies**,
+  **Voice dictation and text polish**, and **Trim the session list**, organized across nine unified purpose groups
+  (including **Voice and text processing**) shared with Atlas Universe.
   Filter by DSH Map location or **Tweaks only**, toggle entire groups with tri-state switches,
   and install or toggle standalone tools individually (kept out of group tri-state switches).
   Choosing **Review installation** checks compatible versions for the current DSH release line

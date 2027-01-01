@@ -600,7 +600,7 @@ test('the install review shows one Universe workflow badge for a plugin shared b
       },
     })
   })
-  for (const id of ['archive', 'focus']) {
+  for (const id of ['focus', 'continue']) {
     await act(async () => ui.find('preset', id).findByType('checkbox-stub' as any).props.onChange())
   }
   assert.deepEqual(ui.values('notice'), [], 'settings, presets and their pending changes have no package badges')
@@ -1235,7 +1235,7 @@ test('the guide asks one question at a time, only drafts until review, and steps
   assert.deepEqual(ui.values('atlas-guide'), ['waiting'])
 
   await ui.step('wrap-up')
-  assert.deepEqual(ui.values('preset'), ['archive', 'focus', 'continue'])
+  assert.deepEqual(ui.values('preset'), ['focus', 'continue'])
   await ui.click('back')
   assert.deepEqual(ui.values('atlas-guide'), ['writing'])
 
